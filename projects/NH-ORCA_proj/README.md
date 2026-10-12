@@ -31,3 +31,17 @@ and `MAX_NEIGHBORS`.
 
 NH-ORCA runs as a direct IR-Sim planner. It does not need Gymnasium or RL
 training.
+
+## Original research and related software
+
+- [Original NH-ORCA paper](https://doi.org/10.1007/978-3-642-32723-0_15):
+  Alonso-Mora et al., “Optimal Reciprocal Collision Avoidance for Multiple
+  Non-Holonomic Robots,” 2013.
+- [ORCA authors' project page and software](https://gamma.cs.unc.edu/ORCA/)
+  links to the original [RVO2 repository](https://github.com/snape/RVO2), the
+  holonomic ORCA implementation on which NH-ORCA is based. This project
+  implements the non-holonomic extension independently in Python.
+- [NH-ORCA-python](https://github.com/dongfangliu/NH-ORCA-python) is a related
+  third-party implementation for two-wheeled robots, not an official
+  Alonso-Mora et al. repository; its README cites the 2010 differential-drive
+  paper.

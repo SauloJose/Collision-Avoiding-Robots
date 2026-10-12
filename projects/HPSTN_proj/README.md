@@ -1,5 +1,7 @@
 # HPSTN with IR-Sim and Gymnasium
 
+[Original HPSTN repository](https://github.com/ZCBao/hpstn/)
+
 IR-Sim owns the simulation: world loading, robot motion, collisions, goals,
 rendering, and native LiDAR ray casting. `HPSTNGymEnv` exposes that simulation
 through Gymnasium's `reset()` and `step()` API and adapts its state to the

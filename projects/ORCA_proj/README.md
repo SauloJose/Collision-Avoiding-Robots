@@ -36,3 +36,12 @@ python projects\ORCA_proj\test.py
 ```
 
 ORCA runs directly in IR-Sim and has no Gymnasium training entrypoint.
+
+## Original project and references
+
+- [RVO2 official repository](https://github.com/snape/RVO2) — the authors'
+  open-source ORCA implementation and the upstream algorithm reference for
+  this project. This repository contains an independent Python implementation,
+  not a wrapper around the RVO2 library.
+- [ORCA project and publications](https://gamma.cs.unc.edu/ORCA/) — the
+  authors' project page.

@@ -335,10 +335,30 @@ The adapter in `src/adapter.py` encapsulates the logic needed to transform IR-Si
 
 ## Main references
 
-- Fiorini, P.; Shiller, Z. Motion Planning in Dynamic Environments Using Velocity Obstacles. 1998.
-- van den Berg, J. et al. Reciprocal n-Body Collision Avoidance. 2011.
-- van den Berg, J. et al. Optimal Reciprocal Collision Avoidance. 2011/2013.
-- Alonso-Mora, J. et al. Optimal Reciprocal Collision Avoidance for Multiple Non-Holonomic Robots. 2013.
+The links below point to the original project/software repositories where
+available and to the primary research sources. Some algorithms, such as the
+non-holonomic extensions and DWA, are cited through their original paper or
+authors' project page rather than an official GitHub implementation.
+
+| Method/component | Original repository or software | Primary paper/project source |
+|---|---|---|
+| IR-Sim | [Official IR-Sim repository](https://github.com/hanruihua/ir-sim) | [IR-Sim project](https://github.com/hanruihua/ir-sim) |
+| HPSTN | [Original HPSTN repository](https://github.com/ZCBao/hpstn/) | [HPSTN source](https://github.com/ZCBao/hpstn/) |
+| ORCA / RVO2 | [Official RVO2 repository](https://github.com/snape/RVO2) | [ORCA authors' project and publications](https://gamma.cs.unc.edu/ORCA/) |
+| S-ORCA | [RVO2 upstream software](https://github.com/snape/RVO2); [related third-party non-holonomic implementation](https://github.com/dongfangliu/NH-ORCA-python) | [Original S-ORCA paper and project page](https://gamma.cs.unc.edu/ORCA-DD/) |
+| NH-ORCA | [RVO2 upstream software](https://github.com/snape/RVO2); [related third-party NH-ORCA implementation](https://github.com/dongfangliu/NH-ORCA-python) | [Original NH-ORCA paper](https://doi.org/10.1007/978-3-642-32723-0_15) |
+| DWA | [PythonRobotics reference implementation](https://github.com/AtsushiSakai/PythonRobotics/tree/master/PathPlanning/DynamicWindowApproach) | [Fox, Burgard, and Thrun, 1997](https://doi.org/10.1109/100.580977) |
+| VO | — | [Fiorini and Shiller, “Motion Planning in Dynamic Environments Using Velocity Obstacles,” 1998](https://doi.org/10.1177/027836499801700706) |
+| RVO | [RVO2 official repository](https://github.com/snape/RVO2) | [van den Berg et al., “Reciprocal Velocity Obstacles for Real-Time Multi-Agent Navigation,” 2008](https://doi.org/10.1109/ROBOT.2008.4543489) |
+| Gymnasium | [Farama Gymnasium repository](https://github.com/Farama-Foundation/Gymnasium) | [Gymnasium documentation](https://gymnasium.farama.org/) |
+
+The S-ORCA and NH-ORCA rows link to RVO2 as the upstream ORCA software, not
+as an implementation of those non-holonomic extensions. The linked
+NH-ORCA-python repository is a third-party implementation, not an official
+repository from the cited paper's authors. The PythonRobotics DWA example is
+a reference implementation and is not claimed to be the original authors'
+repository. The algorithms in this repository are implemented independently
+unless stated otherwise.
 
 ## Note
 

@@ -26,3 +26,17 @@ control the ORCA layer and should be tuned for the selected scenario.
 
 This is a classical collision-avoidance planner, not an RL policy; no Gymnasium
 training is required.
+
+## Original research and software
+
+- [Original S-ORCA paper and authors' project page](https://gamma.cs.unc.edu/ORCA-DD/):
+  Snape et al., “Smooth and Collision-Free Navigation for Multiple Robots
+  Under Differential-Drive Constraints,” IROS 2010.
+- The authors' [RVO2 repository](https://github.com/snape/RVO2) provides the
+  open-source ORCA software underlying the method. This project implements
+  the differential-drive extension independently in Python; it does not
+  require or wrap the RVO2 library.
+- [NH-ORCA-python](https://github.com/dongfangliu/NH-ORCA-python) is a related
+  third-party implementation for two-wheeled robots that cites the 2010
+  differential-drive paper; it is not an official repository from the paper's
+  authors.

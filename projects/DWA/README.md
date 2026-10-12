@@ -36,3 +36,13 @@ The `DWA.step` interface currently controls robot 0 only and rejects a robot
 whose kinematics are not differential-drive. It returns a stop command if no
 collision-free sampled trajectory is found. This is a classical online
 controller; it does not use Gymnasium and does not require policy training.
+
+## Original paper and reference implementation
+
+- [Original DWA paper](https://doi.org/10.1109/100.580977): Fox, Burgard, and
+  Thrun, “The Dynamic Window Approach to Collision Avoidance,” IEEE Robotics
+  & Automation Magazine, 1997.
+- [PythonRobotics DWA example](https://github.com/AtsushiSakai/PythonRobotics/tree/master/PathPlanning/DynamicWindowApproach)
+  is a separate educational/reference implementation, not the original
+  authors' repository. The controller in this project is implemented
+  independently in `src/dwa.py`.

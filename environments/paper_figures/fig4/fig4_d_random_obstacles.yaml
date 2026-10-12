@@ -1,0 +1,70 @@
+world:
+  height: 10
+  width: 10
+  step_time: 0.1
+  sample_time: 0.1
+  offset: [0, 0]
+  step_mode: 'internal'
+  control_mode: 'manual'
+  collision_mode: 'stop'
+
+robot:
+  - number: 10
+    distribution: {name: manual}
+    kinematics: {name: omni}
+    shape: [{name: circle, radius: 0.16}]
+    state:
+      - [2.3, 4.8, -1.859]
+      - [3.0, 3.8, -3.009]
+      - [3.1, 6.8, 2.404]
+      - [4.8, 5.9, -1.763]
+      - [5.2, 1.0, 1.660]
+      - [1.2, 4.3, 0.498]
+      - [7.2, 8.6, -1.618]
+      - [3.4, 7.7, 0.197]
+      - [5.8, 8.0, -0.920]
+      - [2.4, 7.8, -0.248]
+    goal:
+      - [1.5, 2.1, 0.0]
+      - [1.5, 3.6, 0.0]
+      - [2.0, 7.8, 0.0]
+      - [4.1, 2.3, 0.0]
+      - [4.5, 8.8, 0.0]
+      - [5.8, 6.8, 0.0]
+      - [7.0, 4.4, 0.0]
+      - [7.4, 8.5, 0.0]
+      - [9.3, 3.4, 0.0]
+      - [9.1, 6.1, 0.0]
+    vel_max: [1.5, 1.5]
+    vel_min: [-1.5, -1.5]
+    color: 'g'
+    plot:
+      show_trajectory: true
+      show_goal: true
+      show_arrow: true
+
+obstacle:
+  - number: 6
+    distribution: {name: manual}
+    kinematics: {name: static}
+    shape: [{name: circle, radius: 0.2}]
+    state:
+      - [0.8, 9.0, 0.0]
+      - [9.0, 9.0, 0.0]
+      - [9.0, 5.0, 0.0]
+      - [0.8, 5.0, 0.0]
+      - [7.8, 1.0, 0.0]
+      - [1.0, 1.0, 0.0]
+    color: 'k'
+  - kinematics: {name: static}
+    shape: {name: polygon, vertices: [[2.5, 6.5], [2.5, 7.1], [3.1, 7.1], [3.1, 6.5]]}
+    color: 'k'
+  - kinematics: {name: static}
+    shape: {name: polygon, vertices: [[6.9, 6.5], [6.9, 7.1], [7.5, 7.1], [7.5, 6.5]]}
+    color: 'k'
+  - kinematics: {name: static}
+    shape: {name: polygon, vertices: [[2.5, 2.9], [2.5, 3.5], [3.1, 3.5], [3.1, 2.9]]}
+    color: 'k'
+  - kinematics: {name: static}
+    shape: {name: polygon, vertices: [[6.9, 2.9], [6.9, 3.5], [7.5, 3.5], [7.5, 2.9]]}
+    color: 'k'

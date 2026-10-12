@@ -42,7 +42,7 @@ The main ORCA core is in `src/orca.py`, with the `PyORCA` class. IR-Sim integrat
 │   ├── dwa.py          # Dynamic Window Approach controller and IR-Sim adapter
 │   └── ...
 ├── projects/
-│   ├── basic_proj/
+│   ├── basic_proj/     # visual inspection of generated environments
 │   ├── DWA/
 │   ├── VO_proj/
 │   ├── RVO_proj/
@@ -64,6 +64,25 @@ The main ORCA core is in `src/orca.py`, with the `PyORCA` class. IR-Sim integrat
 ├── requirements-gymnasium.txt
 └── ...
 ```
+
+## Preview generated environments
+
+`projects/basic_proj/entry.py` opens one of the generated scenarios in IR-Sim without a controller. From the repository root, list the available previews and choose one:
+
+```powershell
+python projects\basic_proj\entry.py --list
+python projects\basic_proj\entry.py --scenario narrow
+python projects\basic_proj\entry.py --scenario heterogeneous --steps 2000
+```
+
+The `fig4-*` and `fig10-*` choices preview the eight isolated scenario reconstructions from the supplied paper figures. For example:
+
+```powershell
+python projects\basic_proj\entry.py --scenario fig4-c-circle-obstacles
+python projects\basic_proj\entry.py --scenario fig10-d-narrow-passage
+```
+
+Other available previews include `circular-square`, `random-empty`, `random-static`, `random-dynamic`, `random-mixed`, `dense`, `narrow`, and `heterogeneous`. The default scenario is `random-static`; `--steps` sets the maximum rendered simulation steps. Figure 10's precomputed colored trajectories are not included because this preview does not run a controller.
 
 ## Current implementations
 

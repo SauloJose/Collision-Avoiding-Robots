@@ -56,9 +56,19 @@ def _tracking_error_sq(v, w, V_H, theta_H, T):
     term1 = -2.0 * V_H * T * s / w_safe * v
     term2 = 2.0 * (1.0 - c) / (w_safe * w_safe) * v * v
 
-    theta_safe = np.where(np.abs(theta_H) < 1e-12, 1.0, theta_H)
-    term1_lim = -2.0 * V_H * T * s / theta_safe * T * v
-    term2_lim = 2.0 * (1.0 - c) / (theta_safe * theta_safe) * T * T * v * v
+    theta_sq = theta_H * theta_H
+    sinc_theta = np.where(
+        np.abs(theta_H) < 1e-8,
+        1.0,
+        s / np.where(np.abs(theta_H) < 1e-8, 1.0, theta_H),
+    )
+    cosc_theta = np.where(
+        np.abs(theta_H) < 1e-8,
+        0.5,
+        (1.0 - c) / np.where(theta_sq < 1e-16, 1.0, theta_sq),
+    )
+    term1_lim = -2.0 * V_H * T * T * sinc_theta * v
+    term2_lim = 2.0 * cosc_theta * T * T * v * v
 
     term1 = np.where(small, term1_lim, term1)
     term2 = np.where(small, term2_lim, term2)
@@ -151,14 +161,12 @@ def _v_h_max_for_direction(theta_H, E, T, v_max, w_max):
 
         alpha = T * T
         beta = -(2.0 * T * T * s / theta_H) * v_max
-        gamma = (2.0 * T * T * two_one_minus_c / (theta_H * theta_H)) * v_max * v_max - E * E
+        gamma = (T * T * two_one_minus_c / (theta_H * theta_H)) * v_max * v_max - E * E
 
         disc = beta * beta - 4.0 * alpha * gamma
         if disc < 0:
             return 0.0
-        V2 = (-beta - np.sqrt(disc)) / (2.0 * alpha)
-        if V2 < 0:
-            V2 = (-beta + np.sqrt(disc)) / (2.0 * alpha)
+        V2 = (-beta + np.sqrt(disc)) / (2.0 * alpha)
         return float(max(0.0, min(V2, v_max)))
 
     V3 = E * w_max / theta_H
@@ -351,6 +359,47 @@ class PyNHORCA(PyORCA):
             V_H, theta_H, self.T_maneuver, self.v_max, self.w_max
         )
 
+    def _tracking_error_for_velocity(self, v_H, theta, wheel_base):
+        """Evaluate tracking error after applying the actual wheel-speed limits."""
+        c, s = np.cos(theta), np.sin(theta)
+        v_local = np.array(
+            [c * v_H[0] + s * v_H[1], -s * v_H[0] + c * v_H[1]],
+            dtype=np.float64,
+        )
+        V_H = float(np.linalg.norm(v_local))
+        if V_H < 1e-12:
+            return 0.0
+
+        theta_H = float(np.arctan2(v_local[1], v_local[0]))
+        v, w = _optimal_control_for_holonomic(
+            V_H, theta_H, self.T_maneuver, self.v_max, self.w_max
+        )
+        v_l = float(np.clip(v - w * wheel_base / 2.0, -self.v_max, self.v_max))
+        v_r = float(np.clip(v + w * wheel_base / 2.0, -self.v_max, self.v_max))
+        v_exec = 0.5 * (v_l + v_r)
+        w_exec = (v_r - v_l) / wheel_base
+        error_sq = _tracking_error_sq(
+            v_exec, w_exec, V_H, theta_H, self.T_maneuver
+        )
+        return float(np.sqrt(error_sq))
+
+    def _enforce_tracking_bound(self, v_H, theta, wheel_base, E):
+        """Shrink a polygon projection if its chord exceeds the error bound."""
+        error = self._tracking_error_for_velocity(v_H, theta, wheel_base)
+        if error <= E:
+            return v_H
+
+        low, high = 0.0, 1.0
+        for _ in range(40):
+            scale = 0.5 * (low + high)
+            if self._tracking_error_for_velocity(
+                scale * v_H, theta, wheel_base
+            ) <= E:
+                low = scale
+            else:
+                high = scale
+        return low * v_H
+
     # ------------------------------------------------------------------
     ## Adaptive tracking error (Remark 4)
 
@@ -467,11 +516,13 @@ class PyNHORCA(PyORCA):
         for i in range(N):
             poly = self._p_ahv_for_theta(thetas[i], E_vec[i])
             v_proj = _project_into_polygon(v_cart[i], poly)
-            v_i, w_i = self._map_to_controls(v_proj, thetas[i])
-
             L_i = L if np.isscalar(L) else L[i]
-            v_l = float(np.clip(v_i + w_i * L_i / 2.0, -self.v_max, self.v_max))
-            v_r = float(np.clip(v_i - w_i * L_i / 2.0, -self.v_max, self.v_max))
+            v_proj = self._enforce_tracking_bound(
+                v_proj, thetas[i], L_i, E_vec[i]
+            )
+            v_i, w_i = self._map_to_controls(v_proj, thetas[i])
+            v_l = float(np.clip(v_i - w_i * L_i / 2.0, -self.v_max, self.v_max))
+            v_r = float(np.clip(v_i + w_i * L_i / 2.0, -self.v_max, self.v_max))
             u[i] = [v_l, v_r]
 
         return u

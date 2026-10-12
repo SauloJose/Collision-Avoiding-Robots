@@ -1,7 +1,27 @@
+from pathlib import Path
+
 import irsim
 import numpy as np
 
-env = irsim.make("envs/orca_conv.yaml")   # ajuste o caminho se necessário
+ROOT_DIR = Path(__file__).resolve().parents[2]
+NUM_ROBOTS = 2
+ENVIRONMENT_FORMAT = "linear"
+ROBOT_GROUP = "homo"
+ROBOT_KINEMATICS = "holonomic"
+OBJECT_TYPE = "static"
+ENVIRONMENT_VARIANT = "_square"
+ENVIRONMENT_FILE = f"{ROBOT_GROUP}_env_{NUM_ROBOTS}{ENVIRONMENT_VARIANT}.yaml"
+ENVIRONMENT_PATH = (
+    ROOT_DIR
+    / "environments"
+    / ENVIRONMENT_FORMAT
+    / ROBOT_GROUP
+    / ROBOT_KINEMATICS
+    / "objects"
+    / OBJECT_TYPE
+    / ENVIRONMENT_FILE
+)
+env = irsim.make(str(ENVIRONMENT_PATH))
 
 print("=" * 60)
 print("DIR(env) com 'obs'/'obj'/'land':")

@@ -2,8 +2,26 @@ import sys
 from pathlib import Path
 import numpy as np
 
+ROOT_DIR = Path(__file__).resolve().parents[2]
+if str(ROOT_DIR) not in sys.path:
+    sys.path.append(str(ROOT_DIR))
+
 # PARÂMETROS GLOBAIS DE CONTROLE E SIMULAÇÃO
-ENV_NAME = "envs/vo_env2.yaml"
+ENVIRONMENT_FORMAT = "linear"
+ROBOT_GROUP = "homo"
+ROBOT_KINEMATICS = "holonomic"
+OBJECT_TYPE = "mixed"
+ENVIRONMENT_FILE = f"{ROBOT_GROUP}_env_1.yaml"
+ENV_NAME = str(
+    ROOT_DIR
+    / "environments"
+    / ENVIRONMENT_FORMAT
+    / ROBOT_GROUP
+    / ROBOT_KINEMATICS
+    / "objects"
+    / OBJECT_TYPE
+    / ENVIRONMENT_FILE
+)
 
 # Parâmetros Cinemáticos e do Planejador VO
 DT = 0.1                 # Passo de tempo (s)
@@ -20,10 +38,6 @@ ARRIVAL_THRESHOLD = 0.2  # Tolerância de distância para considerar chegada ao 
 
 
 # Setup de caminhos
-ROOT_DIR = Path(__file__).resolve().parent.parent.parent
-if str(ROOT_DIR) not in sys.path:
-    sys.path.append(str(ROOT_DIR))
-
 import irsim
 from src.vo import PyVO
 

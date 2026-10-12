@@ -1,15 +1,15 @@
-# Multi-agent Navigation Simulation with IR-Sim
+# Robot Navigation and Collision Avoidance Experiments with IR-Sim
 
-This repository contains a set of experiments and implementations of navigation planners for mobile robots in 2D environments, integrated with the [IR-Sim](https://github.com/hanruihua/ir_sim) simulator. The project focuses on comparing collision-avoidance methods and motion-planning strategies in scenarios with multiple agents and obstacles.
+This repository contains implementations and experiments with navigation and collision-avoidance methods for mobile robots in 2D environments, integrated with the [IR-Sim](https://github.com/hanruihua/ir_sim) simulator. The research goal is to compare how these methods guide robots toward their goals while avoiding other robots and static or moving obstacles.
 
-This work is authored by Saulo José and developed in collaboration with the Federal University of Campina Grande (UFCG).
+The scenarios are shared independently of the algorithms: each planner can use the same reusable YAML environment. This makes it easier to compare methods under consistent conditions and to change a scenario once for multiple experiments. The experiments include homogeneous and heterogeneous robot groups, holonomic and non-holonomic motion, and different layouts and obstacle configurations.
 
-The project structure separates:
+This work is authored by Saulo José and developed in collaboration with the Federal University of Campina Grande (UFCG). The repository separates:
 
-- the planner core in `src/`
-- scenarios and entrypoints in `projects/`
+- reusable planner implementations and support code in `src/`
+- simulation entrypoints and experiment-specific settings in `projects/`
+- reusable IR-Sim YAML scenarios in `environments/`
 - environment-generation utilities in `utils/`
-- the adapter that converts IR-Sim states into planner APIs
 
 ## Overview
 
@@ -20,8 +20,9 @@ The code implements and tests the following methods:
 - `ORCA` (Optimal Reciprocal Collision Avoidance)
 - `S-ORCA` (version for differential-drive robots with effective transformations)
 - `NH-ORCA` (non-holonomic variant based on tracking error and feasible region)
+- `DWA` (Dynamic Window Approach)
 
-The main core is in `src/orca.py`, with the `PyORCA` class, and the conversion between the IR-Sim environment and the planner is handled by `src/adapter.py`.
+The main ORCA core is in `src/orca.py`, with the `PyORCA` class. IR-Sim integration is handled by the project entrypoints and supporting modules, including `src/adapter.py` for ORCA-based planners and `src/dwa.py` for DWA.
 
 ## Project structure
 
@@ -36,15 +37,26 @@ The main core is in `src/orca.py`, with the `PyORCA` class, and the conversion b
 │   ├── vo.py           # VO implementation
 │   ├── sorca.py        # S-ORCA extension
 │   ├── nhorca.py       # NH-ORCA extension
+│   ├── dwa.py          # Dynamic Window Approach controller and IR-Sim adapter
 │   └── ...
 ├── projects/
 │   ├── basic_proj/
+│   ├── DWA/
 │   ├── VO_proj/
 │   ├── RVO_proj/
 │   ├── ORCA_proj/
 │   ├── S-ORCA_proj/
 │   ├── NH-ORCA_proj/
+│   ├── RLRVO_proj/
+│   ├── HPSTN_proj/
 │   └── test/
+├── environments/
+│   ├── circular/
+│   │   └── homo/
+│   │       ├── holonomic/
+│   │       └── non_holonomic/
+│   ├── linear/
+│   └── custom/
 ├── utils/
 │   └── gerador_yaml.py
 └── ...
@@ -93,7 +105,7 @@ Once configured correctly, the simulations can be executed from the repository r
 
 ## Running the simulations
 
-The execution scripts are located inside each project folder. In general, YAML files are referenced by a path relative to the project directory, so execution is usually done by entering the corresponding folder.
+The execution scripts are located inside each project folder. Environment YAML files are centralized in `environments/` and resolved from the repository path, so simulations can be started from the repository root or from a project folder.
 
 ### Basic example
 
@@ -137,11 +149,52 @@ cd projects/NH-ORCA_proj
 python entry.py
 ```
 
+### DWA
+
+```powershell
+cd projects/DWA
+python entry.py
+```
+
+DWA controller logic is in `src/dwa.py`; `projects/DWA/entry.py` selects and loads the environment with IR-Sim, then runs the controller through the simulator API. The current DWA environment is a 40-by-30 linear arena with one differential-drive robot, 12 static obstacles, and 3 dynamic obstacles. The static obstacles include differently sized circles and polygons placed along the route. IR-Sim plots the robot's executed trajectory, while the DWA's selected prediction is overlaid as a red dashed line (`SHOW_PREDICTED_TRAJECTORY`).
+
 The entrypoints commonly define parameters such as `DT`, `V_MAX`, `A_MAX`, `T_H`, `D_MAX`, `MAX_NEIGHBORS`, `BASE_BIAS`, `SAFETY_MARGIN`, `ARRIVAL_THRESHOLD`, and `MAX_STEPS` directly in the file.
 
 ## YAML scenario structure
 
-The scenarios in `projects/*/envs/*.yaml` describe a 2D world with robots, goals, maximum speeds, and visualization options. A typical structure is:
+The scenarios in `environments/` describe a 2D world with robots, goals, obstacles, and visualization options. The directory hierarchy is:
+
+```text
+environments/<format>/<heter|homo>/<holonomic|non_holonomic>/objects/<none|static|dynamic|mixed>/
+```
+
+Formats describe the layout, for example `circular`, `square`, `narrow`, `cross`, `linear`, or `custom`. Object categories indicate whether the environment has no obstacles, static obstacles, dynamic obstacles, or both (`mixed`). The directory and filename use `homo` for homogeneous robots and `heter` for heterogeneous robots; for example, `homo_env_10.yaml`.
+
+This organization separates scenario properties into four independent choices:
+
+1. **Layout** (`<format>`): the geometry or arrangement of the world, such as `circular` or `linear`.
+2. **Robot group** (`homo` or `heter`): whether the robots share the same configuration or have different configurations.
+3. **Kinematics** (`holonomic` or `non_holonomic`): the motion model used by the robots.
+4. **Objects** (`none`, `static`, `dynamic`, or `mixed`): which obstacles are present.
+
+The resulting YAML files are planner-independent. For example, a circular homogeneous holonomic environment can be reused by ORCA and RVO; a circular homogeneous non-holonomic environment can be reused by S-ORCA and NH-ORCA. Environment filenames describe the robot group and scenario size rather than the planner. Suffixes such as `_wide`, `_small`, and `_alternate` distinguish layouts or trajectories that share a format and robot count.
+
+### Selecting an environment
+
+Project entrypoints define the environment selection as separate variables and construct the path to the central YAML catalog. For example, the DWA entrypoint uses:
+
+```python
+ENVIRONMENT_FORMAT = "linear"
+ROBOT_GROUP = "homo"
+ROBOT_KINEMATICS = "non_holonomic"
+OBJECT_TYPE = "mixed"
+NUM_ROBOTS = 1
+ENVIRONMENT_FILE = f"{ROBOT_GROUP}_env_{NUM_ROBOTS}.yaml"
+```
+
+To choose another scenario, set these values to match its directory and filename under `environments/`; no project-local copy of the YAML is needed. The available combinations and naming conventions are also described in [environments/README.md](./environments/README.md).
+
+A typical YAML structure is:
 
 ```yaml
 world:
@@ -168,7 +221,7 @@ Bulk generation of environments can be performed with the utility:
 python utils/gerador_yaml.py
 ```
 
-This script generates YAML files in project folders such as `projects/NH-ORCA_proj/envs/` and `projects/ORCA_proj/envs/`.
+This script generates circular YAML files for both `omni` and `diff` robots under `environments/circular/homo/`, grouping them under `holonomic` and `non_holonomic`, respectively.
 
 ## Direct use of the `PyORCA` core
 

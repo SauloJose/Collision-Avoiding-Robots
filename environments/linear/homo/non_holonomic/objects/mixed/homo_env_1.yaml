@@ -1,0 +1,93 @@
+world:
+  height: 30
+  width: 40
+  step_time: 0.1
+  sample_time: 0.1
+  offset: [0, 0]
+  step_mode: 'internal'
+  control_mode: 'manual'
+  collision_mode: 'stop'
+
+robot:
+  - kinematics: {name: diff}
+    shape: {name: circle, radius: 0.3}
+    state: [2.0, 15.0, 0.0]
+    goal: [38.0, 15.0, 0.0]
+    color: 'g'
+    vel_max: [1.6, 3.141592653589793]
+    vel_min: [0.0, -3.141592653589793]
+    plot:
+      show_trajectory: true
+      show_goal: true
+      show_arrow: true
+
+obstacle:
+  - shape: {name: circle, radius: 0.7}
+    state: [7.0, 10.0, 0.0]
+    color: 'k'
+
+  - shape: {name: circle, radius: 0.45}
+    state: [13.0, 11.5, 0.0]
+    color: 'k'
+
+  - shape: {name: circle, radius: 1.1}
+    state: [12.0, 15.0, 0.0]
+    color: 'k'
+
+  - kinematics: {name: static}
+    state: [20.0, 15.0, 0.0]
+    shape:
+      name: 'polygon'
+      vertices:
+        - [-1.0, -1.5]
+        - [-1.0, 1.5]
+        - [1.0, 1.5]
+        - [1.0, -1.5]
+    color: 'k'
+
+  - shape: {name: circle, radius: 0.7}
+    state: [31.0, 10.0, 0.0]
+    color: 'k'
+
+  - shape: {name: circle, radius: 0.7}
+    state: [10.0, 20.0, 0.0]
+    color: 'k'
+
+  - shape: {name: circle, radius: 0.7}
+    state: [16.0, 18.5, 0.0]
+    color: 'k'
+
+  - kinematics: {name: static}
+    state: [28.0, 15.0, 0.0]
+    shape:
+      name: 'polygon'
+      vertices:
+        - [-1.5, -2.0]
+        - [1.5, 0.0]
+        - [-1.5, 2.0]
+    color: 'k'
+
+  - shape: {name: circle, radius: 0.9}
+    state: [28.0, 18.5, 0.0]
+    color: 'k'
+
+  - shape: {name: circle, radius: 0.7}
+    state: [34.0, 20.0, 0.0]
+    color: 'k'
+
+  - shape: {name: circle, radius: 0.7}
+    state: [5.0, 26.0, 0.0]
+    color: 'k'
+
+  - shape: {name: circle, radius: 0.7}
+    state: [35.0, 5.0, 0.0]
+    color: 'k'
+
+  - number: 3
+    kinematics: {name: omni}
+    behavior: {name: rvo}
+    distribution: {name: random, range_low: [3.0, 3.0, -3.14], range_high: [37.0, 27.0, 3.14]}
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
+    shape:
+      - {name: circle, radius: 0.1}

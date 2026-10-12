@@ -7,9 +7,27 @@ import sys
 from pathlib import Path
 import numpy as np
 
+ROOT_DIR = Path(__file__).resolve().parents[2]
+if str(ROOT_DIR) not in sys.path:
+    sys.path.append(str(ROOT_DIR))
+
 # --- AMBIENTE E EXECUÇÃO ---
-NUM_ROBOTS        = 400
-ENV_NAME          = f"envs/rvo_env_{NUM_ROBOTS}.yaml"
+NUM_ROBOTS        = 50
+ENVIRONMENT_FORMAT = "circular"
+ROBOT_GROUP        = "homo"
+ROBOT_KINEMATICS   = "holonomic"
+OBJECT_TYPE        = "none"
+ENVIRONMENT_FILE   = f"{ROBOT_GROUP}_env_{NUM_ROBOTS}.yaml"
+ENV_NAME           = str(
+    ROOT_DIR
+    / "environments"
+    / ENVIRONMENT_FORMAT
+    / ROBOT_GROUP
+    / ROBOT_KINEMATICS
+    / "objects"
+    / OBJECT_TYPE
+    / ENVIRONMENT_FILE
+)
 MAX_STEPS         = 1500
 RENDER_TIME       = 0.05
 
@@ -19,7 +37,7 @@ V_MAX             = 1.0
 A_MAX             = 3.0
 
 # --- PARÂMETROS DE NAVEGAÇÃO (RVO) ---
-T_H               = 8.0
+T_H               = 4.0
 D_MAX             = 4.0
 N_SAMPLES         = 40     # 40x40 = 1600 amostras de velocidade por robô
 
@@ -27,10 +45,6 @@ N_SAMPLES         = 40     # 40x40 = 1600 amostras de velocidade por robô
 DEFAULT_RADIUS    = 0.3
 SAFETY_MARGIN     = 0.1
 ARRIVAL_THRESHOLD = 0.1
-
-ROOT_DIR = Path(__file__).resolve().parent.parent.parent
-if str(ROOT_DIR) not in sys.path:
-    sys.path.append(str(ROOT_DIR))
 
 import irsim
 from src.rvo import PyRVO

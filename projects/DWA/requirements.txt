@@ -1,0 +1,5 @@
+matplotlib==3.11.1
+numpy==2.4.6
+pandas==3.0.5
+PyQt5==5.15.11
+pyqt5_sip==12.19.0

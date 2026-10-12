@@ -6,10 +6,27 @@ import sys
 from pathlib import Path
 import numpy as np
 
+ROOT_DIR = Path(__file__).resolve().parents[2]
+if str(ROOT_DIR) not in sys.path:
+    sys.path.append(str(ROOT_DIR))
+
 # --- AMBIENTE E EXECUÇÃO ---
 NUM_ROBOTS        = 400
-ENV_NAME          = f"envs/orca_env_{NUM_ROBOTS}.yaml"  # Caminho do arquivo YAML do cenário
-#ENV_NAME          = "envs/orca_conv.yaml"
+ENVIRONMENT_FORMAT = "circular"
+ROBOT_GROUP        = "homo"
+ROBOT_KINEMATICS   = "holonomic"
+OBJECT_TYPE        = "none"
+ENVIRONMENT_FILE   = f"{ROBOT_GROUP}_env_{NUM_ROBOTS}.yaml"
+ENV_NAME           = str(
+    ROOT_DIR
+    / "environments"
+    / ENVIRONMENT_FORMAT
+    / ROBOT_GROUP
+    / ROBOT_KINEMATICS
+    / "objects"
+    / OBJECT_TYPE
+    / ENVIRONMENT_FILE
+)
 MAX_STEPS         = 8000                      # Limite máximo de iterações da simulação
 RENDER_TIME       = 0.1                       # Intervalo de atualização do renderizador (s)
 
@@ -28,10 +45,6 @@ BASE_BIAS         = 0.25                        # Desvio angular na v_pref (~14�
 DEFAULT_RADIUS    = 0.3                       # Raio fallback para robôs/obstáculos sem dimensão exata
 SAFETY_MARGIN     = 0.1                       # Inflação do raio para margem de segurança extra (m)
 ARRIVAL_THRESHOLD = 0.1                       # Tolerância de distância até a meta para parada (m)
-
-ROOT_DIR = Path(__file__).resolve().parent.parent.parent
-if str(ROOT_DIR) not in sys.path:
-    sys.path.append(str(ROOT_DIR))
 
 import irsim
 from src.orca import PyORCA

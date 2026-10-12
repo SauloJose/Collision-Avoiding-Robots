@@ -1,10 +1,11 @@
 import math
 from pathlib import Path
 
+ENVIRONMENTS_DIR = Path(__file__).resolve().parents[1] / "environments"
 
 def generate_env_yaml(
     num_robots=40,
-    output_path="projects/ORCA_proj/envs/orca_env_40.yaml",
+    output_path=None,
     robot_type="omni",  # Opções: "omni", "diff", etc.
     robot_radius=0.3,
     v_max=1.5,
@@ -20,6 +21,19 @@ def generate_env_yaml(
     Gera arquivos YAML no formato exato do IRSIM com cálculo dinâmico de raio,
     suporte a diferentes modelos cinemáticos e controle fino do gráfico (plot).
     """
+    robot_type_clean = robot_type.lower()
+    kinematics_category = "holonomic" if robot_type_clean == "omni" else "non_holonomic"
+    if output_path is None:
+        output_path = (
+            ENVIRONMENTS_DIR
+            / "circular"
+            / "homo"
+            / kinematics_category
+            / "objects"
+            / "none"
+            / f"homo_env_{num_robots}.yaml"
+        )
+
     min_center_dist = (2.0 + min_clearance_factor) * robot_radius
 
     # 1. Cálculo automático do raio do círculo
@@ -40,7 +54,6 @@ def generate_env_yaml(
     cy = world_size / 2.0
 
     # Configuração de limites cinemáticos
-    robot_type_clean = robot_type.lower()
     if robot_type_clean == "omni":
         vel_max = [v_max, v_max]
         vel_min = [-v_max, -v_max]
@@ -109,11 +122,20 @@ if __name__ == "__main__":
     for i in n_robots:
         generate_env_yaml(
             num_robots=i,
-            output_path=f"projects/RVO_proj/envs/RVO_env_{i}.yaml",
             robot_type="omni",         # Alterne para "diff" quando necessário
             robot_radius=0.3,
             min_clearance_factor=1.5,
             show_trajectory=False,     # Define se desenha a trajetória (True/False)
             show_goal=True,            # Define se desenha apenas o objetivo (True/False)
             show_arrow=True,           # Define se desenha a seta (True/False)
+        )
+    for i in n_robots:
+        generate_env_yaml(
+            num_robots=i,
+            robot_type="diff",
+            robot_radius=0.3,
+            min_clearance_factor=1.5,
+            show_trajectory=True,
+            show_goal=True,
+            show_arrow=True,
         )

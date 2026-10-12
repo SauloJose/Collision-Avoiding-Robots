@@ -10,9 +10,27 @@ import sys
 from pathlib import Path
 import numpy as np
 
+ROOT_DIR = Path(__file__).resolve().parents[2]
+if str(ROOT_DIR) not in sys.path:
+    sys.path.append(str(ROOT_DIR))
+
 # --- ENVIRONMENT / EXECUTION ---
 NUM_ROBOTS        = 2
-ENV_NAME          = f"envs/NHORCA_env_{NUM_ROBOTS}.yaml"
+ENVIRONMENT_FORMAT = "circular"
+ROBOT_GROUP        = "homo"
+ROBOT_KINEMATICS   = "non_holonomic"
+OBJECT_TYPE        = "none"
+ENVIRONMENT_FILE   = f"{ROBOT_GROUP}_env_{NUM_ROBOTS}.yaml"
+ENV_NAME           = str(
+    ROOT_DIR
+    / "environments"
+    / ENVIRONMENT_FORMAT
+    / ROBOT_GROUP
+    / ROBOT_KINEMATICS
+    / "objects"
+    / OBJECT_TYPE
+    / ENVIRONMENT_FILE
+)
 MAX_STEPS         = 1500
 RENDER_TIME       = 0.1
 
@@ -39,10 +57,6 @@ WHEEL_BASE        = None     # L: wheelbase. None => L = 2r fallback
 DEFAULT_RADIUS    = 0.3
 SAFETY_MARGIN     = 0.1
 ARRIVAL_THRESHOLD = 0.1
-
-ROOT_DIR = Path(__file__).resolve().parent.parent.parent
-if str(ROOT_DIR) not in sys.path:
-    sys.path.append(str(ROOT_DIR))
 
 import irsim
 from src.nhorca import PyNHORCA

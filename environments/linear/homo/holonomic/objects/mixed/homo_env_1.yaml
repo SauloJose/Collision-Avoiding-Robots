@@ -22,15 +22,15 @@ robot:
       show_arrow: true
 
 obstacle:
-  # Obstáculo estático 1 no caminho da linha reta y = 5.0
+  # Static obstacle 1 along the straight path y = 5.0
   - shape: {name: circle, radius: 0.3}
     state: [4.0, 5.0, 0.0]
 
-  # Obstáculo estático 2 no caminho da linha reta y = 5.0
+  # Static obstacle 2 along the straight path y = 5.0
   - shape: {name: circle, radius: 0.3}
     state: [6.5, 5.0, 0.0]
 
-  # Obstáculos dinâmicos (RVO)
+  # Dynamic obstacles (RVO)
   - number: 20
     kinematics: {name: omni}
     behavior: {name: rvo}

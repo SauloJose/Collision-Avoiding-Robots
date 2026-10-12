@@ -16,7 +16,7 @@ robot:
     vel_max: [1.5, 1.5]
     vel_min: [-1.5, -1.5]
     color: 'g'
-    behavior: {name: 'orca'} # Aqui está o ponto: forçamos o ORCA
+    behavior: {name: 'orca'} # This is the key: explicitly select ORCA
     plot:
       show_trajectory: true
       show_goal: true
@@ -40,12 +40,12 @@ obstacle:
     shape:
       name: 'polygon'
       vertices:
-        - [8.0, 7.0]   # Canto inferior esquerdo externo
-        - [8.0, 13.0]  # Canto superior esquerdo externo
-        - [12.0, 13.0] # Canto superior direito (borda superior do U)
-        - [12.0, 11.0] # Canto interno superior direito
-        - [10.0, 11.0] # Fundo interno do U (linha inferior do espaço interno)
-        - [10.0, 9.0]  # Canto interno inferior esquerdo
-        - [12.0, 9.0]  # Canto interno inferior direito
-        - [12.0, 7.0]  # Canto inferior direito externo
+        - [8.0, 7.0]   # Outer bottom-left corner
+        - [8.0, 13.0]  # Outer top-left corner
+        - [12.0, 13.0] # Top-right corner (top edge of the U)
+        - [12.0, 11.0] # Inner top-right corner
+        - [10.0, 11.0] # Inner bottom of the U (lower edge of the inner space)
+        - [10.0, 9.0]  # Inner bottom-left corner
+        - [12.0, 9.0]  # Inner bottom-right corner
+        - [12.0, 7.0]  # Outer bottom-right corner
     color: 'k'

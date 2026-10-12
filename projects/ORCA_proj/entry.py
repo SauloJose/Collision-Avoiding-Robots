@@ -1,6 +1,4 @@
-"""
-Esse é o entrypoint para a simulação com o ORCA.
-"""
+"""Entrypoint for the ORCA simulation."""
 
 import sys
 from pathlib import Path
@@ -10,8 +8,8 @@ ROOT_DIR = Path(__file__).resolve().parents[2]
 if str(ROOT_DIR) not in sys.path:
     sys.path.append(str(ROOT_DIR))
 
-# --- AMBIENTE E EXECUÇÃO ---
-NUM_ROBOTS        = 400
+# --- ENVIRONMENT AND EXECUTION ---
+NUM_ROBOTS        = 50
 ENVIRONMENT_FORMAT = "circular"
 ROBOT_GROUP        = "homo"
 ROBOT_KINEMATICS   = "holonomic"
@@ -27,34 +25,34 @@ ENV_NAME           = str(
     / OBJECT_TYPE
     / ENVIRONMENT_FILE
 )
-MAX_STEPS         = 8000                      # Limite máximo de iterações da simulação
-RENDER_TIME       = 0.1                       # Intervalo de atualização do renderizador (s)
+MAX_STEPS         = 8000                      # Maximum number of simulation iterations
+RENDER_TIME       = 0.1                       # Renderer update interval (s)
 
-# --- DINÂMICA DOS AGENTES ---
-DT                = 0.1                       # Passo de tempo da simulação (s)
-V_MAX             = 1.0                       # Velocidade linear máxima do robô (m/s)
-A_MAX             = 20.5                      # Aceleração máxima por passo (m/s²)
+# --- AGENT DYNAMICS ---
+DT                = 0.1                       # Simulation time step (s)
+V_MAX             = 1.0                       # Maximum robot linear speed (m/s)
+A_MAX             = 20.5                      # Maximum acceleration per step (m/s^2)
 
-# --- PARÂMETROS DE NAVEGAÇÃO (ORCA) ---
-T_H               = 1.5                         # Horizonte temporal de prevenção de colisão (s)
-D_MAX             = max(T_H * V_MAX, 16.0)                  # Raio de busca espacial por vizinhos (m)
-MAX_NEIGHBORS     = 8                           # Máximo de vizinhos mais próximos avaliados no LP
-BASE_BIAS         = 0.25                        # Desvio angular na v_pref (~14°) para quebra de simetria
+# --- ORCA NAVIGATION PARAMETERS ---
+T_H               = 1.5                         # Collision-avoidance time horizon (s)
+D_MAX             = max(T_H * V_MAX, 16.0)                  # Spatial neighbor search radius (m)
+MAX_NEIGHBORS     = 8                           # Maximum number of nearest neighbors evaluated by the LP
+BASE_BIAS         = 0.25                        # Angular offset in v_pref (~14 degrees) to break symmetry
 
-# --- GEOMETRIA E CRITÉRIOS DE SUCESSO ---
-DEFAULT_RADIUS    = 0.3                       # Raio fallback para robôs/obstáculos sem dimensão exata
-SAFETY_MARGIN     = 0.1                       # Inflação do raio para margem de segurança extra (m)
-ARRIVAL_THRESHOLD = 0.1                       # Tolerância de distância até a meta para parada (m)
+# --- GEOMETRY AND SUCCESS CRITERIA ---
+DEFAULT_RADIUS    = 0.3                       # Fallback radius for robots/obstacles without an exact size
+SAFETY_MARGIN     = 0.1                       # Radius inflation for an additional safety margin (m)
+ARRIVAL_THRESHOLD = 0.1                       # Goal-distance tolerance for stopping (m)
 
 import irsim
 from src.orca import PyORCA
 from src.adapter import IRSimAdapter
 
-# --- EXECUÇÃO ---
+# --- EXECUTION ---
 env = irsim.make(ENV_NAME)
 env.set_title(f"ORCA Simulation - {NUM_ROBOTS} ROBOTS")
 
-# 1. Instancia o núcleo puro do ORCA (independente de simulador)
+# 1. Instantiate the pure ORCA core (simulator-independent)
 planner = PyORCA(
     dt=DT,
     v_max=V_MAX,
@@ -65,7 +63,7 @@ planner = PyORCA(
     base_bias=BASE_BIAS,
 )
 
-# 2. Instancia o adaptador para traduzir o IR_SIM para o PyORCA
+# 2. Instantiate the adapter to translate IR-Sim data for PyORCA
 adapter = IRSimAdapter(
     planner=planner,
     safety_margin=SAFETY_MARGIN,
@@ -73,7 +71,7 @@ adapter = IRSimAdapter(
     default_radius=DEFAULT_RADIUS,
 )
 
-# 3. Loop principal
+# 3. Main loop
 for step in range(MAX_STEPS):
     actions, all_arrived = adapter.step(env)
     
@@ -81,8 +79,8 @@ for step in range(MAX_STEPS):
     env.render(RENDER_TIME)
 
     if all_arrived:
-        print(f"Todos os robôs chegaram com sucesso em {step} passos!")
+        print(f"All robots reached their goals in {step} steps!")
         break
 
 env.end()
-print("\nSimulação finalizada!")
+print("\nSimulation finished!")

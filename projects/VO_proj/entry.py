@@ -6,7 +6,7 @@ ROOT_DIR = Path(__file__).resolve().parents[2]
 if str(ROOT_DIR) not in sys.path:
     sys.path.append(str(ROOT_DIR))
 
-# PARÂMETROS GLOBAIS DE CONTROLE E SIMULAÇÃO
+# GLOBAL CONTROL AND SIMULATION PARAMETERS
 ENVIRONMENT_FORMAT = "linear"
 ROBOT_GROUP = "homo"
 ROBOT_KINEMATICS = "holonomic"
@@ -23,29 +23,29 @@ ENV_NAME = str(
     / ENVIRONMENT_FILE
 )
 
-# Parâmetros Cinemáticos e do Planejador VO
-DT = 0.1                 # Passo de tempo (s)
-A_MAX = 1.5              # Aceleração máxima (m/s²)
-V_MAX = 1.5              # Velocidade máxima (m/s)
-N_SAMPLES = 50           # Quantidade de amostras no espaço de velocidades
-T_H = 2.0                # Horizonte de tempo para evitar colisões (s)
-D_MAX = 3.0              # Distância máxima para considerar um obstáculo (m)
+# VO PLANNER AND KINEMATIC PARAMETERS
+DT = 0.1                 # Time step (s)
+A_MAX = 1.5              # Maximum acceleration (m/s^2)
+V_MAX = 1.5              # Maximum speed (m/s)
+N_SAMPLES = 50           # Number of velocity-space samples
+T_H = 2.0                # Collision-avoidance time horizon (s)
+D_MAX = 3.0              # Maximum obstacle consideration distance (m)
 
-# Parâmetros do Loop de Simulação
-MAX_STEPS = 1500         # Limite máximo de passos de simulação
-RENDER_TIME = 0.05       # Tempo de renderização por frame (s)
-ARRIVAL_THRESHOLD = 0.2  # Tolerância de distância para considerar chegada ao destino (m)
+# SIMULATION LOOP PARAMETERS
+MAX_STEPS = 1500         # Maximum number of simulation steps
+RENDER_TIME = 0.05       # Render interval per frame (s)
+ARRIVAL_THRESHOLD = 0.2  # Goal-arrival distance tolerance (m)
 
 
-# Setup de caminhos
+# Path setup
 import irsim
 from src.vo import PyVO
 
-# Criar ambiente
+# Create the environment
 env = irsim.make(ENV_NAME)
-env.set_title("VO Simulation - Robô usará VO para desviar de todos os obstáculos")
+env.set_title("VO Simulation - The robot uses VO to avoid all obstacles")
 
-# Instanciar planejador VO
+# Instantiate the VO planner
 vo_planner = PyVO(
     dt=DT,
     a_max=A_MAX,
@@ -53,7 +53,7 @@ vo_planner = PyVO(
     n_samples=N_SAMPLES
 )
 
-# Inicializar dicionário de velocidades dinamicamente
+# Initialize the velocity dictionary dynamically
 num_robots = len(env.robot_list)
 current_velocities = {idx: np.zeros(2) for idx in range(num_robots)}
 
@@ -61,14 +61,14 @@ for i in range(MAX_STEPS):
     robot_list = env.robot_list
     new_velocities = {}
     
-    # 1. Calcular novas velocidades para cada robô
+    # 1. Calculate new velocities for each robot
     for idx, robot in enumerate(robot_list):
         pos_a = robot.state[0:2].flatten()
         goal_a = robot.goal[0:2].flatten()
         radius_a = robot.radius
         v_a = current_velocities[idx]
         
-        # 1a. Coletar outros robôs da simulação
+        # 1a. Collect the other robots in the simulation
         obstacles = [
             {
                 'pos': other.state[0:2].flatten(),
@@ -78,12 +78,12 @@ for i in range(MAX_STEPS):
             for other_idx, other in enumerate(robot_list) if other_idx != idx
         ]
         
-        # 1b. Coletar obstáculos do ambiente (estáticos e dinâmicos do YAML)
+        # 1b. Collect environment obstacles (static and dynamic objects from YAML)
         for obs in getattr(env, 'obstacle_list', []):
             obs_pos = obs.state[0:2].flatten()
             obs_radius = getattr(obs, 'radius', 0.3)
             
-            # Extração de velocidade do obstáculo (0 se estático)
+            # Extract obstacle velocity (zero for static obstacles)
             if hasattr(obs, 'velocity') and obs.velocity is not None:
                 obs_v = np.asarray(obs.velocity)[0:2].flatten()
             elif hasattr(obs, 'vel') and obs.vel is not None:
@@ -99,7 +99,7 @@ for i in range(MAX_STEPS):
                 'radius': obs_radius
             })
         
-        # O VO calcula a velocidade ideal livre de colisão com todos os objetos
+        # VO computes an ideal collision-free velocity with respect to all objects
         v_new = vo_planner.select_velocity(
             pos_a=pos_a,
             v_a=v_a,
@@ -110,13 +110,13 @@ for i in range(MAX_STEPS):
             d_max=D_MAX
         )
         
-        # Tratar casos numéricos inválidos
+        # Handle invalid numerical results
         if np.any(np.isnan(v_new)) or np.any(np.isinf(v_new)):
             v_new = np.zeros(2)
             
         new_velocities[idx] = v_new
     
-    # 2. Aplicar velocidades calculadas aos robôs
+    # 2. Apply the calculated velocities to the robots
     actions = []
     for idx in range(num_robots):
         current_velocities[idx] = new_velocities[idx]
@@ -125,19 +125,19 @@ for i in range(MAX_STEPS):
     env.step(action=actions)
     env.render(RENDER_TIME)
     
-    # 3. Verificação real de chegada e colisão
+    # 3. Check actual arrival and collision status
     arrived = [
         np.linalg.norm(r.state[0:2].flatten() - r.goal[0:2].flatten()) < ARRIVAL_THRESHOLD
         for r in env.robot_list
     ]
     
     if all(arrived):
-        print(f"Todos chegaram ao destino em {i} passos!")
+        print(f"All robots reached their goals in {i} steps!")
         break
         
     if env.done():
-        print(f"Colisão detectada no passo {i}!")
+        print(f"Collision detected at step {i}!")
         break
 
 env.end()
-print("\nSimulação finalizada!")
+print("\nSimulation finished!")

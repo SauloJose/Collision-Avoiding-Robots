@@ -32,6 +32,8 @@ The main ORCA core is in `src/orca.py`, with the `PyORCA` class. IR-Sim integrat
 ├── requirements.txt
 ├── src/
 │   ├── adapter.py      # adapter between IR-Sim and the planners
+│   ├── gymnasium_env.py # Gymnasium wrapper around IR-Sim YAML environments
+│   ├── gymnasium_runner.py
 │   ├── orca.py         # ORCA core / PyORCA
 │   ├── rvo.py          # RVO implementation
 │   ├── vo.py           # VO implementation
@@ -59,6 +61,7 @@ The main ORCA core is in `src/orca.py`, with the `PyORCA` class. IR-Sim integrat
 │   └── custom/
 ├── utils/
 │   └── gerador_yaml.py
+├── requirements-gymnasium.txt
 └── ...
 ```
 
@@ -159,6 +162,37 @@ python entry.py
 DWA controller logic is in `src/dwa.py`; `projects/DWA/entry.py` selects and loads the environment with IR-Sim, then runs the controller through the simulator API. The current DWA environment is a 40-by-30 linear arena with one differential-drive robot, 12 static obstacles, and 3 dynamic obstacles. The static obstacles include differently sized circles and polygons placed along the route. IR-Sim plots the robot's executed trajectory, while the DWA's selected prediction is overlaid as a red dashed line (`SHOW_PREDICTED_TRAJECTORY`).
 
 The entrypoints commonly define parameters such as `DT`, `V_MAX`, `A_MAX`, `T_H`, `D_MAX`, `MAX_NEIGHBORS`, `BASE_BIAS`, `SAFETY_MARGIN`, `ARRIVAL_THRESHOLD`, and `MAX_STEPS` directly in the file.
+
+## Testing with Gymnasium
+
+The planners do not need to be rewritten as Gymnasium agents. Gymnasium defines a common environment interface; the existing planners can continue choosing actions while a wrapper exposes each IR-Sim scenario through `reset()` and `step()`. This repository provides that wrapper in `src/gymnasium_env.py`; the original IR-Sim entrypoints remain unchanged.
+
+Install the optional dependency in addition to the project requirements:
+
+```powershell
+pip install -r requirements.txt
+pip install -r requirements-gymnasium.txt
+```
+
+The wrapper uses a dictionary observation with:
+
+- `robots`: each robot's position, heading, goal, current velocity, and radius
+- `obstacles`: each obstacle's position, velocity, and bounding radius
+
+The continuous action is a NumPy array with shape `(number_of_robots, 2)`. For holonomic robots its columns are `vx, vy`; for differential-drive robots they are linear and angular velocity. `step()` returns the Gymnasium five-tuple `(observation, reward, terminated, truncated, info)`. Reward encourages progress toward goals, rewards arrival, and penalizes detected collisions. Reset accepts a seed for reproducible randomized scenario initialization.
+
+Each project folder has an `entryGym.py`. Run it from the repository root, for example:
+
+```powershell
+python projects/DWA/entryGym.py
+python projects/ORCA_proj/entryGym.py
+python projects/RVO_proj/entryGym.py
+python projects/S-ORCA_proj/entryGym.py
+python projects/NH-ORCA_proj/entryGym.py
+python projects/VO_proj/entryGym.py
+```
+
+These entrypoints run the existing planner through Gymnasium's step interface; they do not train a reinforcement-learning policy. `basic_proj`, `test`, `HPSTN_proj`, and `RLRVO_proj` currently have no standalone planner implementation, so their `entryGym.py` scripts are interface smoke tests using zero actions. Replace that baseline with a policy once an implementation is available. To train an RL agent, define a learning objective and reward suited to the experiment, decide whether each robot is an agent or the whole robot group is one agent, and add a training loop (for example, Stable-Baselines3) separately.
 
 ## YAML scenario structure
 

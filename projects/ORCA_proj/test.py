@@ -24,12 +24,12 @@ ENVIRONMENT_PATH = (
 env = irsim.make(str(ENVIRONMENT_PATH))
 
 print("=" * 60)
-print("DIR(env) com 'obs'/'obj'/'land':")
+print("DIR(env) entries containing 'obs'/'obj'/'land':")
 print([a for a in dir(env) if any(k in a.lower() for k in ("obs", "obj", "land", "wall"))])
 print()
 
 print("=" * 60)
-print("env.obstacle_list :", getattr(env, "obstacle_list", "NÃO EXISTE"))
+print("env.obstacle_list :", getattr(env, "obstacle_list", "NOT FOUND"))
 print("len               :", len(getattr(env, "obstacle_list", [])))
 print()
 

@@ -40,8 +40,8 @@ obstacle:
     shape:
       name: 'polygon'
       vertices:
-        - [9.0, 9.0]   # Canto inferior esquerdo
-        - [9.0, 11.0]  # Canto superior esquerdo
-        - [11.0, 11.0] # Canto superior direito
-        - [11.0, 9.0]  # Canto inferior direito
+        - [9.0, 9.0]   # Bottom-left corner
+        - [9.0, 11.0]  # Top-left corner
+        - [11.0, 11.0] # Top-right corner
+        - [11.0, 9.0]  # Bottom-right corner
     color: 'k'

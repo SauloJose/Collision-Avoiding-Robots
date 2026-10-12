@@ -6,20 +6,20 @@ ENVIRONMENTS_DIR = Path(__file__).resolve().parents[1] / "environments"
 def generate_env_yaml(
     num_robots=40,
     output_path=None,
-    robot_type="omni",  # Opções: "omni", "diff", etc.
+    robot_type="omni",  # Options: "omni", "diff", etc.
     robot_radius=0.3,
     v_max=1.5,
     w_max=3.14,
     world_size=None,
     radius=None,
-    min_clearance_factor=1.5,  # 1.5R de folga entre robôs no spawn
-    show_trajectory=True,      # Desenha a trajetória se True
-    show_goal=True,            # Exibe o ponto final se True
-    show_arrow=True,           # Exibe a seta de orientação se True
+    min_clearance_factor=1.5,  # 1.5R clearance between robots at spawn
+    show_trajectory=True,      # Draw the trajectory when True
+    show_goal=True,            # Show the goal point when True
+    show_arrow=True,           # Show the heading arrow when True
 ):
     """
-    Gera arquivos YAML no formato exato do IRSIM com cálculo dinâmico de raio,
-    suporte a diferentes modelos cinemáticos e controle fino do gráfico (plot).
+    Generate IR-Sim-compatible YAML files with a dynamically calculated radius,
+    support for different kinematic models, and fine-grained plot controls.
     """
     robot_type_clean = robot_type.lower()
     kinematics_category = "holonomic" if robot_type_clean == "omni" else "non_holonomic"
@@ -36,7 +36,7 @@ def generate_env_yaml(
 
     min_center_dist = (2.0 + min_clearance_factor) * robot_radius
 
-    # 1. Cálculo automático do raio do círculo
+    # 1. Automatically calculate the circle radius
     if radius is None:
         if num_robots > 1:
             calc_radius = min_center_dist / (2.0 * math.sin(math.pi / num_robots))
@@ -44,7 +44,7 @@ def generate_env_yaml(
             calc_radius = 5.0
         radius = round(max(8.0, calc_radius), 2)
 
-    # 2. Cálculo automático do tamanho do mundo (world_size)
+    # 2. Automatically calculate the world size
     if world_size is None:
         margin = 4.0
         world_size = math.ceil((radius * 2.0) + margin)
@@ -53,11 +53,11 @@ def generate_env_yaml(
     cx = world_size / 2.0
     cy = world_size / 2.0
 
-    # Configuração de limites cinemáticos
+    # Configure kinematic limits
     if robot_type_clean == "omni":
         vel_max = [v_max, v_max]
         vel_min = [-v_max, -v_max]
-    else:  # "diff" e outros não-holonômicos
+    else:  # "diff" and other non-holonomic models
         vel_max = [v_max, w_max]
         vel_min = [0.0, -w_max]
 
@@ -90,7 +90,7 @@ def generate_env_yaml(
         x_goal = round(cx - radius * math.cos(angle), 4)
         y_goal = round(cy - radius * math.sin(angle), 4)
 
-        # Robôs diferenciais viram em direção ao objetivo; omnidirecionais mantêm 0.0
+        # Differential-drive robots face the goal; omnidirectional robots keep 0.0
         theta = 0.0 if robot_type_clean == "omni" else round(math.atan2(y_goal - y_start, x_goal - x_start), 4)
         color = colors[i % len(colors)]
 
@@ -113,7 +113,10 @@ def generate_env_yaml(
     out_file.parent.mkdir(parents=True, exist_ok=True)
     out_file.write_text("\n".join(lines), encoding="utf-8")
 
-    print(f"Gerado: {output_path} | Tipo: {robot_type_clean} | Trajetória: {show_trajectory} | Goal: {show_goal}")
+    print(
+        f"Generated: {output_path} | Type: {robot_type_clean} "
+        f"| Trajectory: {show_trajectory} | Goal: {show_goal}"
+    )
 
 
 if __name__ == "__main__":
@@ -122,12 +125,12 @@ if __name__ == "__main__":
     for i in n_robots:
         generate_env_yaml(
             num_robots=i,
-            robot_type="omni",         # Alterne para "diff" quando necessário
+            robot_type="omni",         # Switch to "diff" when needed
             robot_radius=0.3,
             min_clearance_factor=1.5,
-            show_trajectory=False,     # Define se desenha a trajetória (True/False)
-            show_goal=True,            # Define se desenha apenas o objetivo (True/False)
-            show_arrow=True,           # Define se desenha a seta (True/False)
+            show_trajectory=False,     # Whether to draw the trajectory (True/False)
+            show_goal=True,            # Whether to draw the goal only (True/False)
+            show_arrow=True,           # Whether to draw the heading arrow (True/False)
         )
     for i in n_robots:
         generate_env_yaml(

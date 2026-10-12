@@ -67,22 +67,15 @@ The main ORCA core is in `src/orca.py`, with the `PyORCA` class. IR-Sim integrat
 
 ## Preview generated environments
 
-`projects/basic_proj/entry.py` opens one of the generated scenarios in IR-Sim without a controller. From the repository root, list the available previews and choose one:
+`projects/basic_proj/entry.py` opens one of the paper's `paper_figures/world*.yaml` scenarios in IR-Sim without a controller. From the repository root, list the available previews and choose one:
 
 ```powershell
 python projects\basic_proj\entry.py --list
-python projects\basic_proj\entry.py --scenario narrow
-python projects\basic_proj\entry.py --scenario heterogeneous --steps 2000
+python projects\basic_proj\entry.py
+python projects\basic_proj\entry.py --scenario world-co
 ```
 
-The `fig4-*` and `fig10-*` choices preview the eight isolated scenario reconstructions from the supplied paper figures. For example:
-
-```powershell
-python projects\basic_proj\entry.py --scenario fig4-c-circle-obstacles
-python projects\basic_proj\entry.py --scenario fig10-d-narrow-passage
-```
-
-Other available previews include `circular-square`, `random-empty`, `random-static`, `random-dynamic`, `random-mixed`, `dense`, `narrow`, and `heterogeneous`. The default scenario is `random-static`; `--steps` sets the maximum rendered simulation steps. Figure 10's precomputed colored trajectories are not included because this preview does not run a controller.
+Available choices are `world`, `world-r`, `world-c`, `world-ro`, and `world-co`; the default is `world-ro` (random robot placement with obstacles). Use `--steps` to set the maximum rendered simulation steps. These previews show the initial layouts only; no controller or paper trajectory is run.
 
 ## Current implementations
 
@@ -211,7 +204,7 @@ python projects/NH-ORCA_proj/entryGym.py
 python projects/VO_proj/entryGym.py
 ```
 
-These entrypoints run the existing planner through Gymnasium's step interface; they do not train a reinforcement-learning policy. `basic_proj`, `test`, `HPSTN_proj`, and `RLRVO_proj` currently have no standalone planner implementation, so their `entryGym.py` scripts are interface smoke tests using zero actions. Replace that baseline with a policy once an implementation is available. To train an RL agent, define a learning objective and reward suited to the experiment, decide whether each robot is an agent or the whole robot group is one agent, and add a training loop (for example, Stable-Baselines3) separately.
+These entrypoints run the existing planner through Gymnasium's step interface; they do not train a reinforcement-learning policy. `HPSTN_proj` provides `HPSTNGymEnv`, backed by IR-Sim and exposing the feature contract of the supplied trained checkpoints; see [projects/HPSTN_proj/README.md](projects/HPSTN_proj/README.md). `basic_proj`, `test`, and `RLRVO_proj` do not have standalone planners, so their `entryGym.py` scripts remain interface smoke tests using zero actions. To train an RL agent, define a learning objective and reward suited to the experiment, decide whether each robot is an agent or the whole robot group is one agent, and add a training loop (for example, Stable-Baselines3) separately.
 
 ## YAML scenario structure
 

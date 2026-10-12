@@ -1,0 +1,45 @@
+world:
+  width: 12.0
+  height: 12.0
+  offset: [-1.0, -1.0]
+  step_time: 0.1
+  control_mode: manual
+
+robot:
+  - number: 4
+    distribution: {name: circle, center: [5.0, 5.0, 0.0], radius: 5.0}
+    kinematics: {name: diff}
+    shape: {name: circle, radius: 0.2}
+    vel_min: [0.0, -1.5]
+    vel_max: [1.5, 1.5]
+    plot: {show_goal: true, show_arrow: true}
+
+obstacle:
+  - number: 9
+    distribution: {name: manual}
+    state:
+      - [5.0, 5.0, 0.0]
+      - [1.0, 5.0, 0.0]
+      - [5.0, 1.0, 0.0]
+      - [9.0, 5.0, 0.0]
+      - [5.0, 9.0, 0.0]
+      - [1.0, 1.0, 0.0]
+      - [9.0, 1.0, 0.0]
+      - [1.0, 9.0, 0.0]
+      - [9.0, 9.0, 0.0]
+    kinematics: {name: static}
+    shape:
+      - {name: circle, radius: 0.3}
+      - {name: circle, radius: 0.2}
+
+  - number: 4
+    distribution: {name: manual}
+    state:
+      - [3.0, 3.0, 0.0]
+      - [7.0, 3.0, 0.0]
+      - [7.0, 7.0, 0.0]
+      - [3.0, 7.0, 0.0]
+    kinematics: {name: static}
+    shape:
+      - name: polygon
+        vertices: [[-0.25, -0.25], [0.25, -0.25], [0.25, 0.25], [-0.25, 0.25]]

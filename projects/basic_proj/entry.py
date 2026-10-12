@@ -9,69 +9,25 @@ ROOT_DIR = Path(__file__).resolve().parents[2]
 ENVIRONMENTS_DIR = ROOT_DIR / "environments"
 
 SCENARIOS = {
-    "fig4-a-circle": (
-        "paper_figures/fig4/fig4_a_circle.yaml",
-        "Figure 4(a): circular scenario",
+    "world": (
+        "paper_figures/world.yaml",
+        "Paper scenario: baseline",
     ),
-    "fig4-b-random": (
-        "paper_figures/fig4/fig4_b_random.yaml",
-        "Figure 4(b): random scenario",
+    "world-r": (
+        "paper_figures/world_r.yaml",
+        "Paper scenario: random robot placement",
     ),
-    "fig4-c-circle-obstacles": (
-        "paper_figures/fig4/fig4_c_circle_obstacles.yaml",
-        "Figure 4(c): circle scenario with static obstacles",
+    "world-c": (
+        "paper_figures/world_c.yaml",
+        "Paper scenario: circular robot placement",
     ),
-    "fig4-d-random-obstacles": (
-        "paper_figures/fig4/fig4_d_random_obstacles.yaml",
-        "Figure 4(d): random scenario with static obstacles",
+    "world-ro": (
+        "paper_figures/world_ro.yaml",
+        "Paper scenario: random robot placement with obstacles",
     ),
-    "fig10-a-dense-static": (
-        "paper_figures/fig10/fig10_a_dense_static.yaml",
-        "Figure 10(a): dense static obstacles",
-    ),
-    "fig10-b-dynamic-obstacles": (
-        "paper_figures/fig10/fig10_b_dynamic_obstacles.yaml",
-        "Figure 10(b): dynamic obstacles",
-    ),
-    "fig10-c-heterogeneous": (
-        "paper_figures/fig10/fig10_c_heterogeneous.yaml",
-        "Figure 10(c): heterogeneous robots",
-    ),
-    "fig10-d-narrow-passage": (
-        "paper_figures/fig10/fig10_d_narrow_passage.yaml",
-        "Figure 10(d): narrow passage",
-    ),
-    "circular-square": (
-        "circular/homo/holonomic/objects/static/homo_env_10_square.yaml",
-        "Circular layout with square static obstacles",
-    ),
-    "random-empty": (
-        "random/homo/holonomic/objects/none/homo_env_10.yaml",
-        "Random layout without obstacles",
-    ),
-    "random-static": (
-        "random/homo/holonomic/objects/static/homo_env_10.yaml",
-        "Random layout with static obstacles",
-    ),
-    "random-dynamic": (
-        "random/homo/holonomic/objects/dynamic/homo_env_10.yaml",
-        "Random layout with dynamic obstacles",
-    ),
-    "random-mixed": (
-        "random/homo/holonomic/objects/mixed/homo_env_10.yaml",
-        "Random layout with static and dynamic obstacles",
-    ),
-    "dense": (
-        "dense/homo/holonomic/objects/static/homo_env_10.yaml",
-        "Dense static-obstacle layout",
-    ),
-    "narrow": (
-        "narrow/homo/holonomic/objects/static/homo_env_10.yaml",
-        "Narrow-passage layout",
-    ),
-    "heterogeneous": (
-        "random/heter/mixed/objects/static/heter_env_10.yaml",
-        "Random layout with heterogeneous robots",
+    "world-co": (
+        "paper_figures/world_co.yaml",
+        "Paper scenario: circular robot placement with obstacles",
     ),
 }
 
@@ -83,8 +39,8 @@ def main() -> None:
     parser.add_argument(
         "--scenario",
         choices=SCENARIOS,
-        default="random-static",
-        help="Scenario to display (default: random-static).",
+        default="world-ro",
+        help="Paper scenario to display (default: world-ro).",
     )
     parser.add_argument(
         "--steps",

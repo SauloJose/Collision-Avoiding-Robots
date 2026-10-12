@@ -4,6 +4,18 @@ venv/
 env/
 ENV/
 
+# Keep only the HPSTN feature calculations and checkpoint scale metadata.
+!projects/HPSTN_proj/env/
+projects/HPSTN_proj/env/*
+!projects/HPSTN_proj/env/utils/
+projects/HPSTN_proj/env/utils/*
+!projects/HPSTN_proj/env/utils/lo.py
+!projects/HPSTN_proj/env/utils/rvo.py
+!projects/HPSTN_proj/env/utils/utils.py
+!projects/HPSTN_proj/env/worlds/
+projects/HPSTN_proj/env/worlds/*
+!projects/HPSTN_proj/env/worlds/world.yaml
+
 # Caches e arquivos compilados do Python
 __pycache__/
 *.py[cod]

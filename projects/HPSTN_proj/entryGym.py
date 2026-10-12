@@ -1,31 +1,19 @@
-"""Gymnasium API smoke test; this project currently has no Python planner."""
+"""Run an HPSTN checkpoint through the Gymnasium IR-Sim wrapper."""
 
-import sys
-from pathlib import Path
-
-ROOT_DIR = Path(__file__).resolve().parents[2]
-if str(ROOT_DIR) not in sys.path:
-    sys.path.append(str(ROOT_DIR))
-
-from src.gymnasium_env import IRSimGymEnv
-from src.gymnasium_runner import run_interface_smoke_test
-
-
-ENVIRONMENT_PATH = (
-    ROOT_DIR
-    / "environments"
-    / "circular"
-    / "homo"
-    / "holonomic"
-    / "objects"
-    / "none"
-    / "homo_env_2.yaml"
-)
+from hpstn_runner import make_argument_parser, run_gymnasium
 
 
 def main() -> None:
-    print("HPSTN planner code is not present; running a Gymnasium interface smoke test.")
-    run_interface_smoke_test(IRSimGymEnv(ENVIRONMENT_PATH))
+    args = make_argument_parser(
+        "Run a trained HPSTN policy through Gymnasium."
+    ).parse_args()
+    if args.max_steps < 1:
+        raise ValueError("--max-steps must be positive.")
+    if args.arrival_threshold <= 0:
+        raise ValueError("--arrival-threshold must be positive.")
+    if args.render_interval <= 0:
+        raise ValueError("--render-interval must be positive.")
+    run_gymnasium(args)
 
 
 if __name__ == "__main__":

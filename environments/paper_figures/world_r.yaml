@@ -1,0 +1,19 @@
+world:
+  width: 12.0
+  height: 12.0
+  offset: [-1.0, -1.0]
+  step_time: 0.1
+  control_mode: manual
+
+robot:
+  - number: 4
+    distribution:
+      name: random
+      range_low: [0.5, 0.5, -3.141592653589793]
+      range_high: [9.5, 9.5, 3.141592653589793]
+      min_distance: 1.0
+    kinematics: {name: diff}
+    shape: {name: circle, radius: 0.2}
+    vel_min: [0.0, -1.5]
+    vel_max: [1.5, 1.5]
+    plot: {show_goal: true, show_arrow: true}

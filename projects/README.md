@@ -1,34 +1,35 @@
-# Criar projetos de simulacao e RL
+# Creating Simulation and RL Projects
 
-Este guia descreve o padrao para adicionar um algoritmo ou uma nova simulacao
-em `projects/`, usando os cenarios YAML compartilhados e o IR-Sim. A regra
-central e evitar recriar a simulacao: o IR-Sim carrega o mundo e atualiza os
-robos; o Gymnasium oferece a interface padrao de episodios para treinamento.
+This guide describes the recommended pattern for adding an algorithm or a new
+simulation under `projects/`, using the shared YAML scenarios and IR-Sim. The
+core rule is to avoid reimplementing the simulator: IR-Sim loads the world and
+updates the robots, while Gymnasium provides a standard episode interface for
+training.
 
-## Responsabilidades
+## Responsibilities
 
-| Parte | Responsabilidade |
+| Component | Responsibility |
 |---|---|
-| `environments/` | Arquivos YAML dos mundos: dimensoes, robos, dinamica, objetivos, obstaculos e sensores. |
-| `src/gymnasium_env.py` (`IRSimGymEnv`) | Adaptador generico que traduz um YAML do IR-Sim para `reset()`/`step()` do Gymnasium. |
-| `projects/<projeto>/` | Configuracao do algoritmo, adaptadores especializados quando necessarios, entrypoints e README do projeto. |
-| `entryGym.py` | Orquestrar treinamento RL: criar ambiente/politica/treinador, executar treinamento e salvar checkpoints. |
-| `entry.py` | Carregar uma solucao treinada e executa-la/visualiza-la no IR-Sim; nao treina. |
+| `environments/` | YAML world files: dimensions, robots, dynamics, goals, obstacles, and sensors. |
+| `src/gymnasium_env.py` (`IRSimGymEnv`) | Generic adapter translating an IR-Sim YAML world into the Gymnasium `reset()`/`step()` interface. |
+| `projects/<project>/` | Algorithm configuration, specialized adapters when needed, entrypoints, and the project README. |
+| `entryGym.py` | Orchestrate RL training: create the environment, policy, and trainer; run training; save checkpoints. |
+| `entry.py` | Load a trained solution and run/visualize it in IR-Sim; it does not train. |
 
-Algoritmos classicos como VO, RVO, ORCA, S-ORCA, NH-ORCA e DWA continuam
-usando `entry.py` para executar o planejador. Nao precisam de `entryGym.py`
-nem de treinamento RL.
+Classical algorithms such as VO, RVO, ORCA, S-ORCA, NH-ORCA, and DWA use
+`entry.py` to run their planners. They do not need `entryGym.py` or RL
+training.
 
-## 1. Reutilizar o adaptador generico
+## 1. Reuse the Generic Adapter
 
-Instale as dependencias base e a dependencia opcional de Gymnasium:
+Install the base dependencies and the optional Gymnasium dependency:
 
 ```powershell
 pip install -r requirements.txt
 pip install -r requirements-gymnasium.txt
 ```
 
-Crie `IRSimGymEnv` passando o caminho do YAML que deve ser simulado:
+Create an `IRSimGymEnv` by passing the path to the YAML world to simulate:
 
 ```python
 from pathlib import Path
@@ -42,7 +43,7 @@ world_path = Path(
 )
 env = IRSimGymEnv(
     world_path,
-    render_mode=None,  # "human" abre a janela do IR-Sim
+    render_mode=None,  # Use "human" to open the IR-Sim window.
     max_episode_steps=1500,
     arrival_threshold=0.2,
     seed=7,
@@ -56,42 +57,42 @@ finally:
     env.close()
 ```
 
-Passe a seed no construtor ou no primeiro `reset`, nao nos dois: neste
-adaptador, um `reset(seed=...)` apos criar o ambiente reinicializa a simulacao
-IR-Sim para aplicar a seed.
+Pass the seed either to the constructor or to the first `reset()`, not both:
+with this adapter, calling `reset(seed=...)` after constructing the environment
+reinitializes the IR-Sim simulation to apply the seed.
 
-Contrato atual do adaptador generico:
+The generic adapter's current contract is:
 
-- `reset(*, seed: int | None = None, options: dict | None = None)` retorna
+- `reset(*, seed: int | None = None, options: dict | None = None)` returns
   `(observation, info)`.
-- `step(action)` recebe um `numpy.ndarray` de shape `(N, 2)` e retorna
+- `step(action)` accepts a NumPy array with shape `(N, 2)` and returns
   `(observation, reward, terminated, truncated, info)`.
-- `render()` atualiza a visualizacao quando `render_mode="human"`;
-  `close()` encerra o IR-Sim. Sempre chame `close()`, de preferencia em
-  `finally`.
-- A observacao e um dicionario: `robots` tem shape `(N, 8)` com posicao,
-  orientacao, objetivo, velocidade e raio; `obstacles` tem shape `(M, 5)` com
-  centro, velocidade e raio.
-- As duas colunas de acao sao `(vx, vy)` para robo holonomico ou `(v, omega)`
-  para robo diferencial. Os limites vem do YAML e devem ser respeitados.
-- A recompensa generica premia progresso ate os objetivos, recompensa a
-  chegada e penaliza colisao. `terminated` representa fim por sucesso,
-  colisao ou termino da simulacao; `truncated` representa o limite de passos.
-  `info` inclui `is_success`, `collision`, `goal_distances` e `step`.
+- `render()` updates the visualization when `render_mode="human"`; `close()`
+  shuts down IR-Sim. Always call `close()`, preferably in a `finally` block.
+- The observation is a dictionary: `robots` has shape `(N, 8)` with position,
+  heading, goal, velocity, and radius; `obstacles` has shape `(M, 5)` with
+  center, velocity, and radius.
+- The two action columns are `(vx, vy)` for holonomic robots or `(v, omega)`
+  for differential-drive robots. The limits come from the YAML and must be
+  respected.
+- The generic reward encourages progress toward goals, rewards arrival, and
+  penalizes collisions. `terminated` indicates success, collision, or the end
+  of the simulation; `truncated` indicates that the step limit was reached.
+  `info` includes `is_success`, `collision`, `goal_distances`, and `step`.
 
-Essa observacao e intencionalmente generica, nao um formato universal ideal
-para toda rede. Se uma politica exigir outras features, normalizacao,
-historico temporal, LiDAR processado, acao normalizada ou uma recompensa
-diferente, crie uma classe de ambiente especializada no projeto que envolva
-`IRSimGymEnv`. Deixe IR-Sim responsavel pela fisica, estado e colisao; a camada
-especializada deve apenas adaptar observacoes, acoes e recompensa.
+This observation is intentionally generic; it is not a universally ideal
+format for every network. If a policy needs different features, normalization,
+temporal history, processed LiDAR, normalized actions, or a different reward,
+create a project-specific environment class that wraps `IRSimGymEnv`. Keep
+physics, state updates, and collision handling in IR-Sim; the specialized
+layer should only adapt observations, actions, and rewards.
 
-## 2. Contrato recomendado para um ambiente especializado
+## 2. Recommended Contract for a Specialized Environment
 
-Uma classe de ambiente de projeto deve herdar de `gymnasium.Env`, compor
-`IRSimGymEnv` e implementar as assinaturas publicas do Gymnasium. Mantenha
-`observation_space` e `action_space` coerentes com os valores realmente
-retornados e aceitos.
+A project-specific environment class should inherit from `gymnasium.Env`,
+compose `IRSimGymEnv`, and implement Gymnasium's public method signatures.
+Keep `observation_space` and `action_space` consistent with the values actually
+returned and accepted.
 
 ```python
 from pathlib import Path
@@ -125,8 +126,8 @@ class MyProjectEnv(gym.Env):
         )
         self.render_mode = render_mode
 
-        # Defina estes espacos de acordo com a observacao e a acao do seu modelo.
-        # Exemplo com um vetor de observacao fixo:
+        # Define these spaces to match your model's observations and actions.
+        # Example for a fixed-size observation vector:
         # self.observation_space = gym.spaces.Box(...)
         # self.action_space = gym.spaces.Box(...)
 
@@ -159,72 +160,72 @@ class MyProjectEnv(gym.Env):
         self.base_env.close()
 
     def _adapt_observation(self, observation: dict[str, np.ndarray]) -> Any:
-        # Converter do contrato generico para o contrato da politica.
+        # Convert the generic contract to the policy's observation contract.
         raise NotImplementedError
 
     def _adapt_action(self, action: np.ndarray) -> np.ndarray:
-        # Validar e converter a acao da politica para (N, 2) nas unidades do IR-Sim.
+        # Validate and convert the policy action to IR-Sim's (N, 2) units.
         raise NotImplementedError
 ```
 
-O trecho e um esqueleto: substitua os `NotImplementedError` e declare os
-spaces durante `__init__`; nao copie os placeholders como implementacao
-funcional. Para usar a observacao generica sem conversao, use `IRSimGymEnv`
-diretamente em vez de criar uma classe wrapper vazia.
+This snippet is a skeleton: replace the `NotImplementedError` placeholders
+and declare the spaces in `__init__`; do not copy the placeholders as a
+working implementation. To use the generic observation without conversion,
+use `IRSimGymEnv` directly rather than creating an empty wrapper class.
 
-O projeto HPSTN e a referencia para um adaptador especializado: consulte
-`HPSTN_proj/hpstn_gym_env.py`. Seu `HPSTNGymEnv` converte o estado/LiDAR do
-IR-Sim em features com historico, e limita a acao ao formato esperado pelo
-checkpoint. Use essa abordagem apenas quando a arquitetura exigir um contrato
-especifico.
+The HPSTN project is a reference for a specialized adapter; see
+`HPSTN_proj/hpstn_gym_env.py`. Its `HPSTNGymEnv` converts IR-Sim state and
+LiDAR into temporal features and constrains actions to the format expected by
+the checkpoint. Use this approach only when the architecture needs a
+specialized contract.
 
-## 3. Organizar um projeto RL
+## 3. Organize an RL Project
 
-Uma estrutura recomendada e:
+A recommended structure is:
 
 ```text
 projects/MyRL_proj/
     README.md
-    entry.py            # inferencia/visualizacao no IR-Sim
-    entryGym.py         # treinamento RL
-    gym_env.py          # somente se precisar de observacoes/acoes especializadas
-    policy.py           # ator/politica e inferencia
-    trainer.py          # algoritmo de treinamento
+    entry.py            # inference/visualization in IR-Sim
+    entryGym.py         # RL training
+    gym_env.py          # only if specialized observations/actions are needed
+    policy.py           # actor/policy and inference
+    trainer.py          # training algorithm
 ```
 
-Nao e obrigatorio criar todas essas classes/arquivos: escolha os modulos que
-a arquitetura precisa. Mantenha, porem, treinamento, inferencia e simulacao
-bem separados.
+Not every project needs all of these files or classes; choose the modules the
+architecture requires. Keep training, inference, and simulation clearly
+separated.
 
-### Politica
+### Policy
 
-Defina uma classe que construa a rede, produza acoes a partir da observacao e
-saiba serializar/carregar seus pesos. Uma interface minima para inferencia e:
+Define a class that builds the network, produces actions from observations,
+and can save/load its weights. A minimal inference interface is:
 
 ```python
 class MyPolicy:
     def act(self, observation, *, deterministic: bool = True):
-        """Retorna uma acao valida para env.action_space."""
+        """Return an action valid for env.action_space."""
 
     def save(self, path) -> None:
-        """Salva pesos e metadados necessarios para reconstruir a rede."""
+        """Save weights and metadata needed to reconstruct the network."""
 
     @classmethod
     def load(cls, path, *, device):
-        """Reconstrui a politica e carrega o checkpoint."""
+        """Reconstruct the policy and load its checkpoint."""
 ```
 
-O retorno de `act()` deve caber em `env.action_space`; antes de implementar,
-decida se a politica recebe observacao generica ou a observacao de um wrapper
-especializado. Ao salvar, registre junto aos pesos a configuracao da
-arquitetura e, quando relevante, o contrato/normalizacao de observacoes e
-acoes.
+The return value of `act()` must fit `env.action_space`. Before implementing
+the policy, decide whether it consumes the generic observation or the
+observation from a specialized wrapper. Save the architecture configuration
+and, when relevant, observation/action contracts and normalization metadata
+alongside the weights.
 
-### Treinador
+### Trainer
 
-O treinador recebe um ambiente Gymnasium, coleta episodios usando
-`reset()`/`step()`, atualiza a politica e salva checkpoints. Uma assinatura
-recomendada e:
+The trainer receives a Gymnasium environment, collects episodes using
+`reset()`/`step()`, updates the policy, and saves checkpoints. A recommended
+signature is:
 
 ```python
 class MyTrainer:
@@ -239,42 +240,43 @@ class MyTrainer:
         output_dir: str | Path,
         initial_checkpoint: str | Path | None = None,
     ) -> Path:
-        """Treina, salva o checkpoint e retorna o caminho salvo."""
+        """Train, save a checkpoint, and return its path."""
 ```
 
-O trainer pode receber argumentos proprios do algoritmo (por exemplo,
-`rollout_steps`, `gamma` ou tamanho de minibatch). Trate `terminated` e
-`truncated` como fim de episodio para reiniciar o ambiente, mas preserve a
-distincao ao calcular bootstrap/retornos quando o algoritmo a exigir.
-Gerencie o fechamento do ambiente no entrypoint, com `try/finally`, para que
-treino bem-sucedido ou erro nao deixe janela/simulacao aberta.
+The trainer may accept algorithm-specific arguments such as `rollout_steps`,
+`gamma`, or minibatch size. Treat `terminated` and `truncated` as episode ends
+for resetting the environment, but preserve their distinction when computing
+bootstrapping/returns if required by the algorithm. Manage environment closure
+in the entrypoint with `try/finally` so a successful run or an error does not
+leave a window or simulation open.
 
-### `entryGym.py`: treinamento
+### `entryGym.py`: Training
 
-O entrypoint de treino deve:
+The training entrypoint should:
 
-1. Expor argumentos CLI para o caminho do mundo, seed, passos, configuracao
-   do algoritmo e pasta de saida.
-2. Resolver o caminho YAML e validar entradas antes de criar o ambiente.
-3. Criar o ambiente (adaptador generico ou especializado), politica e trainer.
-4. Executar `trainer.train(...)` e salvar configuracao/checkpoint.
-5. Fechar o ambiente em `finally`.
+1. Expose CLI arguments for the world path, seed, training steps, algorithm
+   configuration, and output directory.
+2. Resolve the YAML path and validate inputs before creating the environment.
+3. Create the environment (generic or specialized adapter), policy, and
+   trainer.
+4. Run `trainer.train(...)` and save the configuration/checkpoint.
+5. Close the environment in a `finally` block.
 
-Exemplo de uso esperado, depois que o projeto tiver sido implementado:
+Example of the intended usage once the project has been implemented:
 
 ```powershell
 python projects\MyRL_proj\entryGym.py --world environments\circular\homo\holonomic\objects\none\homo_env_2.yaml --total-steps 500000 --seed 7
 ```
 
-O nome `--world` e uma convencao recomendada para aceitar qualquer YAML;
-atalhos como `world_ro` podem ser conveniencias adicionais. Resolva caminhos
-relativos a partir da raiz do repositorio, nao do diretorio corrente do
-terminal, para que o comando funcione de forma consistente.
+Using `--world` for an arbitrary YAML path is a recommended convention;
+shortcuts such as `world_ro` may be provided as conveniences. Resolve relative
+paths from the repository root, not the terminal's current directory, so the
+command works consistently.
 
-### `entry.py`: executar politica treinada
+### `entry.py`: Run a Trained Policy
 
-O entrypoint de inferencia carrega o checkpoint, cria o ambiente IR-Sim
-selecionado e chama `policy.act(observation)` a cada passo:
+The inference entrypoint loads the checkpoint, creates the selected IR-Sim
+environment, and calls `policy.act(observation)` at each step:
 
 ```python
 observation, info = env.reset(seed=args.seed)
@@ -285,86 +287,85 @@ for _ in range(args.max_steps):
         break
 ```
 
-Ofereca argumentos para checkpoint, YAML, seed, maximo de passos e render.
-`entry.py` nao deve iniciar o treinador nem atualizar pesos. Feche o ambiente
-em um bloco `finally`.
+Provide arguments for the checkpoint, YAML file, seed, maximum steps, and
+rendering. `entry.py` must not start the trainer or update weights. Close the
+environment in a `finally` block.
 
-## 4. Criar e usar cenarios
+## 4. Create and Use Scenarios
 
-Os mundos reutilizaveis ficam em `environments/`, nao dentro do codigo do
-algoritmo. Organize novos YAMLs seguindo as categorias existentes (por
-exemplo, geometria do ambiente, grupo de robos, cinematica e tipo de
-obstaculo), e confira primeiro um cenario proximo para manter o formato aceito
-pela versao instalada do IR-Sim.
+Reusable worlds belong in `environments/`, not in algorithm code. Organize
+new YAML files according to the existing categories (for example, layout,
+robot group, kinematics, and obstacle type), and first inspect a similar
+scenario to preserve the schema accepted by the installed IR-Sim version.
 
-Ao criar um YAML:
+When creating a YAML file:
 
-1. Defina dimensoes, origem e `step_time` do mundo.
-2. Configure quantidade, dimensoes, cinematica, limites de velocidade,
-   distribuicao inicial e objetivos dos robos.
-3. Configure obstaculos estaticos/dinamicos e sensores necessarios.
-4. Garanta que inicio, alvo e obstaculos fazem sentido e nao produzem um
-   episodio trivial ou impossivel.
-5. Abra o layout sem controlador para inspecionar:
+1. Define the world dimensions, origin, and `step_time`.
+2. Configure robot count, dimensions, kinematics, velocity limits, initial
+   distribution, and goals.
+3. Configure static/dynamic obstacles and any required sensors.
+4. Ensure start positions, goals, and obstacles make sense and do not create
+   a trivial or impossible episode.
+5. Preview the layout without a controller:
 
    ```powershell
    python projects\basic_proj\entry.py --list
    ```
 
-   Para adicionar o YAML a lista de previews desse entrypoint, registre-o em
-   `SCENARIOS` de `projects\basic_proj\entry.py`, ou crie um runner de preview
-   que passe diretamente o caminho a `irsim.make(...)`.
-6. Passe o caminho do YAML para `--world` do seu `entryGym.py`; nao e
-   necessario copiar o mundo para dentro do projeto.
+   To add the YAML to this entrypoint's preview list, register it in the
+   `SCENARIOS` dictionary in `projects\basic_proj\entry.py`, or create a
+   preview runner that passes the path directly to `irsim.make(...)`.
+6. Pass the YAML path to your `entryGym.py` using `--world`; there is no need
+   to copy the world into the project.
 
-Use as distribuicoes aleatorias do IR-Sim no YAML quando quiser variar
-posicoes iniciais de robos ou obstaculos entre episodios. Passe uma seed para
-`reset(seed=...)` para permitir reproducibilidade; se a seed ja foi passada
-ao construtor do adaptador, inicie o primeiro episodio com `reset()` sem
-repeti-la. Mudancas estruturais (por exemplo, outra quantidade de entidades)
-devem ser tratadas como outro YAML/instancia de ambiente, nao como uma
-alteracao surpresa no meio do episodio.
+Use IR-Sim's random distributions in the YAML to vary initial robot or
+obstacle positions between episodes. Pass a seed to `reset(seed=...)` for
+reproducibility; if the seed was already passed to the adapter constructor,
+start the first episode with `reset()` without passing it again. Structural
+changes (for example, a different number of entities) should be handled as a
+different YAML/environment instance, not as an unexpected change mid-episode.
 
-### Contagens e variacoes entre cenarios
+### Varying Scenario Counts and Structures
 
-O `IRSimGymEnv` generico determina o numero de robos `N` e obstaculos `M`
-quando e construido. Por isso, suas spaces e shapes `(N, 8)`, `(M, 5)` e
-`(N, 2)` sao fixos durante aquela instancia. Para mudar de YAML/contagem,
-crie um novo ambiente (normalmente encerre o anterior primeiro); nao troque
-silenciosamente o numero de entidades durante um episodio ou entre `reset`s
-da mesma instancia.
+The generic `IRSimGymEnv` determines the robot count `N` and obstacle count
+`M` when it is constructed. Its spaces and shapes `(N, 8)`, `(M, 5)`, and
+`(N, 2)` therefore remain fixed for that instance. To change the YAML or
+entity counts, create a new environment (usually close the old one first);
+do not silently change the number of entities during an episode or between
+`reset()` calls on the same instance.
 
-Uma unica politica so pode aceitar varios cenarios com contagens diferentes
-se o contrato de observacao/acao tornar as dimensoes compativeis. Opcoes
-comuns sao:
+A single policy can accept multiple scenarios with different entity counts
+only if its observation/action contract keeps dimensions compatible. Common
+options include:
 
-- usar `spaces.Sequence`/mascaras de padding e uma rede que lide com conjuntos
-  variaveis, ou definir limites maximos e preencher ate os mesmos shapes;
-- treinar uma politica/checkpoint separado por configuracao de contagem;
-- restringir o treino a um conjunto de mundos com as mesmas dimensoes.
+- use `spaces.Sequence`/padding masks and a network that supports variable-size
+  sets, or define maximum counts and pad to fixed shapes;
+- train a separate policy/checkpoint for each count configuration;
+- restrict training to worlds with the same dimensions.
 
-Se usar padding, inclua mascaras para distinguir entidades reais dos valores
-de padding e aplique a mesma regra na coleta, treino e inferencia. Alem do
-numero de entidades, confirme que a cinematica, os limites da acao, a escala
-das features, o sensor e o significado das observacoes sao compativeis com o
-checkpoint. Em particular, o adaptador HPSTN atual tem requisitos proprios e
-nao aceita automaticamente todo YAML que o adaptador generico consegue abrir.
+If using padding, include masks to distinguish real entities from padding
+values, and apply the same rules during data collection, training, and
+inference. In addition to entity counts, verify that kinematics, action
+limits, feature scales, sensors, and observation semantics are compatible
+with the checkpoint. In particular, the current HPSTN adapter has its own
+requirements and does not automatically support every YAML that the generic
+adapter can load.
 
-## 5. Verificar o ambiente e documentar
+## 5. Validate and Document the Environment
 
-Antes de iniciar um treino longo:
+Before starting a long training run:
 
-- execute o ambiente com um episodio curto e confirme shapes, `dtype`, limites
-  das actions, recompensas finitas e condicoes de termino;
-- use `gymnasium.utils.env_checker.check_env` no wrapper especializado;
-- confira que `reset(seed=...)` e reproduzivel e que `close()` encerra a
-  janela/IR-Sim;
-- teste o carregamento do checkpoint em `entry.py` com o mesmo contrato de
-  observacao/acao usado no treino;
-- mantenha `entry.py` e `entryGym.py` usando a mesma implementacao do
-  ambiente/adaptador, evitando duplicar a conversao de estado.
+- run a short episode and check shapes, `dtype`, action limits, finite rewards,
+  and termination conditions;
+- run `gymnasium.utils.env_checker.check_env` on the specialized wrapper;
+- verify that `reset(seed=...)` is reproducible and `close()` shuts down the
+  window/IR-Sim;
+- test checkpoint loading in `entry.py` with the same observation/action
+  contract used during training;
+- keep `entry.py` and `entryGym.py` on the same environment/adapter
+  implementation to avoid duplicating state conversion.
 
-Adicione `projects/<MyRL_proj>/README.md` com a descricao do algoritmo,
-dependencias, formatos de observacao/acao, cenario usado, comandos de treino e
-inferencias, formato/local dos checkpoints e limitacoes conhecidas. Atualize
-`README.md` da raiz para incluir o novo projeto.
+Add `projects/<MyRL_proj>/README.md` describing the algorithm, dependencies,
+observation/action formats, scenario, training and inference commands,
+checkpoint format/location, and known limitations. Update the root
+`README.md` to include the new project.

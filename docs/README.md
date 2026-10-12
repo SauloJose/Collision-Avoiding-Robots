@@ -2,9 +2,10 @@
 
 This guide explains how to use the algorithms in this repository through the
 Gymnasium interface, test other planners, and compare their results. The
-integration is implemented in `src/gymnasium_env.py`; each project's
-`entryGym.py` provides an example. The original IR-Sim runners remain
-available and do not need to be replaced.
+integration is implemented in `src/gymnasium_env.py`. The `entry.py` files
+execute final solutions directly in IR-Sim; `entryGym.py` is reserved for
+reinforcement-learning training projects. The IR-Sim runners remain available
+and do not need to be replaced.
 
 ## What Is Gymnasium?
 
@@ -43,8 +44,11 @@ physics, or automatically train an agent.
 
 The integration is therefore a layer on top of the existing simulator:
 Gymnasium does not replace IR-Sim or require its dynamics to be reimplemented.
-The original entrypoints, such as `projects/ORCA_proj/entry.py`, continue to
-run directly on IR-Sim; the `entryGym.py` variants use the wrapper.
+The original `entry.py` entrypoints, such as `projects/ORCA_proj/entry.py`,
+continue to run directly on IR-Sim and are the normal choice for visualizing
+the final planner behavior. For RL projects, `entryGym.py` owns the training
+loop and interacts with Gymnasium's `reset()`/`step()` interface. Projects
+without RL do not need an `entryGym.py`.
 
 ## The Interface Available in This Repository
 
@@ -147,8 +151,8 @@ To run an example with visualization, launch an entrypoint from the repository
 root:
 
 ```powershell
-python projects/ORCA_proj/entryGym.py
-python projects/DWA/entryGym.py
+python projects\ORCA_proj\entry.py
+python projects\DWA\entry.py
 ```
 
 Use `render_mode=None` in automated tests and benchmarks to reduce rendering
@@ -208,11 +212,13 @@ action limits are appropriate. For example, a differential-drive planner
 cannot be applied directly to a scenario configured for holonomic commands
 without a validated control conversion.
 
-The `entryGym.py` files in projects with active planners demonstrate how to
-run those algorithms. In `basic_proj`, `test`, `HPSTN_proj`, and `RLRVO_proj`,
-the entrypoint is an interface test with zero actions because these folders do
-not currently contain a standalone planner implementation. These tests are
-not benchmarks of the algorithms named by those folders.
+HPSTN's `entryGym.py` trains its PPO actor-critic using `HPSTNGymEnv`, while
+`entry.py` runs a selected trained checkpoint in IR-Sim. RL-RVO is also an RL
+project, but its policy/network and trainer are not present yet, so its
+`entryGym.py` reports that training is unavailable rather than running a
+misleading zero-action smoke test. The VO, RVO, ORCA, NH-ORCA, S-ORCA, and DWA
+projects use their direct IR-Sim `entry.py` runners and do not need Gymnasium
+training entrypoints.
 
 ## Creating a Benchmark
 
@@ -313,7 +319,7 @@ print(
 For another algorithm, replace the planner and adapter construction with the
 corresponding implementation. DWA does not use `IRSimAdapter`: call
 `DWA.step(env.sim)` to obtain an action before calling `env.step(action)`, as
-shown in `projects/DWA/entryGym.py`. The measured planning time should include
+shown in `projects/DWA/entry.py`. The measured planning time should include
 only the algorithm's decision, not rendering or simulator integration.
 
 ### Fair Comparison and Reproducible Results

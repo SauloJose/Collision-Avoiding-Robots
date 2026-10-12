@@ -29,6 +29,7 @@ class IRSimGymEnv(gym.Env):
         render_interval: float = 0.05,
         max_episode_steps: int = 2000,
         arrival_threshold: float = 0.2,
+        seed: int | None = None,
     ) -> None:
         super().__init__()
         if render_mode not in (None, "human"):
@@ -45,7 +46,7 @@ class IRSimGymEnv(gym.Env):
         self.render_interval = render_interval
         self.max_episode_steps = max_episode_steps
         self.arrival_threshold = arrival_threshold
-        self.sim = self._make_sim()
+        self.sim = self._make_sim(seed)
         self._episode_steps = 0
         self._has_reset = False
         self._robot_count = len(self.sim.robot_list)

@@ -28,55 +28,39 @@ CHECKPOINT_NAMES = ("R_HPSTN", "O_HPSTN", "C_HPSTN")
 class HPSTNCheckpoint:
     """Adapt Gymnasium observations to the exact input structure of a checkpoint."""
 
-    def __init__(self, checkpoint_name: str) -> None:
-        if checkpoint_name not in CHECKPOINT_NAMES:
-            raise ValueError(
-                f"Unknown checkpoint {checkpoint_name!r}; "
-                f"choose from {CHECKPOINT_NAMES}."
-            )
+    def __init__(self, checkpoint_name: str | Path) -> None:
         self.device = torch.device("cpu")
-        checkpoint_dir = ROOT_DIR / "output_dir" / "HPSTN" / checkpoint_name
+        checkpoint_dir = checkpoint_directory(checkpoint_name)
         config_path = checkpoint_dir / "config.yaml"
-        checkpoint_path = checkpoint_dir / "best_model.pt"
+        checkpoint_path = checkpoint_weights_path(checkpoint_dir)
         if not config_path.is_file() or not checkpoint_path.is_file():
             raise FileNotFoundError(
                 f"Expected config and checkpoint under {checkpoint_dir}."
             )
         with config_path.open(encoding="utf-8") as config_file:
             self.config = yaml.full_load(config_file)
-        training_world_path = (
-            PROJECT_DIR / "env" / "worlds" / self.config["world_file"]
-        )
-        with training_world_path.open(encoding="utf-8") as world_file:
-            training_world = yaml.full_load(world_file)
-        action_scale = np.asarray(
-            training_world["robots"]["robot_vel_max"][:2],
-            dtype=np.float32,
-        )
-        if action_scale.shape != (2,) or not np.isfinite(action_scale).all():
-            raise ValueError(
-                f"Invalid HPSTN action scale in {training_world_path}."
+        if "action_scale" in self.config:
+            action_scale = np.asarray(self.config["action_scale"], dtype=np.float32)
+        else:
+            training_world_path = (
+                PROJECT_DIR / "env" / "worlds" / self.config["world_file"]
             )
-        policy_env = SimpleNamespace(
-            action_space=spaces.Box(
-                low=-np.ones(2, dtype=np.float32),
-                high=np.ones(2, dtype=np.float32),
+            with training_world_path.open(encoding="utf-8") as world_file:
+                training_world = yaml.full_load(world_file)
+            action_scale = np.asarray(
+                training_world["robots"]["robot_vel_max"][:2],
                 dtype=np.float32,
             )
-        )
-        self.policy = PPOActorCritic(
-            policy_env,
-            self.config["policy_name"],
-            self.config["ego_state_dim"],
-            self.config["sensor_obs_dim"],
-            self.config["agent_obs_dim"],
-            self.config["costmap_obs_dim"],
-            self.config["obs_hn_dim"],
-            self.config["hidden_sizes"],
-            self.config["obs_type"],
-            self.config["ST_type"],
-            self.device,
-        )
+        if (
+            action_scale.ndim not in (1, 2)
+            or action_scale.shape[-1] != 2
+            or not np.isfinite(action_scale).all()
+            or np.any(action_scale <= 0)
+        ):
+            raise ValueError(
+                f"Invalid HPSTN action scale in {config_path}."
+            )
+        self.policy = create_policy(self.config, self.device)
         checkpoint = torch.load(
             checkpoint_path,
             map_location=self.device,
@@ -85,6 +69,7 @@ class HPSTNCheckpoint:
         self.policy.load_state_dict(checkpoint["model"])
         self.policy.eval()
         self.action_scale = action_scale
+        self.checkpoint_dir = checkpoint_dir
 
     def make_env(self, world_name: str, args: argparse.Namespace) -> HPSTNGymEnv:
         return HPSTNGymEnv(
@@ -97,6 +82,7 @@ class HPSTNCheckpoint:
             max_obstacles=self.config["max_obstacles"],
             max_neighbors=self.config["max_neighbors"],
             action_scale=self.action_scale,
+            seed=args.seed,
         )
 
     def act(self, observation: dict[str, np.ndarray]) -> np.ndarray:
@@ -148,8 +134,24 @@ def make_argument_parser(
     render_default: bool = False,
 ) -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=description)
-    parser.add_argument("--checkpoint", choices=CHECKPOINT_NAMES, default="O_HPSTN")
-    parser.add_argument("--world", choices=WORLD_NAMES, default="world_ro")
+    parser.add_argument(
+        "--checkpoint",
+        default="O_HPSTN",
+        help=(
+            "Built-in checkpoint name or a checkpoint directory containing "
+            "config.yaml and best_model.pt."
+        ),
+    )
+    parser.add_argument(
+        "--world",
+        "--environment",
+        dest="world",
+        default="world_ro",
+        help=(
+            "Paper-world shortcut or path to an IR-Sim YAML file "
+            "(relative paths are based at the repository root)."
+        ),
+    )
     parser.add_argument("--max-steps", type=int, default=300)
     parser.add_argument("--seed", type=int, default=0)
     render_group = parser.add_mutually_exclusive_group()
@@ -171,17 +173,71 @@ def make_argument_parser(
     return parser
 
 
+def create_policy(config: dict, device: torch.device) -> PPOActorCritic:
+    policy_env = SimpleNamespace(
+        action_space=spaces.Box(
+            low=-np.ones(2, dtype=np.float32),
+            high=np.ones(2, dtype=np.float32),
+            dtype=np.float32,
+        )
+    )
+    return PPOActorCritic(
+        policy_env,
+        config["policy_name"],
+        config["ego_state_dim"],
+        config["sensor_obs_dim"],
+        config["agent_obs_dim"],
+        config["costmap_obs_dim"],
+        config["obs_hn_dim"],
+        config["hidden_sizes"],
+        config["obs_type"],
+        config["ST_type"],
+        device,
+    )
+
+
 def world_path(world_name: str) -> Path:
-    if world_name not in WORLD_NAMES:
-        raise ValueError(f"Unknown world {world_name!r}; choose from {WORLD_NAMES}.")
-    return ROOT_DIR / "environments" / "paper_figures" / f"{world_name}.yaml"
+    if world_name in WORLD_NAMES:
+        path = ROOT_DIR / "environments" / "paper_figures" / f"{world_name}.yaml"
+    else:
+        path = Path(world_name).expanduser()
+        if not path.is_absolute():
+            path = ROOT_DIR / path
+    path = path.resolve()
+    if not path.is_file():
+        raise FileNotFoundError(f"IR-Sim environment YAML not found: {path}")
+    return path
 
 
-def run_gymnasium(args: argparse.Namespace) -> None:
+def checkpoint_directory(checkpoint: str | Path) -> Path:
+    checkpoint_path = Path(checkpoint).expanduser()
+    if checkpoint_path.is_absolute() or checkpoint_path.exists() or len(checkpoint_path.parts) > 1:
+        if not checkpoint_path.is_absolute():
+            checkpoint_path = ROOT_DIR / checkpoint_path
+        if checkpoint_path.is_file():
+            checkpoint_path = checkpoint_path.parent
+        return checkpoint_path.resolve()
+    if checkpoint in CHECKPOINT_NAMES:
+        return (ROOT_DIR / "output_dir" / "HPSTN" / checkpoint).resolve()
+    raise ValueError(
+        f"Unknown checkpoint {checkpoint!r}; choose a built-in name "
+        f"{CHECKPOINT_NAMES} or a checkpoint directory."
+    )
+
+
+def checkpoint_weights_path(checkpoint_dir: Path) -> Path:
+    for filename in ("best_model.pt", "latest_model.pt"):
+        candidate = checkpoint_dir / filename
+        if candidate.is_file():
+            return candidate
+    return checkpoint_dir / "best_model.pt"
+
+
+def run_trained_policy(args: argparse.Namespace) -> None:
     checkpoint = HPSTNCheckpoint(args.checkpoint)
     env = checkpoint.make_env(args.world, args)
     try:
-        observation, _ = env.reset(seed=args.seed)
+        observation, _ = env.reset()
         steps = 0
         for steps in range(1, args.max_steps + 1):
             observation, _, terminated, truncated, info = env.step(
@@ -190,9 +246,9 @@ def run_gymnasium(args: argparse.Namespace) -> None:
             if terminated or truncated:
                 break
         print(
-            f"HPSTN {args.checkpoint} on {args.world}: "
+            f"HPSTN {args.checkpoint} on {world_path(args.world)}: "
             f"{steps} steps, success={info['is_success']}, "
-            f"collision={info['collision']}, device=cpu, interface=Gymnasium"
+            f"collision={info['collision']}, device=cpu, simulator=IR-Sim"
         )
     finally:
         env.close()

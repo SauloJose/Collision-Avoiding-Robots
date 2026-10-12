@@ -169,10 +169,18 @@ planner.
 ## Project Entrypoints
 
 Project-specific parameters and scenario selection live under `projects/`.
-The `entry.py` files run the original IR-Sim loops, while `entryGym.py` files
-run the planners through Gymnasium where an implementation is available.
-Reusable YAML scenarios are stored under `environments/`, not copied into
-planner source modules.
+The `entry.py` files run the final solution directly in IR-Sim. `entryGym.py`
+is reserved for reinforcement-learning training: HPSTN currently provides a
+PPO trainer, and RL-RVO is pending its policy/network implementation. Other
+projects do not need Gymnasium entrypoints. Reusable YAML scenarios are stored
+under `environments/`, not copied into planner source modules.
+
+`IRSimGymEnv` in [`gymnasium_env.py`](./gymnasium_env.py) is the reusable
+IR-Sim-to-Gymnasium adapter. It supplies a general robot/obstacle observation
+dictionary and native IR-Sim action commands; RL and VO-based experiments can
+instantiate it directly. Specialized adapters such as `HPSTNGymEnv` may
+transform those data to preserve an existing policy's learned observation
+contract.
 
 For detailed examples of comparing planners, collecting episode metrics, and
 building reproducible benchmarks, see [`docs/README.md`](../docs/README.md).

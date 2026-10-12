@@ -109,6 +109,7 @@ class HPSTNGymEnv(gym.Env[dict[str, np.ndarray], np.ndarray]):
         max_obstacles: int = MAX_OBSTACLES,
         max_neighbors: int = MAX_NEIGHBORS,
         action_scale: np.ndarray | None = None,
+        seed: int | None = None,
     ) -> None:
         super().__init__()
         if observation_radius <= 0:
@@ -122,6 +123,7 @@ class HPSTNGymEnv(gym.Env[dict[str, np.ndarray], np.ndarray]):
             render_interval=render_interval,
             max_episode_steps=max_episode_steps,
             arrival_threshold=arrival_threshold,
+            seed=seed,
         )
         self.render_mode = render_mode
         self.observation_radius = observation_radius
@@ -159,9 +161,16 @@ class HPSTNGymEnv(gym.Env[dict[str, np.ndarray], np.ndarray]):
 
         if action_scale is not None:
             scale = np.asarray(action_scale, dtype=np.float32)
-            if scale.shape != (2,) or not np.isfinite(scale).all() or np.any(scale <= 0):
+            if (
+                scale.shape not in ((2,), (self._robot_count, 2))
+                or not np.isfinite(scale).all()
+                or np.any(scale <= 0)
+            ):
                 self.close()
-                raise ValueError("action_scale must contain two positive finite values.")
+                raise ValueError(
+                    "action_scale must contain two positive finite values, "
+                    "or one pair per robot."
+                )
             self._action_scale[:] = scale
 
         self.action_space = spaces.Box(

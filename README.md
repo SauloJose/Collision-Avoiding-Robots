@@ -65,6 +65,30 @@ The main ORCA core is in `src/orca.py`, with the `PyORCA` class. IR-Sim integrat
 └── ...
 ```
 
+## Project guides
+
+Each project folder has a README describing the algorithm or experiment,
+the entrypoint's current capabilities, the selected scenario, and how to run
+or configure it:
+
+For the reusable pattern to add an IR-Sim simulation or an RL project, see
+[`projects/README.md`](projects/README.md). It documents the adapter contracts,
+Gymnasium method signatures, training/inference entrypoints, and how to add
+compatible YAML scenarios.
+
+| Project | Method or purpose | Guide |
+|---|---|---|
+| `basic_proj` | Preview IR-Sim layouts without a navigation controller | [README](projects/basic_proj/README.md) |
+| `DWA` | Dynamic Window Approach | [README](projects/DWA/README.md) |
+| `VO_proj` | Velocity Obstacles | [README](projects/VO_proj/README.md) |
+| `RVO_proj` | Reciprocal Velocity Obstacles | [README](projects/RVO_proj/README.md) |
+| `ORCA_proj` | Optimal Reciprocal Collision Avoidance | [README](projects/ORCA_proj/README.md) |
+| `S-ORCA_proj` | Differential-drive S-ORCA | [README](projects/S-ORCA_proj/README.md) |
+| `NH-ORCA_proj` | Non-holonomic NH-ORCA | [README](projects/NH-ORCA_proj/README.md) |
+| `HPSTN_proj` | Trained HPSTN policy and PPO training | [README](projects/HPSTN_proj/README.md) |
+| `RLRVO_proj` | RL-RVO implementation status | [README](projects/RLRVO_proj/README.md) |
+| `test` | ORCA/IR-Sim world-inspection utility | [README](projects/test/README.md) |
+
 ## Preview generated environments
 
 `projects/basic_proj/entry.py` opens one of the paper's `paper_figures/world*.yaml` scenarios in IR-Sim without a controller. From the repository root, list the available previews and choose one:
@@ -177,7 +201,7 @@ The entrypoints commonly define parameters such as `DT`, `V_MAX`, `A_MAX`, `T_H`
 
 ## Testing with Gymnasium
 
-The planners do not need to be rewritten as Gymnasium agents. Gymnasium defines a common environment interface; the existing planners can continue choosing actions while a wrapper exposes each IR-Sim scenario through `reset()` and `step()`. This repository provides that wrapper in `src/gymnasium_env.py`; the original IR-Sim entrypoints remain unchanged.
+The planners do not need to be rewritten as Gymnasium agents. Gymnasium defines a common environment interface; existing planners can continue choosing actions while a wrapper exposes each IR-Sim scenario through `reset()` and `step()`. This repository provides that reusable wrapper in `src/gymnasium_env.py`. Conventional planners use `entry.py` to execute and visualize their final solution directly in IR-Sim; `entryGym.py` is reserved for RL training projects.
 
 Install the optional dependency in addition to the project requirements:
 
@@ -193,18 +217,28 @@ The wrapper uses a dictionary observation with:
 
 The continuous action is a NumPy array with shape `(number_of_robots, 2)`. For holonomic robots its columns are `vx, vy`; for differential-drive robots they are linear and angular velocity. `step()` returns the Gymnasium five-tuple `(observation, reward, terminated, truncated, info)`. Reward encourages progress toward goals, rewards arrival, and penalizes detected collisions. Reset accepts a seed for reproducible randomized scenario initialization.
 
-Each project folder has an `entryGym.py`. Run it from the repository root, for example:
+The `entry.py` files run or visualize the final planner/policy directly in
+IR-Sim. `entryGym.py` is reserved for RL training: HPSTN has a PPO trainer
+there, while RL-RVO training remains unavailable until its policy/network is
+implemented. The other projects (VO, RVO, ORCA, NH-ORCA, S-ORCA, and DWA) do
+not need Gymnasium training entrypoints; keep their direct `entry.py` runners.
+
+The reusable general-purpose Gymnasium adapter is
+[`src/gymnasium_env.py`](src/gymnasium_env.py) (`IRSimGymEnv`), which exposes
+IR-Sim robot/obstacle observations and native actions. It can be instantiated
+directly by future RL or VO-based algorithms; project-specific wrappers such
+as HPSTNGymEnv can adapt its observations without duplicating simulation.
+
+Train HPSTN from the repository root with:
 
 ```powershell
-python projects/DWA/entryGym.py
-python projects/ORCA_proj/entryGym.py
-python projects/RVO_proj/entryGym.py
-python projects/S-ORCA_proj/entryGym.py
-python projects/NH-ORCA_proj/entryGym.py
-python projects/VO_proj/entryGym.py
+python projects\HPSTN_proj\entryGym.py --world environments\circular\homo\non_holonomic\objects\none\homo_env_2.yaml --total-steps 1200000
 ```
 
-These entrypoints run the existing planner through Gymnasium's step interface; they do not train a reinforcement-learning policy. `HPSTN_proj` provides `HPSTNGymEnv`, backed by IR-Sim and exposing the feature contract of the supplied trained checkpoints; see [projects/HPSTN_proj/README.md](projects/HPSTN_proj/README.md). `basic_proj`, `test`, and `RLRVO_proj` do not have standalone planners, so their `entryGym.py` scripts remain interface smoke tests using zero actions. To train an RL agent, define a learning objective and reward suited to the experiment, decide whether each robot is an agent or the whole robot group is one agent, and add a training loop (for example, Stable-Baselines3) separately.
+RL training entrypoints use Gymnasium to interact with IR-Sim; they are distinct
+from the direct IR-Sim `entry.py` inference/visualization runners. See the
+[HPSTN guide](projects/HPSTN_proj/README.md) for training options and how to
+open a resulting checkpoint in IR-Sim.
 
 ## YAML scenario structure
 

@@ -1,6 +1,6 @@
 """Run an HPSTN checkpoint through the IR-Sim-backed Gymnasium environment."""
 
-from hpstn_runner import make_argument_parser, run_gymnasium
+from hpstn_runner import make_argument_parser, run_trained_policy
 
 
 def main() -> None:
@@ -14,7 +14,7 @@ def main() -> None:
         raise ValueError("--arrival-threshold must be positive.")
     if args.render_interval <= 0:
         raise ValueError("--render-interval must be positive.")
-    run_gymnasium(args)
+    run_trained_policy(args)
 
 
 if __name__ == "__main__":

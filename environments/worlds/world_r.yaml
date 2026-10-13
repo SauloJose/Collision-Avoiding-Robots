@@ -6,7 +6,7 @@ world:
   control_mode: manual
 
 robot:
-  - number: 4
+  - number: 10
     distribution:
       name: random
       range_low: [0.5, 0.5, -3.141592653589793]
@@ -16,4 +16,11 @@ robot:
     shape: {name: circle, radius: 0.2}
     vel_min: [0.0, -1.5]
     vel_max: [1.5, 1.5]
+    sensors:
+      - name: lidar2d
+        range_min: 0.0
+        range_max: 5.0
+        angle_range: 3.141592653589793
+        number: 180
+        offset: [0.0, 0.0, 0.0]
     plot: {show_goal: true, show_arrow: true}

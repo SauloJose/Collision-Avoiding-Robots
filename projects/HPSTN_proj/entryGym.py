@@ -17,11 +17,13 @@ if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
 from projects.HPSTN_proj.hpstn_gym_env import HPSTNGymEnv
+from projects.HPSTN_proj.hpstn_reward import hpstn_reward_function
 from projects.HPSTN_proj.hpstn_runner import (
     CHECKPOINT_NAMES,
+    WORLD_NAMES,
     checkpoint_directory,
     checkpoint_weights_path,
-    world_path,
+    selected_world_path,
 )
 from projects.HPSTN_proj.hpstn_trainer import HPSTNPPOTrainer
 
@@ -36,16 +38,22 @@ def _parser() -> argparse.ArgumentParser:
         default="O_HPSTN",
         help="Existing HPSTN config used to construct the network architecture.",
     )
-    parser.add_argument(
+    world_group = parser.add_mutually_exclusive_group()
+    world_group.add_argument(
         "--world",
         "--environment",
         dest="world",
-        default="world_ro",
+        choices=WORLD_NAMES,
+        help="Known paper-world shortcut.",
+    )
+    world_group.add_argument(
+        "--path",
         help=(
-            "Paper-world shortcut or path to any compatible IR-Sim YAML "
-            "(relative paths are based at the repository root)."
+            "Path to an IR-Sim YAML file (relative paths are based at the "
+            "repository root)."
         ),
     )
+    parser.set_defaults(world="world_ro", path=None)
     parser.add_argument("--total-steps", type=int, default=1_200_000)
     parser.add_argument("--rollout-steps", type=int)
     parser.add_argument("--update-epochs", type=int)
@@ -110,7 +118,7 @@ def main() -> None:
         config = yaml.full_load(config_file)
 
     seed_everything(args.seed)
-    environment_path = world_path(args.world)
+    environment_path = selected_world_path(args.world, args.path)
     max_steps = args.max_episode_steps or config["episode_max_steps"]
     env = HPSTNGymEnv(
         environment_path,
@@ -121,6 +129,7 @@ def main() -> None:
         observation_radius=config["observation_radius"],
         max_obstacles=config["max_obstacles"],
         max_neighbors=config["max_neighbors"],
+        reward_function=hpstn_reward_function,
     )
 
     output_dir = args.output_dir

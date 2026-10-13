@@ -91,8 +91,9 @@ The principal instance attributes are:
 - `_robot_count` and `_obstacle_count`: entity counts fixed for this instance.
 - `action_space` and `observation_space`: Gymnasium spaces derived from that
   world.
-- `_episode_steps`, `_has_reset`, and `_previous_goal_distance`: per-episode
-  bookkeeping for truncation, restart behavior, and progress reward.
+- `_episode_steps`, `_has_reset`, and `_previous_observation`: per-episode
+  bookkeeping for truncation, restart behavior, and reward calculation.
+- `reward_function`: callback invoked by `step()` to calculate the scalar reward.
 
 #### `_make_sim(seed=None)`
 
@@ -118,20 +119,20 @@ goal is represented as having its current position as its goal. For polygon
 obstacles with vertices, the center is computed from the available vertex
 coordinates; other center and radius data come from IR-Sim obstacle info.
 
-#### `_goal_distances()` and `_goal_distance()`
+#### `_goal_distances()`
 
-`_goal_distances()` returns the Euclidean distance from each robot to its
-goal, using the current position when a goal is absent. `_goal_distance()`
-returns the mean of those distances and is used to initialize the progress
-reward baseline.
+Returns each robot's Euclidean distance to its goal, using the current
+position when a goal is absent. It is used for termination checks and the
+`goal_distances` entry in `info`.
 
 #### `reset(*, seed=None, options=None) -> (observation, info)`
 
 Resets Gymnasium's random generator. Non-empty `options` are rejected because
 the generic adapter does not currently implement reset options. The first
 unseeded call uses the already-created scenario; a seeded first call or any
-later reset recreates IR-Sim. It then clears the step counter, records the
-initial mean goal distance, and returns the observation with `{"seed": seed}`.
+later reset recreates IR-Sim. It then clears the step counter, stores a copy of
+the initial observation for the next reward calculation, and returns the
+observation with `{"seed": seed}`.
 
 If a seed is passed to the constructor and the first episode should use that
 initial world, call `reset()` without a second seed. Calling `reset(seed=...)`
@@ -145,15 +146,18 @@ A flat two-component action is accepted only for a one-robot world; otherwise
 the action shape must be `(N, 2)`. It reshapes each row into an IR-Sim command
 and advances the simulator once.
 
-The reward is the decrease in mean robot-to-goal distance, plus `+10` if all
-robots reach their goals or `-10` if a robot collision is detected. It does
-not include energy, smoothness, path length, or other research-specific costs.
+The configured `reward_function` receives
+`(previous_observation, action, observation, terminated, truncated, info)` and
+must return a finite scalar. By default, the reward is the decrease in mean
+robot-to-goal distance, plus `+10` if all robots reach their goals or `-10` if
+a robot collision is detected. Define and pass another callback for
+research-specific costs such as energy, smoothness, or path length.
 
 - `terminated=True` on team success, robot collision, or `sim.done()`.
 - `truncated=True` when `max_episode_steps` is reached and the episode has not
   already terminated.
 - `info` includes `is_success`, `collision`, `goal_distances` (`float32`),
-  and the current `step`.
+  per-robot `robot_collisions`, and the current `step`.
 
 For human rendering, the method calls `render()` after each simulator step.
 
@@ -350,7 +354,15 @@ HPSTN observation and the base environment's `info`.
 Requires an action exactly matching `(N, 2)`, containing finite values in
 `[-1, 1]`. Converts it using `_native_actions`, performs one base environment
 step, builds and appends a feature frame, then returns the new history and the
-base environment's reward and termination fields unchanged.
+base environment's reward and termination fields unchanged. Its default
+`reward_function` is the HPSTN paper's combined collision/proximity and goal
+reward, implemented in `projects/HPSTN_proj/hpstn_reward.py`: `-20` for a
+robot collision, a smooth proximity penalty below `0.5` clearance, `+20` within
+`0.1` of the goal, or otherwise progress weighted by the change in heading
+error. Per-robot rewards are averaged for the shared team policy. Clearance
+uses the center/radius values in generic observations, so it is an estimate
+(polygon obstacles are represented by their reported center and radius).
+Pass a custom `reward_function` to `HPSTNGymEnv` to replace this default.
 
 #### `render()` and `close()`
 
@@ -629,7 +641,7 @@ passes the architecture fields into `PPOActorCritic`.
 #### `world_path(world_name) -> Path`
 
 Resolves one of the known shortcut names to
-`environments/paper_figures/<name>.yaml`. Other relative paths are rooted at
+`environments/worlds/<name>.yaml`. Other relative paths are rooted at
 the repository; absolute paths are accepted. The final path must exist or a
 `FileNotFoundError` is raised.
 

@@ -21,7 +21,8 @@ for directory in (PROJECT_DIR, ROOT_DIR):
 
 from env.utils.lo import LO
 from env.utils.rvo import RVO
-from src.gymnasium_env import IRSimGymEnv
+from projects.HPSTN_proj.hpstn_reward import hpstn_reward_function
+from src.gymnasium_env import IRSimGymEnv, RewardFunction
 
 HISTORY_LENGTH = 3
 LIDAR_RANGE = 5.0
@@ -31,6 +32,7 @@ OBSERVATION_RADIUS = 5.0
 MAX_OBSTACLES = 5
 MAX_NEIGHBORS = 5
 GOAL_TOLERANCE = 0.1
+MAX_RESET_ATTEMPTS = 100
 OBSERVATION_LIMIT = np.finfo(np.float32).max
 
 
@@ -109,7 +111,9 @@ class HPSTNGymEnv(gym.Env[dict[str, np.ndarray], np.ndarray]):
         max_obstacles: int = MAX_OBSTACLES,
         max_neighbors: int = MAX_NEIGHBORS,
         action_scale: np.ndarray | None = None,
+        lidar_display: bool = False,
         seed: int | None = None,
+        reward_function: RewardFunction = hpstn_reward_function,
     ) -> None:
         super().__init__()
         if observation_radius <= 0:
@@ -124,11 +128,13 @@ class HPSTNGymEnv(gym.Env[dict[str, np.ndarray], np.ndarray]):
             max_episode_steps=max_episode_steps,
             arrival_threshold=arrival_threshold,
             seed=seed,
+            reward_function=reward_function,
         )
         self.render_mode = render_mode
         self.observation_radius = observation_radius
         self.max_obstacles = max_obstacles
         self.max_neighbors = max_neighbors
+        self.lidar_display = lidar_display
         self._robot_count = len(self.base_env.sim.robot_list)
         self._observation_builder = _HPSTNObservationBuilder(
             observation_radius,
@@ -212,6 +218,7 @@ class HPSTNGymEnv(gym.Env[dict[str, np.ndarray], np.ndarray]):
             }
         )
         self._ensure_native_lidars()
+        self._configure_lidar_display()
 
     @property
     def sim(self) -> Any:
@@ -246,6 +253,15 @@ class HPSTNGymEnv(gym.Env[dict[str, np.ndarray], np.ndarray]):
                 )
             robot.sensor_step()
 
+    def _configure_lidar_display(self) -> None:
+        for robot in self.sim.robot_list:
+            robot.plot_kwargs["show_sensor"] = self.lidar_display
+            for sensor in robot.sensors:
+                if not self.lidar_display:
+                    sensor.plot_clear()
+                elif robot.ax is not None and not sensor.plot_patch_list:
+                    sensor.plot(robot.ax, robot.state, **robot.plot_kwargs)
+
     @staticmethod
     def _positions(sim: Any) -> np.ndarray:
         return np.asarray(
@@ -254,6 +270,13 @@ class HPSTNGymEnv(gym.Env[dict[str, np.ndarray], np.ndarray]):
                 for robot in sim.robot_list
             ],
             dtype=np.float64,
+        )
+
+    def _has_initial_collisions(self) -> bool:
+        return any(
+            robot.check_collision(obstacle)
+            for robot in self.sim.robot_list
+            for obstacle in robot.possible_collision_objects
         )
 
     def _make_frame(self) -> dict[str, np.ndarray]:
@@ -341,7 +364,18 @@ class HPSTNGymEnv(gym.Env[dict[str, np.ndarray], np.ndarray]):
         options: dict[str, Any] | None = None,
     ) -> tuple[dict[str, np.ndarray], dict[str, Any]]:
         super().reset(seed=seed)
-        _, info = self.base_env.reset(seed=seed, options=options)
+        for attempt in range(MAX_RESET_ATTEMPTS):
+            attempt_seed = None if seed is None else seed + attempt
+            _, info = self.base_env.reset(seed=attempt_seed, options=options)
+            if not self._has_initial_collisions():
+                break
+        else:
+            raise RuntimeError(
+                "Could not sample a collision-free HPSTN initial state after "
+                f"{MAX_RESET_ATTEMPTS} attempts."
+            )
+        if seed is not None:
+            info["seed"] = seed
         if len(self.sim.robot_list) != self._robot_count:
             raise RuntimeError("The IR-Sim robot count changed during reset.")
         self._ensure_native_lidars()

@@ -156,7 +156,8 @@ The observation is a dictionary with `robots` of shape `(N, 8)` and
 `obstacles` of shape `(M, 5)`. The continuous action space has shape `(N, 2)`;
 commands are `(vx, vy)` for holonomic robots and `(v, omega)` for
 differential-drive robots. Its limits are read from the YAML. The reward is
-based on progress toward goals, success, and collision. For the full
+based on progress toward goals, success, and collision by default; pass a
+`reward_function` callback to customize it. For the full
 observation layout, reward and termination semantics, and benchmark guidance,
 see [`docs/README.md`](../docs/README.md).
 

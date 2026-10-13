@@ -75,17 +75,21 @@ The generic adapter's current contract is:
 - The two action columns are `(vx, vy)` for holonomic robots or `(v, omega)`
   for differential-drive robots. The limits come from the YAML and must be
   respected.
-- The generic reward encourages progress toward goals, rewards arrival, and
-  penalizes collisions. `terminated` indicates success, collision, or the end
-  of the simulation; `truncated` indicates that the step limit was reached.
-  `info` includes `is_success`, `collision`, `goal_distances`, and `step`.
+- The default generic reward encourages progress toward goals, rewards
+  arrival, and penalizes collisions. Pass a `reward_function` callback to
+  `IRSimGymEnv` to define an algorithm-specific reward; it receives previous
+  and current observations, the action, termination flags, and `info`.
+  `terminated` indicates success, collision, or the end of the simulation;
+  `truncated` indicates that the step limit was reached. `info` includes
+  `is_success`, `collision`, `robot_collisions`, `goal_distances`, and `step`.
 
 This observation is intentionally generic; it is not a universally ideal
-format for every network. If a policy needs different features, normalization,
-temporal history, processed LiDAR, normalized actions, or a different reward,
-create a project-specific environment class that wraps `IRSimGymEnv`. Keep
-physics, state updates, and collision handling in IR-Sim; the specialized
-layer should only adapt observations, actions, and rewards.
+format for every network. If a policy needs different features, normalization, temporal history,
+processed LiDAR, or normalized actions, create a project-specific environment
+class that wraps `IRSimGymEnv`. A different reward alone only requires passing
+a custom `reward_function`; no extra wrapper is needed. Keep physics, state
+updates, and collision handling in IR-Sim; the specialized layer should only
+adapt observations and actions.
 
 ## 2. Recommended Contract for a Specialized Environment
 

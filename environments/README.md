@@ -14,7 +14,7 @@ Store reusable IR-Sim YAML scenarios by their geometry and contents:
 
 `utils/gerador_yaml.py` generates IR-Sim YAMLs with adjustable robot and obstacle counts. Supported robot layouts are circular and random; `dense` combines random robot placement with a regular obstacle grid, and `narrow` generates the four static walls of a narrow crossing. Obstacles can be static, dynamic, or mixed, and static obstacles can be circles or squares. Robot types and radii accept either one value for every robot or a sequence that repeats to create heterogeneous teams. Placement spacing is based on the largest robot radius. Output folders and the `homo`/`heter`, kinematics, and object categories are selected from the generated content.
 
-`paper_figures/world.yaml`, `world_r.yaml`, `world_c.yaml`, `world_ro.yaml`, and `world_co.yaml` contain the paper scenarios used by the preview in `projects/basic_proj/entry.py`. They cover the baseline, random and circular robot placements, and the corresponding obstacle layouts. These files use the current IR-Sim YAML schema so they can be loaded directly; the preview does not run a controller or reproduce trajectories.
+`worlds/` contains the reusable IR-Sim scenarios used by HPSTN and the preview in `projects/basic_proj/entry.py`. It includes baseline, random and circular robot placements, static and dynamic obstacle layouts. Each file uses the current IR-Sim YAML schema and can be loaded directly.
 
 Examples (run from the repository root):
 

@@ -3,12 +3,47 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 import gymnasium as gym
 import irsim
 import numpy as np
 from gymnasium import spaces
+
+
+Observation = dict[str, np.ndarray]
+RewardFunction = Callable[
+    [Observation, np.ndarray, Observation, bool, bool, dict[str, Any]],
+    float,
+]
+
+
+def default_reward_function(
+    previous_observation: Observation,
+    action: np.ndarray,
+    observation: Observation,
+    terminated: bool,
+    truncated: bool,
+    info: dict[str, Any],
+) -> float:
+    """Reward progress toward goals, with terminal success/collision bonuses."""
+    del action, terminated, truncated
+    previous_robots = previous_observation["robots"]
+    current_robots = observation["robots"]
+    previous_distances = np.linalg.norm(
+        previous_robots[:, :2] - previous_robots[:, 3:5],
+        axis=1,
+    )
+    current_distances = np.linalg.norm(
+        current_robots[:, :2] - current_robots[:, 3:5],
+        axis=1,
+    )
+    reward = float(np.mean(previous_distances) - np.mean(current_distances))
+    if info["is_success"]:
+        reward += 10.0
+    elif info["collision"]:
+        reward -= 10.0
+    return reward
 
 
 class IRSimGymEnv(gym.Env):
@@ -30,6 +65,7 @@ class IRSimGymEnv(gym.Env):
         max_episode_steps: int = 2000,
         arrival_threshold: float = 0.2,
         seed: int | None = None,
+        reward_function: RewardFunction = default_reward_function,
     ) -> None:
         super().__init__()
         if render_mode not in (None, "human"):
@@ -38,6 +74,8 @@ class IRSimGymEnv(gym.Env):
             raise ValueError("max_episode_steps must be positive")
         if arrival_threshold <= 0:
             raise ValueError("arrival_threshold must be positive")
+        if not callable(reward_function):
+            raise TypeError("reward_function must be callable.")
 
         self.environment_path = Path(environment_path).resolve()
         if not self.environment_path.is_file():
@@ -46,6 +84,7 @@ class IRSimGymEnv(gym.Env):
         self.render_interval = render_interval
         self.max_episode_steps = max_episode_steps
         self.arrival_threshold = arrival_threshold
+        self.reward_function = reward_function
         self.sim = self._make_sim(seed)
         self._episode_steps = 0
         self._has_reset = False
@@ -80,7 +119,7 @@ class IRSimGymEnv(gym.Env):
                 ),
             }
         )
-        self._previous_goal_distance = self._goal_distance()
+        self._previous_observation: Observation = self._observation()
 
     def _make_sim(self, seed: int | None = None):
         options: dict[str, Any] = {"disable_all_plot": self.render_mode is None}
@@ -165,9 +204,6 @@ class IRSimGymEnv(gym.Env):
             dtype=np.float64,
         )
 
-    def _goal_distance(self) -> float:
-        return float(np.mean(self._goal_distances()))
-
     def reset(
         self,
         *,
@@ -181,8 +217,11 @@ class IRSimGymEnv(gym.Env):
             self._restart_sim(seed)
         self._has_reset = True
         self._episode_steps = 0
-        self._previous_goal_distance = self._goal_distance()
-        return self._observation(), {"seed": seed}
+        observation = self._observation()
+        self._previous_observation = {
+            name: values.copy() for name, values in observation.items()
+        }
+        return observation, {"seed": seed}
 
     def step(
         self, action: np.ndarray
@@ -207,27 +246,48 @@ class IRSimGymEnv(gym.Env):
 
         distances = self._goal_distances()
         success = bool(np.all(distances <= self.arrival_threshold))
-        collision = any(
+        robot_collisions = [
             bool(getattr(robot, "collision_flag", False))
             for robot in self.sim.robot_list
-        )
+        ]
+        collision = any(robot_collisions)
         simulation_done = bool(self.sim.done())
         terminated = success or collision or simulation_done
         truncated = self._episode_steps >= self.max_episode_steps and not terminated
-        reward = self._previous_goal_distance - float(np.mean(distances))
-        if success:
-            reward += 10.0
-        elif collision:
-            reward -= 10.0
-        self._previous_goal_distance = float(np.mean(distances))
         observation = self._observation()
         info = {
             "is_success": success,
             "collision": collision,
+            "robot_collisions": robot_collisions,
             "goal_distances": distances.astype(np.float32),
             "step": self._episode_steps,
         }
-        return observation, float(reward), terminated, truncated, info
+        reward_value = self.reward_function(
+            {
+                name: array.copy()
+                for name, array in self._previous_observation.items()
+            },
+            values.copy(),
+            {
+                name: array.copy()
+                for name, array in observation.items()
+            },
+            terminated,
+            truncated,
+            {
+                **info,
+                "goal_distances": info["goal_distances"].copy(),
+            },
+        )
+        if not np.isscalar(reward_value):
+            raise TypeError("The reward function must return a scalar.")
+        reward = float(reward_value)
+        if not np.isfinite(reward):
+            raise ValueError("The reward function must return a finite scalar.")
+        self._previous_observation = {
+            name: array.copy() for name, array in observation.items()
+        }
+        return observation, reward, terminated, truncated, info
 
     def render(self) -> None:
         if self.render_mode == "human":

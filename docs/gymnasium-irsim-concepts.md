@@ -105,14 +105,25 @@ calling `env.step()`.
 
 ### Reward and Termination
 
-The current reward encourages reducing the average distance to the goals, adds
-a bonus when all robots arrive, and applies a penalty for collision. `info`
-includes `is_success`, `collision`, `goal_distances`, and `step`.
+By default, the reward encourages reducing the average distance to the goals,
+adds a bonus when all robots arrive, and applies a penalty for collision.
+`info` includes `is_success`, team-level `collision`, per-robot
+`robot_collisions`, `goal_distances`, and `step`. Pass a
+custom `reward_function` to `IRSimGymEnv` to use a method-specific objective:
 
-This reward is an initial choice for testing, not a universal cost function
-for every study. For reinforcement learning, review and validate its scale and
-terms for the research objective. The reward also does not measure trajectory
-quality, smoothness, or control effort.
+```python
+def custom_reward(previous_observation, action, observation,
+                  terminated, truncated, info):
+    progress = previous_observation["robots"][:, :2] - observation["robots"][:, :2]
+    return float(progress[:, 0].mean())
+
+env = IRSimGymEnv(environment_path, reward_function=custom_reward)
+```
+
+The callback receives previous and current generic observations, the action,
+termination flags, and the step's `info`. It must return a finite scalar. The
+default reward is an initial choice, not a universal cost function; it does
+not measure trajectory quality, smoothness, or control effort.
 
 An episode terminates when all robots are within `arrival_threshold`, a
 collision is reported by IR-Sim, or the simulator indicates that it is done.

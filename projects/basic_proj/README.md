@@ -1,6 +1,6 @@
 # Basic project: preview IR-Sim environments
 
-This project previews the layouts in `environments/paper_figures/`. It does
+This project previews the layouts in `environments/worlds/`. It does
 not implement a navigation controller: IR-Sim advances the world's configured
 behaviors (if any) so the scenario can be inspected visually.
 
@@ -13,7 +13,7 @@ python projects\basic_proj\entry.py --scenario world-co --steps 500
 ```
 
 The available `--scenario` values are `world`, `world-r`, `world-c`,
-`world-ro`, and `world-co`; the default is `world-ro`. The `--steps` option
+`world-ro`, `world-co`, and `world-do`; the default is `world-ro`. The `--steps` option
 sets the maximum number of rendered simulation steps. Close the IR-Sim window
 to end the preview.
 

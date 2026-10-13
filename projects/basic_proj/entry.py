@@ -10,24 +10,28 @@ ENVIRONMENTS_DIR = ROOT_DIR / "environments"
 
 SCENARIOS = {
     "world": (
-        "paper_figures/world.yaml",
+        "worlds/world.yaml",
         "Paper scenario: baseline",
     ),
     "world-r": (
-        "paper_figures/world_r.yaml",
+        "worlds/world_r.yaml",
         "Paper scenario: random robot placement",
     ),
     "world-c": (
-        "paper_figures/world_c.yaml",
+        "worlds/world_c.yaml",
         "Paper scenario: circular robot placement",
     ),
     "world-ro": (
-        "paper_figures/world_ro.yaml",
+        "worlds/world_ro.yaml",
         "Paper scenario: random robot placement with obstacles",
     ),
     "world-co": (
-        "paper_figures/world_co.yaml",
+        "worlds/world_co.yaml",
         "Paper scenario: circular robot placement with obstacles",
+    ),
+    "world-do": (
+        "worlds/world_do.yaml",
+        "Paper scenario: dynamic obstacles",
     ),
 }
 

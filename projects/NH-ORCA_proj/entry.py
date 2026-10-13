@@ -15,7 +15,7 @@ if str(ROOT_DIR) not in sys.path:
     sys.path.append(str(ROOT_DIR))
 
 # --- ENVIRONMENT / EXECUTION ---
-NUM_ROBOTS        = 50
+NUM_ROBOTS        = 10
 ENVIRONMENT_FORMAT = "circular"
 ROBOT_GROUP        = "homo"
 ROBOT_KINEMATICS   = "non_holonomic"

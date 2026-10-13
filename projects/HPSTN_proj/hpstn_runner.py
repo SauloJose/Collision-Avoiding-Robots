@@ -19,9 +19,17 @@ for directory in (PROJECT_DIR, ROOT_DIR):
         sys.path.insert(0, str(directory))
 
 from hpstn_gym_env import HPSTNGymEnv, HISTORY_LENGTH
+from projects.HPSTN_proj.hpstn_reward import hpstn_reward_function
 from src.nn.hpstn.actor_critic import PPOActorCritic
 
-WORLD_NAMES = ("world", "world_c", "world_co", "world_r", "world_ro")
+WORLD_NAMES = (
+    "world",
+    "world_c",
+    "world_co",
+    "world_do",
+    "world_r",
+    "world_ro",
+)
 CHECKPOINT_NAMES = ("R_HPSTN", "O_HPSTN", "C_HPSTN")
 
 
@@ -43,14 +51,39 @@ class HPSTNCheckpoint:
             action_scale = np.asarray(self.config["action_scale"], dtype=np.float32)
         else:
             training_world_path = (
-                PROJECT_DIR / "env" / "worlds" / self.config["world_file"]
+                ROOT_DIR / "environments" / "worlds" / self.config["world_file"]
             )
             with training_world_path.open(encoding="utf-8") as world_file:
                 training_world = yaml.full_load(world_file)
-            action_scale = np.asarray(
-                training_world["robots"]["robot_vel_max"][:2],
-                dtype=np.float32,
-            )
+            if "robots" in training_world:
+                action_scale = np.asarray(
+                    training_world["robots"]["robot_vel_max"][:2],
+                    dtype=np.float32,
+                )
+            else:
+                robot_specs = training_world.get("robot", [])
+                if isinstance(robot_specs, dict):
+                    robot_specs = [robot_specs]
+                scales = []
+                for robot_spec in robot_specs:
+                    velocity_limits = np.asarray(
+                        robot_spec.get("vel_max", []),
+                        dtype=np.float32,
+                    ).reshape(-1)
+                    count = int(robot_spec.get("number", 1))
+                    if velocity_limits.size < 2 or count < 1:
+                        raise ValueError(
+                            f"Invalid robot velocity configuration in "
+                            f"{training_world_path}."
+                        )
+                    scales.extend([velocity_limits[:2]] * count)
+                if not scales:
+                    raise ValueError(
+                        f"No robot velocity limits found in {training_world_path}."
+                    )
+                action_scale = np.stack(scales)
+                if np.allclose(action_scale, action_scale[0]):
+                    action_scale = action_scale[0]
         if (
             action_scale.ndim not in (1, 2)
             or action_scale.shape[-1] != 2
@@ -73,7 +106,7 @@ class HPSTNCheckpoint:
 
     def make_env(self, world_name: str, args: argparse.Namespace) -> HPSTNGymEnv:
         return HPSTNGymEnv(
-            world_path(world_name),
+            selected_world_path(world_name, args.path),
             render_mode="human" if args.render else None,
             render_interval=args.render_interval,
             max_episode_steps=args.max_steps,
@@ -82,7 +115,9 @@ class HPSTNCheckpoint:
             max_obstacles=self.config["max_obstacles"],
             max_neighbors=self.config["max_neighbors"],
             action_scale=self.action_scale,
+            lidar_display=getattr(args, "lidar_display", False),
             seed=args.seed,
+            reward_function=hpstn_reward_function,
         )
 
     def act(self, observation: dict[str, np.ndarray]) -> np.ndarray:
@@ -142,16 +177,22 @@ def make_argument_parser(
             "config.yaml and best_model.pt."
         ),
     )
-    parser.add_argument(
+    world_group = parser.add_mutually_exclusive_group()
+    world_group.add_argument(
         "--world",
         "--environment",
         dest="world",
-        default="world_ro",
+        choices=WORLD_NAMES,
+        help="Known paper-world shortcut.",
+    )
+    world_group.add_argument(
+        "--path",
         help=(
-            "Paper-world shortcut or path to an IR-Sim YAML file "
-            "(relative paths are based at the repository root)."
+            "Path to an IR-Sim YAML file (relative paths are based at the "
+            "repository root)."
         ),
     )
+    parser.set_defaults(world="world_ro", path=None)
     parser.add_argument("--max-steps", type=int, default=300)
     parser.add_argument("--seed", type=int, default=0)
     render_group = parser.add_mutually_exclusive_group()
@@ -198,7 +239,7 @@ def create_policy(config: dict, device: torch.device) -> PPOActorCritic:
 
 def world_path(world_name: str) -> Path:
     if world_name in WORLD_NAMES:
-        path = ROOT_DIR / "environments" / "paper_figures" / f"{world_name}.yaml"
+        path = ROOT_DIR / "environments" / "worlds" / f"{world_name}.yaml"
     else:
         path = Path(world_name).expanduser()
         if not path.is_absolute():
@@ -207,6 +248,17 @@ def world_path(world_name: str) -> Path:
     if not path.is_file():
         raise FileNotFoundError(f"IR-Sim environment YAML not found: {path}")
     return path
+
+
+def selected_world_path(
+    world_name: str | None,
+    path: str | Path | None,
+) -> Path:
+    if path is not None:
+        return world_path(str(path))
+    if world_name is None:
+        raise ValueError("Select a known --world or provide a YAML --path.")
+    return world_path(world_name)
 
 
 def checkpoint_directory(checkpoint: str | Path) -> Path:
@@ -235,6 +287,7 @@ def checkpoint_weights_path(checkpoint_dir: Path) -> Path:
 
 def run_trained_policy(args: argparse.Namespace) -> None:
     checkpoint = HPSTNCheckpoint(args.checkpoint)
+    environment_path = selected_world_path(args.world, args.path)
     env = checkpoint.make_env(args.world, args)
     try:
         observation, _ = env.reset()
@@ -246,7 +299,7 @@ def run_trained_policy(args: argparse.Namespace) -> None:
             if terminated or truncated:
                 break
         print(
-            f"HPSTN {args.checkpoint} on {world_path(args.world)}: "
+            f"HPSTN {args.checkpoint} on {environment_path}: "
             f"{steps} steps, success={info['is_success']}, "
             f"collision={info['collision']}, device=cpu, simulator=IR-Sim"
         )

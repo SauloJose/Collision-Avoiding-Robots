@@ -91,7 +91,7 @@ compatible YAML scenarios.
 
 ## Preview generated environments
 
-`projects/basic_proj/entry.py` opens one of the paper's `paper_figures/world*.yaml` scenarios in IR-Sim without a controller. From the repository root, list the available previews and choose one:
+`projects/basic_proj/entry.py` opens one of the reusable `environments/worlds/*.yaml` scenarios in IR-Sim without a controller. From the repository root, list the available previews and choose one:
 
 ```powershell
 python projects\basic_proj\entry.py --list
@@ -227,7 +227,9 @@ The reusable general-purpose Gymnasium adapter is
 [`src/gymnasium_env.py`](src/gymnasium_env.py) (`IRSimGymEnv`), which exposes
 IR-Sim robot/obstacle observations and native actions. It can be instantiated
 directly by future RL or VO-based algorithms; project-specific wrappers such
-as HPSTNGymEnv can adapt its observations without duplicating simulation.
+as HPSTNGymEnv can adapt its observations without duplicating simulation. Pass
+`reward_function=...` to `IRSimGymEnv` to supply an algorithm-specific reward
+callback; the default progress/success/collision reward remains available.
 
 Train HPSTN from the repository root with:
 

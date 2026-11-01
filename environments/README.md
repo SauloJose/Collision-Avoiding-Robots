@@ -1,20 +1,42 @@
 # Environment catalog
 
-Store reusable IR-Sim YAML scenarios by their geometry and contents:
+IR-Sim YAML environments are split into benchmark scenarios and test
+scenarios:
 
 ```text
-<layout>/<heter|homo>/<holonomic|non_holonomic|mixed>/objects/<none|static|dynamic|mixed>/
+environments/
+├── benchmark/
+│   ├── bench/
+│   └── worlds/
+└── teste/
+    ├── homo/<layout>/<kinematics>/objects/<type>/
+    └── heter/<layout>/<kinematics>/objects/<type>/
 ```
 
-- `layout` describes robot placement and environment geometry: `circular`, `random`, `dense`, `narrow`, `linear`, or `custom`.
-- The robot group is `homo` for homogeneous robots or `heter` for heterogeneous robots.
-- Kinematics are `holonomic`, `non_holonomic`, or `mixed` when both are present.
-- Object categories are `none`, `static`, `dynamic`, or `mixed` when static and dynamic objects coexist.
-- Use planner-independent file names, for example `homo_env_10.yaml` or `heter_env_10.yaml`.
+`benchmark/worlds/` contains the shared worlds used by HPSTN and the preview
+in `projects/basic_proj/entry.py`. `benchmark/bench/` is reserved for
+benchmark assets. Test scenarios are grouped first by robot homogeneity:
+`homo_env_*.yaml` files belong under `teste/homo/`, and heterogeneous
+`heter_env_*.yaml` files belong under `teste/heter/`. Within each group, keep
+the layout, kinematics, and object categories:
 
-`utils/gerador_yaml.py` generates IR-Sim YAMLs with adjustable robot and obstacle counts. Supported robot layouts are circular and random; `dense` combines random robot placement with a regular obstacle grid, and `narrow` generates the four static walls of a narrow crossing. Obstacles can be static, dynamic, or mixed, and static obstacles can be circles or squares. Robot types and radii accept either one value for every robot or a sequence that repeats to create heterogeneous teams. Placement spacing is based on the largest robot radius. Output folders and the `homo`/`heter`, kinematics, and object categories are selected from the generated content.
+- Layouts include `circular`, `random`, `dense`, `narrow`, `linear`, and
+  `custom`.
+- Kinematics are `holonomic`, `non_holonomic`, or `mixed`.
+- Object categories are `none`, `static`, `dynamic`, or `mixed`.
 
-`worlds/` contains the reusable IR-Sim scenarios used by HPSTN and the preview in `projects/basic_proj/entry.py`. It includes baseline, random and circular robot placements, static and dynamic obstacle layouts. Each file uses the current IR-Sim YAML schema and can be loaded directly.
+For example:
+
+```text
+teste/homo/circular/holonomic/objects/none/homo_env_10.yaml
+teste/heter/random/mixed/objects/static/heter_env_10.yaml
+```
+
+`utils/gerador_yaml.py` writes new test scenarios into this hierarchy. It
+supports circular, random, dense, and narrow layouts; static, dynamic, and
+mixed obstacles; circles and squares; and homogeneous or mixed robot teams.
+Robot types and radii can each be specified as one value or as a repeated
+sequence. Placement spacing is based on the largest robot radius.
 
 Examples (run from the repository root):
 
@@ -28,8 +50,14 @@ python utils\gerador_yaml.py --layout random --num-robots 10 --robot-types omni 
 python utils\gerador_yaml.py --layout random --num-robots 10 --robot-types omni diff --robot-radii 0.18 0.3 0.45 --num-obstacles 8 --obstacle-mode static
 ```
 
-`--world-size` accepts a square side length or separate width and height, for example `--world-size 30 20`. Random layouts use `--seed` for reproducible coordinates. Pass `--output` to select an explicit YAML path or `--name-suffix` to distinguish generated variants. Running the script without arguments retains the original circular batch generation.
+`--world-size` accepts a square side length or separate width and height, for
+example `--world-size 30 20`. Random layouts use `--seed` for reproducible
+coordinates. Pass `--output` to select an explicit YAML path or
+`--name-suffix` to distinguish generated variants. Running the script without
+arguments retains the original circular batch generation.
 
-`_wide`, `_small`, and `_alternate` suffixes distinguish pre-existing layouts with the same format and robot count but different world dimensions or trajectories.
-
-Project entrypoints define `ENVIRONMENT_FORMAT`, `ROBOT_GROUP`, `ROBOT_KINEMATICS`, `OBJECT_TYPE`, and `ENVIRONMENT_FILE`, then compose the full path from those choices. Change these values to select a different YAML without hard-coding its full path. For generated count-based names, `ENVIRONMENT_FILE` can be set to `f"{ROBOT_GROUP}_env_{NUM_ROBOTS}.yaml"`.
+`_wide`, `_small`, and `_alternate` suffixes distinguish existing layouts with
+the same format and robot count but different world dimensions or trajectories.
+Project entrypoints select a test YAML using `ROBOT_GROUP`, `ENVIRONMENT_FORMAT`,
+`ROBOT_KINEMATICS`, `OBJECT_TYPE`, and `ENVIRONMENT_FILE`; update these values
+to choose another file without hard-coding its full path.

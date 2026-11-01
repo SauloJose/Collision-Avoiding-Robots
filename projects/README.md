@@ -10,23 +10,25 @@ training.
 
 | Component | Responsibility |
 |---|---|
-| `environments/` | YAML world files: dimensions, robots, dynamics, goals, obstacles, and sensors. |
+| `environments/benchmark/` | Shared benchmark worlds and benchmark assets. |
+| `environments/teste/` | Test YAMLs grouped by `homo` and `heter` robot teams. |
 | `src/gymnasium_env.py` (`IRSimGymEnv`) | Generic adapter translating an IR-Sim YAML world into the Gymnasium `reset()`/`step()` interface. |
+| `src/nn/rlrvo/` | Reusable RL-RVO policy, runner, pretrained checkpoints, and tests. |
 | `projects/<project>/` | Algorithm configuration, specialized adapters when needed, entrypoints, and the project README. |
 | `entryGym.py` | Orchestrate RL training: create the environment, policy, and trainer; run training; save checkpoints. |
 | `entry.py` | Load a trained solution and run/visualize it in IR-Sim; it does not train. |
 
 Classical algorithms such as VO, RVO, ORCA, S-ORCA, NH-ORCA, and DWA use
-`entry.py` to run their planners. They do not need `entryGym.py` or RL
-training.
+`entry.py` to run their planners. The RL-RVO project also keeps only its
+entrypoint under `projects/`; its reusable implementation is in
+`src/nn/rlrvo/`.
 
 ## 1. Reuse the Generic Adapter
 
-Install the base dependencies and the optional Gymnasium dependency:
+Install the project dependencies, including Gymnasium:
 
 ```powershell
 pip install -r requirements.txt
-pip install -r requirements-gymnasium.txt
 ```
 
 Create an `IRSimGymEnv` by passing the path to the YAML world to simulate:
@@ -39,7 +41,7 @@ import numpy as np
 from src.gymnasium_env import IRSimGymEnv
 
 world_path = Path(
-    r"environments\circular\homo\holonomic\objects\none\homo_env_2.yaml"
+    r"environments\teste\homo\circular\holonomic\objects\none\homo_env_2.yaml"
 )
 env = IRSimGymEnv(
     world_path,
@@ -269,7 +271,7 @@ The training entrypoint should:
 Example of the intended usage once the project has been implemented:
 
 ```powershell
-python projects\MyRL_proj\entryGym.py --world environments\circular\homo\holonomic\objects\none\homo_env_2.yaml --total-steps 500000 --seed 7
+python projects\MyRL_proj\entryGym.py --world environments\teste\homo\circular\holonomic\objects\none\homo_env_2.yaml --total-steps 500000 --seed 7
 ```
 
 Using `--world` for an arbitrary YAML path is a recommended convention;
@@ -297,9 +299,10 @@ environment in a `finally` block.
 
 ## 4. Create and Use Scenarios
 
-Reusable worlds belong in `environments/`, not in algorithm code. Organize
-new YAML files according to the existing categories (for example, layout,
-robot group, kinematics, and obstacle type), and first inspect a similar
+Reusable worlds belong in `environments/`, not in algorithm code. Store
+benchmark worlds in `environments/benchmark/worlds/` and test YAMLs under
+`environments/teste/<homo|heter>/<layout>/`, followed by kinematics and object
+type. First inspect a similar
 scenario to preserve the schema accepted by the installed IR-Sim version.
 
 When creating a YAML file:

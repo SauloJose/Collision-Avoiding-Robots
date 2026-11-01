@@ -2,7 +2,7 @@
 
 `orca_behavior_world.py` is an exploratory IR-Sim inspection script. It loads
 the fixed world
-`environments\linear\homo\holonomic\objects\static\homo_env_2_square.yaml`,
+`environments\teste\homo\linear\holonomic\objects\static\homo_env_2_square.yaml`,
 prints information about obstacle and robot objects exposed by IR-Sim, and
 closes the simulator. It does not execute ORCA, move robots with a controller,
 or run a formal test suite.

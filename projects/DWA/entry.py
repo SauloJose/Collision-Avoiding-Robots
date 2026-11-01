@@ -22,8 +22,9 @@ ENVIRONMENT_FILE = f"{ROBOT_GROUP}_env_{NUM_ROBOTS}.yaml"
 ENVIRONMENT_PATH = (
     ROOT_DIR
     / "environments"
-    / ENVIRONMENT_FORMAT
+    / "teste"
     / ROBOT_GROUP
+    / ENVIRONMENT_FORMAT
     / ROBOT_KINEMATICS
     / "objects"
     / OBJECT_TYPE

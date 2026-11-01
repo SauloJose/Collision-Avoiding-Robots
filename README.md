@@ -21,6 +21,7 @@ The code implements and tests the following methods:
 - `S-ORCA` (version for differential-drive robots with effective transformations)
 - `NH-ORCA` (non-holonomic variant based on tracking error and feasible region)
 - `DWA` (Dynamic Window Approach)
+- `RL-RVO` (reinforcement-learned reciprocal velocity obstacles)
 
 The main ORCA core is in `src/orca.py`, with the `PyORCA` class. IR-Sim integration is handled by the project entrypoints and supporting modules, including `src/adapter.py` for ORCA-based planners and `src/dwa.py` for DWA.
 
@@ -49,19 +50,18 @@ The main ORCA core is in `src/orca.py`, with the `PyORCA` class. IR-Sim integrat
 │   ├── ORCA_proj/
 │   ├── S-ORCA_proj/
 │   ├── NH-ORCA_proj/
-│   ├── RLRVO_proj/
+│   ├── RL_RVO_proj/
 │   ├── HPSTN_proj/
 │   └── test/
 ├── environments/
-│   ├── circular/
-│   │   └── homo/
-│   │       ├── holonomic/
-│   │       └── non_holonomic/
-│   ├── linear/
-│   └── custom/
+│   ├── benchmark/
+│   │   ├── bench/
+│   │   └── worlds/
+│   └── teste/
+│       ├── homo/<layout>/
+│       └── heter/<layout>/
 ├── utils/
 │   └── gerador_yaml.py
-├── requirements-gymnasium.txt
 └── ...
 ```
 
@@ -85,13 +85,13 @@ compatible YAML scenarios.
 | `ORCA_proj` | Optimal Reciprocal Collision Avoidance | [README](projects/ORCA_proj/README.md) |
 | `S-ORCA_proj` | Differential-drive S-ORCA | [README](projects/S-ORCA_proj/README.md) |
 | `NH-ORCA_proj` | Non-holonomic NH-ORCA | [README](projects/NH-ORCA_proj/README.md) |
-| `HPSTN_proj` | Trained HPSTN policy and PPO training | [README](projects/HPSTN_proj/README.md) |
-| `RLRVO_proj` | RL-RVO implementation status | [README](projects/RLRVO_proj/README.md) |
+| `HPSTN_proj` | Trained HPSTN policy and PPO training | [README](src/nn/hpstn/README.md) |
+| `RL_RVO_proj` | Pretrained RL-RVO policy runner | [RL-RVO guide](src/nn/rlrvo/README.md) |
 | `test` | ORCA/IR-Sim world-inspection utility | [README](projects/test/README.md) |
 
 ## Preview generated environments
 
-`projects/basic_proj/entry.py` opens one of the reusable `environments/worlds/*.yaml` scenarios in IR-Sim without a controller. From the repository root, list the available previews and choose one:
+`projects/basic_proj/entry.py` opens one of the reusable `environments/benchmark/worlds/*.yaml` scenarios in IR-Sim without a controller. From the repository root, list the available previews and choose one:
 
 ```powershell
 python projects\basic_proj\entry.py --list
@@ -203,11 +203,11 @@ The entrypoints commonly define parameters such as `DT`, `V_MAX`, `A_MAX`, `T_H`
 
 The planners do not need to be rewritten as Gymnasium agents. Gymnasium defines a common environment interface; existing planners can continue choosing actions while a wrapper exposes each IR-Sim scenario through `reset()` and `step()`. This repository provides that reusable wrapper in `src/gymnasium_env.py`. Conventional planners use `entry.py` to execute and visualize their final solution directly in IR-Sim; `entryGym.py` is reserved for RL training projects.
 
-Install the optional dependency in addition to the project requirements:
+Install all project dependencies, including Gymnasium and the HPSTN PyTorch
+CPU runtime, from the unified requirements file:
 
 ```powershell
 pip install -r requirements.txt
-pip install -r requirements-gymnasium.txt
 ```
 
 The wrapper uses a dictionary observation with:
@@ -234,20 +234,20 @@ callback; the default progress/success/collision reward remains available.
 Train HPSTN from the repository root with:
 
 ```powershell
-python projects\HPSTN_proj\entryGym.py --world environments\circular\homo\non_holonomic\objects\none\homo_env_2.yaml --total-steps 1200000
+python projects\HPSTN_proj\entryGym.py --world environments\teste\homo\circular\non_holonomic\objects\none\homo_env_2.yaml --total-steps 1200000
 ```
 
 RL training entrypoints use Gymnasium to interact with IR-Sim; they are distinct
 from the direct IR-Sim `entry.py` inference/visualization runners. See the
-[HPSTN guide](projects/HPSTN_proj/README.md) for training options and how to
+[HPSTN guide](src/nn/hpstn/README.md) for training options and how to
 open a resulting checkpoint in IR-Sim.
 
 ## YAML scenario structure
 
-The scenarios in `environments/` describe a 2D world with robots, goals, obstacles, and visualization options. The directory hierarchy is:
+The scenarios in `environments/` describe 2D worlds with robots, goals, obstacles, and visualization options. Benchmark worlds are in `environments/benchmark/worlds/`; test environments use:
 
 ```text
-environments/<format>/<heter|homo>/<holonomic|non_holonomic>/objects/<none|static|dynamic|mixed>/
+environments/teste/<homo|heter>/<format>/<holonomic|non_holonomic|mixed>/objects/<none|static|dynamic|mixed>/
 ```
 
 Formats describe the layout, for example `circular`, `square`, `narrow`, `cross`, `linear`, or `custom`. Object categories indicate whether the environment has no obstacles, static obstacles, dynamic obstacles, or both (`mixed`). The directory and filename use `homo` for homogeneous robots and `heter` for heterogeneous robots; for example, `homo_env_10.yaml`.
@@ -274,7 +274,7 @@ NUM_ROBOTS = 1
 ENVIRONMENT_FILE = f"{ROBOT_GROUP}_env_{NUM_ROBOTS}.yaml"
 ```
 
-To choose another scenario, set these values to match its directory and filename under `environments/`; no project-local copy of the YAML is needed. The available combinations and naming conventions are also described in [environments/README.md](./environments/README.md).
+To choose another scenario, set these values to match its directory and filename under `environments/teste/`; no project-local copy of the YAML is needed. The available combinations and naming conventions are also described in [environments/README.md](./environments/README.md).
 
 A typical YAML structure is:
 
@@ -303,7 +303,7 @@ Bulk generation of environments can be performed with the utility:
 python utils/gerador_yaml.py
 ```
 
-This script generates circular YAML files for both `omni` and `diff` robots under `environments/circular/homo/`, grouping them under `holonomic` and `non_holonomic`, respectively.
+This script generates circular YAML files for both `omni` and `diff` robots under `environments/teste/homo/circular/`, grouping them under `holonomic` and `non_holonomic`, respectively.
 
 ## Direct use of the `PyORCA` core
 

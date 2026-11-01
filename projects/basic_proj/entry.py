@@ -6,7 +6,7 @@ from pathlib import Path
 import irsim
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
-ENVIRONMENTS_DIR = ROOT_DIR / "environments"
+ENVIRONMENTS_DIR = ROOT_DIR / "environments" / "benchmark"
 
 SCENARIOS = {
     "world": (

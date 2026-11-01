@@ -1,6 +1,13 @@
 """Run an HPSTN checkpoint through the IR-Sim-backed Gymnasium environment."""
 
-from hpstn_runner import make_argument_parser, run_trained_policy
+import sys
+from pathlib import Path
+
+ROOT_DIR = Path(__file__).resolve().parents[2]
+if str(ROOT_DIR) not in sys.path:
+    sys.path.insert(0, str(ROOT_DIR))
+
+from src.nn.hpstn.hpstn_runner import make_argument_parser, run_trained_policy
 
 
 def main() -> None:

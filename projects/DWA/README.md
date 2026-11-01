@@ -22,7 +22,7 @@ python projects\DWA\entry.py
 ```
 
 The current scenario is
-`environments\linear\homo\non_holonomic\objects\mixed\homo_env_1.yaml`.
+`environments\teste\homo\linear\non_holonomic\objects\mixed\homo_env_1.yaml`.
 The entrypoint currently selects the world and settings using constants near
 the top of `entry.py`, not command-line options. To use another world, update
 `ENVIRONMENT_PATH` (or the components used to build it) and confirm that the

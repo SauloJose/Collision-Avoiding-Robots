@@ -4,7 +4,7 @@ import random
 import sys
 from pathlib import Path
 
-ENVIRONMENTS_DIR = Path(__file__).resolve().parents[1] / "environments"
+ENVIRONMENTS_DIR = Path(__file__).resolve().parents[1] / "environments" / "teste"
 
 COLORS = [
     "g", "b", "r", "c", "m", "y", "orange", "purple", "black", "pink",
@@ -430,8 +430,8 @@ def generate_env_yaml(
         file_name = f"{robot_group}_env_{num_robots}{suffix}.yaml"
         output_path = (
             ENVIRONMENTS_DIR
-            / layout
             / robot_group
+            / layout
             / kinematics_category
             / "objects"
             / object_category

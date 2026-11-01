@@ -22,7 +22,7 @@ python projects\VO_proj\entry.py
 ```
 
 The current default world is
-`environments\linear\homo\holonomic\objects\mixed\homo_env_1.yaml`. This runner
+`environments\teste\homo\linear\holonomic\objects\mixed\homo_env_1.yaml`. This runner
 uses constants near the top of `entry.py`, not command-line scenario options.
 To select another world, change `ENV_NAME` (or the environment path components)
 and make sure the robot kinematics are holonomic. Parameters such as `DT`,

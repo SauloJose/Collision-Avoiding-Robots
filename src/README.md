@@ -126,10 +126,10 @@ Select a mode that matches both the planner and the robot kinematics.
 
 ## Gymnasium Integration
 
-Gymnasium is an optional dependency. Install it with:
+Install the project dependencies, including Gymnasium:
 
 ```powershell
-pip install -r requirements-gymnasium.txt
+pip install -r requirements.txt
 ```
 
 Create an `IRSimGymEnv` around a centralized YAML scenario:
@@ -140,7 +140,7 @@ from pathlib import Path
 from src.gymnasium_env import IRSimGymEnv
 
 env = IRSimGymEnv(
-    Path("environments/circular/homo/holonomic/objects/none/homo_env_2.yaml"),
+    Path("environments/teste/homo/circular/holonomic/objects/none/homo_env_2.yaml"),
     render_mode=None,
     max_episode_steps=1500,
 )
@@ -172,7 +172,7 @@ planner.
 Project-specific parameters and scenario selection live under `projects/`.
 The `entry.py` files run the final solution directly in IR-Sim. `entryGym.py`
 is reserved for reinforcement-learning training: HPSTN currently provides a
-PPO trainer, and RL-RVO is pending its policy/network implementation. Other
+PPO trainer, while RL-RVO provides a pretrained-policy runner. Other
 projects do not need Gymnasium entrypoints. Reusable YAML scenarios are stored
 under `environments/`, not copied into planner source modules.
 

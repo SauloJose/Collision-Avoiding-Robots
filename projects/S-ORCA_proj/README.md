@@ -17,7 +17,7 @@ python projects\S-ORCA_proj\entry.py
 ```
 
 The default is 100 differential-drive robots in
-`environments\circular\homo\non_holonomic\objects\none\homo_env_100_wide.yaml`.
+`environments\teste\homo\circular\non_holonomic\objects\none\homo_env_100_wide.yaml`.
 The runner does not currently accept command-line options; change the scenario
 constants in `entry.py` to choose another YAML world. Use a differential-drive
 world. `D_SCALE` controls the effective-center shift as a multiple of robot

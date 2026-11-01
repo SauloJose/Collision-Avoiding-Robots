@@ -21,7 +21,7 @@ python projects\ORCA_proj\entry.py
 ```
 
 The default world is
-`environments\circular\homo\holonomic\objects\none\homo_env_50.yaml`. The
+`environments\teste\homo\circular\holonomic\objects\none\homo_env_50.yaml`. The
 scenario and planner settings are constants in `entry.py`; there is currently
 no `--world` CLI option. To run a different scenario, change `ENV_NAME` (or
 the corresponding path constants) and check that the world uses holonomic

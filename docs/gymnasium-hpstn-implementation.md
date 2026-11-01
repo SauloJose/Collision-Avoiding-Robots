@@ -8,9 +8,9 @@ inference contract:
 
 1. [`src/gymnasium_env.py`](../src/gymnasium_env.py) - generic IR-Sim-to-Gymnasium environment.
 2. [`src/gymnasium_runner.py`](../src/gymnasium_runner.py) - small runners for existing planners and adapter smoke tests.
-3. [`projects/HPSTN_proj/hpstn_gym_env.py`](../projects/HPSTN_proj/hpstn_gym_env.py) - HPSTN-specific observation/action adapter.
+3. [`src/nn/hpstn/hpstn_gym_env.py`](../src/nn/hpstn/hpstn_gym_env.py) - HPSTN-specific observation/action adapter.
 4. [`src/nn/hpstn/actor_critic.py`](../src/nn/hpstn/actor_critic.py) - neural observation encoders, PPO actor, critic, and inference interface.
-5. [`projects/HPSTN_proj/hpstn_runner.py`](../projects/HPSTN_proj/hpstn_runner.py) - checkpoint/config loading, world selection, and trained-policy inference.
+5. [`src/nn/hpstn/hpstn_runner.py`](../src/nn/hpstn/hpstn_runner.py) - checkpoint/config loading, world selection, and trained-policy inference.
 
 The descriptions below follow the responsibilities in the code. The generic
 environment owns the simulation contract, the HPSTN environment translates
@@ -204,7 +204,7 @@ on termination or truncation. This tests basic interface wiring only; it does
 not test navigation behavior, rewards for successful motion, or a learned
 policy.
 
-## 3. `projects/HPSTN_proj/hpstn_gym_env.py` - HPSTN Adapter
+## 3. `src/nn/hpstn/hpstn_gym_env.py` - HPSTN Adapter
 
 ### Purpose and fixed learned observation shape
 
@@ -356,7 +356,7 @@ Requires an action exactly matching `(N, 2)`, containing finite values in
 step, builds and appends a feature frame, then returns the new history and the
 base environment's reward and termination fields unchanged. Its default
 `reward_function` is the HPSTN paper's combined collision/proximity and goal
-reward, implemented in `projects/HPSTN_proj/hpstn_reward.py`: `-20` for a
+reward, implemented in `src/nn/hpstn/hpstn_reward.py`: `-20` for a
 robot collision, a smooth proximity penalty below `0.5` clearance, `+20` within
 `0.1` of the goal, or otherwise progress weighted by the change in heading
 error. Per-robot rewards are averaged for the shared team policy. Clearance
@@ -571,12 +571,12 @@ Runs deterministic actor inference under `torch.no_grad()` and returns the
 bounded actions as a NumPy array. It is suitable for evaluation or deployment
 when stochastic exploration is not wanted.
 
-## 5. `projects/HPSTN_proj/hpstn_runner.py` - Checkpoint and Inference
+## 5. `src/nn/hpstn/hpstn_runner.py` - Checkpoint and Inference
 
 ### Module constants
 
-- `PROJECT_DIR` and `ROOT_DIR` locate the project and repository independently
-  of the terminal's current directory; both are added to `sys.path` when needed.
+- `ROOT_DIR` locates the repository independently of the terminal's current
+  directory and is added to `sys.path` when needed.
 - `WORLD_NAMES` lists the paper-world shortcuts: `world`, `world_c`,
   `world_co`, `world_r`, and `world_ro`.
 - `CHECKPOINT_NAMES` lists the built-in checkpoint directories:
@@ -641,7 +641,7 @@ passes the architecture fields into `PPOActorCritic`.
 #### `world_path(world_name) -> Path`
 
 Resolves one of the known shortcut names to
-`environments/worlds/<name>.yaml`. Other relative paths are rooted at
+`environments/benchmark/worlds/<name>.yaml`. Other relative paths are rooted at
 the repository; absolute paths are accepted. The final path must exist or a
 `FileNotFoundError` is raised.
 
@@ -674,11 +674,11 @@ update network weights, or save a new policy.
 |---|---|---|
 | [`src/gymnasium_env.py`](../src/gymnasium_env.py) | Generic IR-Sim lifecycle, native action validation/conversion, generic observations, reward, termination, rendering, and closure. | HPSTN-specific neural features or policy learning. |
 | [`src/gymnasium_runner.py`](../src/gymnasium_runner.py) | Reusing `IRSimAdapter` through Gymnasium and zero-action interface smoke tests. | Algorithm implementation, training, or metrics persistence. |
-| [`projects/HPSTN_proj/hpstn_gym_env.py`](../projects/HPSTN_proj/hpstn_gym_env.py) | HPSTN LiDAR validation, LO/RVO feature conversion, three-frame history, normalized-action conversion. | Physics, collision simulation, or checkpoint loading. |
+| [`src/nn/hpstn/hpstn_gym_env.py`](../src/nn/hpstn/hpstn_gym_env.py) | HPSTN LiDAR validation, LO/RVO feature conversion, three-frame history, normalized-action conversion. | Physics, collision simulation, or checkpoint loading. |
 | [`src/nn/hpstn/actor_critic.py`](../src/nn/hpstn/actor_critic.py) | Feature encoders, stochastic/deterministic actor, critic values, and action log probabilities. | Environment stepping, PPO loss/optimization, rollout collection, or checkpoint paths. |
-| [`projects/HPSTN_proj/hpstn_runner.py`](../projects/HPSTN_proj/hpstn_runner.py) | Resolving worlds/checkpoints, building the policy/environment, inference loop. | Training updates or generic scenario simulation. |
+| [`src/nn/hpstn/hpstn_runner.py`](../src/nn/hpstn/hpstn_runner.py) | Resolving worlds/checkpoints, building the policy/environment, inference loop. | Training updates or generic scenario simulation. |
 
 For training, the separate `HPSTNPPOTrainer` owns rollout collection, GAE,
 PPO objective/optimizer updates, and checkpoint writing. Its implementation
-is in [`projects/HPSTN_proj/hpstn_trainer.py`](../projects/HPSTN_proj/hpstn_trainer.py);
+is in [`src/nn/hpstn/hpstn_trainer.py`](../src/nn/hpstn/hpstn_trainer.py);
 it is outside the five files described in this section.

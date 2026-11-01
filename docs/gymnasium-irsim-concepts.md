@@ -61,7 +61,7 @@ from pathlib import Path
 from src.gymnasium_env import IRSimGymEnv
 
 env = IRSimGymEnv(
-    Path("environments/circular/homo/holonomic/objects/none/homo_env_2.yaml"),
+    Path("environments/teste/homo/circular/holonomic/objects/none/homo_env_2.yaml"),
     render_mode=None,       # None disables the window for tests/benchmarks
     max_episode_steps=1500,
     arrival_threshold=0.2,
@@ -133,11 +133,10 @@ IR-Sim to reproduce randomness supported by the simulator.
 
 ## Installation and Validation
 
-Gymnasium is an optional dependency, separate from the core dependencies:
+Install the project dependencies, including Gymnasium:
 
 ```powershell
 pip install -r requirements.txt
-pip install -r requirements-gymnasium.txt
 ```
 
 The official checker can validate the basic contract for a scenario:
@@ -149,7 +148,7 @@ from gymnasium.utils.env_checker import check_env
 from src.gymnasium_env import IRSimGymEnv
 
 env = IRSimGymEnv(
-    Path("environments/circular/homo/holonomic/objects/none/homo_env_2.yaml"),
+    Path("environments/teste/homo/circular/holonomic/objects/none/homo_env_2.yaml"),
     max_episode_steps=100,
 )
 try:
@@ -185,7 +184,7 @@ from src.gymnasium_runner import run_adapter_policy
 from src.orca import PyORCA
 
 env = IRSimGymEnv(
-    Path("environments/circular/homo/holonomic/objects/none/homo_env_2.yaml"),
+    Path("environments/teste/homo/circular/holonomic/objects/none/homo_env_2.yaml"),
     render_mode="human",
     max_episode_steps=1500,
 )
@@ -260,7 +259,7 @@ from src.gymnasium_env import IRSimGymEnv
 from src.orca import PyORCA
 
 environment_path = Path(
-    "environments/circular/homo/holonomic/objects/none/homo_env_2.yaml"
+    "environments/teste/homo/circular/holonomic/objects/none/homo_env_2.yaml"
 )
 seeds = [11, 22, 33, 44, 55]
 rows = []

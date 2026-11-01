@@ -1,6 +1,6 @@
 # Basic project: preview IR-Sim environments
 
-This project previews the layouts in `environments/worlds/`. It does
+This project previews the layouts in `environments/benchmark/worlds/`. It does
 not implement a navigation controller: IR-Sim advances the world's configured
 behaviors (if any) so the scenario can be inspected visually.
 
@@ -18,6 +18,6 @@ sets the maximum number of rendered simulation steps. Close the IR-Sim window
 to end the preview.
 
 To inspect a different YAML layout, add it to the `SCENARIOS` dictionary in
-`entry.py`, pointing to a YAML path relative to `environments/`. This entrypoint
+`entry.py`, pointing to a YAML path relative to `environments/benchmark/`. This entrypoint
 only chooses among registered paper-figure scenarios; it does not currently
 accept an arbitrary YAML path as a command-line argument.

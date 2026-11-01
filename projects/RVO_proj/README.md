@@ -19,7 +19,7 @@ python projects\RVO_proj\entry.py
 ```
 
 The current scenario is
-`environments\circular\homo\holonomic\objects\none\homo_env_50.yaml` (50
+`environments\teste\homo\circular\holonomic\objects\none\homo_env_50.yaml` (50
 holonomic robots and no separate obstacles). The runner selects the world and
 parameters via constants near the top of `entry.py`, not CLI arguments. Change
 `ENVIRONMENT_PATH` or its component constants to choose another YAML file;

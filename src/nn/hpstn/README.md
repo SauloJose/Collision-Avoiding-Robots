@@ -23,6 +23,15 @@ simulation by default, and `--no-render` runs headless. Its `--checkpoint`
 option accepts a built-in checkpoint name (`R_HPSTN`, `O_HPSTN`, or
 `C_HPSTN`) or a checkpoint directory produced by training.
 
+For reuse in another project, `HPSTNPolicy` loads a checkpoint and exposes
+`act(observation)`. Pass it observations from `HPSTNGymEnv`; the environment
+maintains the temporal feature history and converts normalized actions to
+IR-Sim commands. `HPSTNCheckpoint` remains available as a compatibility alias.
+The reusable policy and specialized environment live in `src/nn/hpstn/`;
+`projects/HPSTN_proj/entry.py` runs inference and `entryGym.py` starts training.
+See the [project architecture guide](../../../projects/README.md#add-a-reusable-planner-or-policy)
+for the recommended pattern for new reusable methods.
+
 ### Supplied checkpoints: R, O, and C
 
 The repository provides three built-in checkpoints: `R_HPSTN`, `O_HPSTN`, and
@@ -277,9 +286,9 @@ observation directly; others can apply their normal Gymnasium flattening
 wrappers.
 
 ```python
-from src.nn.hpstn.hpstn_runner import HPSTNCheckpoint
+from src.nn.hpstn.hpstn_runner import HPSTNPolicy
 
-policy = HPSTNCheckpoint("O_HPSTN")
+policy = HPSTNPolicy("O_HPSTN")
 observation, _ = env.reset(seed=0)
 action = policy.act(observation)
 ```

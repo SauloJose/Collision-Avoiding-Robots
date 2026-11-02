@@ -1,10 +1,12 @@
 import torch
 import torch.nn as nn
 import numpy as np
-from gym.spaces import Box
+try:
+    from gymnasium.spaces import Box
+except ImportError:  # pragma: no cover
+    from gym.spaces import Box
 from torch.distributions.normal import Normal
 from torch.nn.utils.rnn import pad_sequence, pack_padded_sequence
-import time
 
 def mlp(sizes, activation, output_activation=nn.Identity):
     layers = []
@@ -35,7 +37,6 @@ class rnn_ac(nn.Module):
         super().__init__()
 
         self.use_gpu = use_gpu
-        torch.cuda.synchronize()
         
         if rnn_mode == 'biGRU':
             obs_dim = (rnn_hidden_dim + state_dim)
@@ -247,4 +248,4 @@ class Critic(nn.Module):
                 obs = self.rnn_reader.obs_rnn(obs)
         v = torch.squeeze(self.v_net(obs), -1)
 
-        return v 
+        return v

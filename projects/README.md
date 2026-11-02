@@ -13,8 +13,10 @@ training.
 | `environments/benchmark/` | Shared benchmark worlds and benchmark assets. |
 | `environments/teste/` | Test YAMLs grouped by `homo` and `heter` robot teams. |
 | `src/gymnasium_env.py` (`IRSimGymEnv`) | Generic adapter translating an IR-Sim YAML world into the Gymnasium `reset()`/`step()` interface. |
-| `src/nn/rlrvo/` | Reusable RL-RVO policy, runner, pretrained checkpoints, and tests. |
-| `projects/<project>/` | Algorithm configuration, specialized adapters when needed, entrypoints, and the project README. |
+| `src/<planner>.py` or `src/nn/<policy>/` | Reusable algorithm implementation, organized around a planner/policy class. |
+| `src/adapter.py` (`IRSimAdapter`) | Adapts IR-Sim entities to existing ORCA-family/RVO planner APIs; distinct from the Gymnasium adapter. |
+| `src/nn/rlrvo/`, `src/nn/hpstn/` | Reusable RL policy classes, model support, runners, and tests. |
+| `projects/<project>/` | Thin experiment entrypoints and a README; reusable planner/policy logic belongs in `src/`. |
 | `entryGym.py` | Orchestrate RL training: create the environment, policy, and trainer; run training; save checkpoints. |
 | `entry.py` | Load a trained solution and run/visualize it in IR-Sim; it does not train. |
 
@@ -22,6 +24,78 @@ Classical algorithms such as VO, RVO, ORCA, S-ORCA, NH-ORCA, and DWA use
 `entry.py` to run their planners. The RL-RVO project also keeps only its
 entrypoint under `projects/`; its reusable implementation is in
 `src/nn/rlrvo/`.
+
+The project folders include classical planners (VO, RVO, ORCA, S-ORCA,
+NH-ORCA, and DWA), learned methods (HPSTN and RL-RVO), environment
+preview/testing utilities, and reserved scaffolds (`AVOCADO`, `DD_AVOCADO`,
+`Heter_CA`, `V-RVO`, and `BENCHMARK`). The reserved folders do not currently
+contain runnable implementations. The root README indexes the current project
+folders and links to the available guides.
+
+## Add a Reusable Planner or Policy
+
+Put reusable method logic in `src/`, not in a project entrypoint. Use a class
+to group the method's configuration, model/checkpoint loading when applicable,
+and inference. A planner/policy should offer a small, documented interface
+such as `reset()` and `act(observation)`, with `act()` returning an action
+accepted by the environment. Keep scenario selection and experiment-specific
+settings in `projects/<project>/entry.py`.
+
+For new Gymnasium-based projects, use `IRSimGymEnv` from
+`src/gymnasium_env.py`. Its name is **`IRSimGymEnv`**, not
+“IRSimGymAdapter”. `IRSimAdapter` in `src/adapter.py` is a different helper for
+existing ORCA-family and RVO planner APIs. Add a specialized environment
+wrapper only when the method requires custom observations, temporal history,
+action normalization, or action conversion. HPSTN's specialized
+implementation is `src/nn/hpstn/hpstn_gym_env.py` (`HPSTNGymEnv`).
+
+Recommended layout:
+
+```text
+src/nn/my_method/
+    __init__.py
+    policy.py           # MyPolicy class and inference
+    trainer.py          # only for a trainable RL method
+    environment.py      # only for a specialized environment contract
+projects/MyMethod_proj/
+    README.md
+    entry.py            # run/visualize the policy
+    entryGym.py         # only when training is implemented
+```
+
+Keep the entrypoint responsible for wiring the reusable pieces together:
+
+```python
+from pathlib import Path
+
+from src.gymnasium_env import IRSimGymEnv
+from src.nn.my_method.policy import MyPolicy
+
+env = IRSimGymEnv(
+    Path("environments/benchmark/worlds/world_ro.yaml"),
+    render_mode="human",
+)
+try:
+    observation, info = env.reset(seed=7)
+    policy = MyPolicy(...)
+    policy.reset()
+    for _ in range(1000):
+        observation, reward, terminated, truncated, info = env.step(
+            policy.act(observation)
+        )
+        if terminated or truncated:
+            break
+finally:
+    env.close()
+```
+
+This illustrates the ownership boundary, not a complete CLI. Real entrypoints
+should parse their options, resolve YAML paths from the repository root, and
+put environment creation inside a `try/finally` lifecycle. Classical methods
+may use `IRSimAdapter` or the IR-Sim API directly if their contracts require
+it, but the planner class should remain reusable from outside its project
+folder. Learned policies should also provide explicit checkpoint loading;
+keep training in `entryGym.py` and inference in `entry.py`.
 
 ## 1. Reuse the Generic Adapter
 
@@ -180,7 +254,7 @@ working implementation. To use the generic observation without conversion,
 use `IRSimGymEnv` directly rather than creating an empty wrapper class.
 
 The HPSTN project is a reference for a specialized adapter; see
-`HPSTN_proj/hpstn_gym_env.py`. Its `HPSTNGymEnv` converts IR-Sim state and
+`src/nn/hpstn/hpstn_gym_env.py`. Its `HPSTNGymEnv` converts IR-Sim state and
 LiDAR into temporal features and constrains actions to the format expected by
 the checkpoint. Use this approach only when the architecture needs a
 specialized contract.
@@ -190,18 +264,22 @@ specialized contract.
 A recommended structure is:
 
 ```text
+src/nn/my_rl_method/
+    __init__.py
+    policy.py           # reusable policy class and inference
+    trainer.py          # RL training algorithm
+    environment.py      # only if specialized observations/actions are needed
 projects/MyRL_proj/
     README.md
     entry.py            # inference/visualization in IR-Sim
     entryGym.py         # RL training
-    gym_env.py          # only if specialized observations/actions are needed
-    policy.py           # actor/policy and inference
-    trainer.py          # training algorithm
 ```
 
 Not every project needs all of these files or classes; choose the modules the
-architecture requires. Keep training, inference, and simulation clearly
-separated.
+architecture requires. Keep reusable policy, trainer, and specialized
+environment code under `src/`; keep only project wiring and experiment
+configuration under `projects/`. Separate training, inference, and simulation
+clearly.
 
 ### Policy
 

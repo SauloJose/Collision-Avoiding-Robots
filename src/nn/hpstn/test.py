@@ -12,7 +12,7 @@ if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
 from src.nn.hpstn.hpstn_runner import (
-    HPSTNCheckpoint,
+    HPSTNPolicy,
     make_argument_parser,
 )
 
@@ -32,7 +32,7 @@ def main() -> None:
     if args.render_interval <= 0:
         parser.error("--render-interval must be positive")
 
-    checkpoint = HPSTNCheckpoint(args.checkpoint)
+    checkpoint = HPSTNPolicy(args.checkpoint)
     env = checkpoint.make_env(args.world, args)
     successes = 0
     collisions = 0

@@ -22,6 +22,7 @@ The code implements and tests the following methods:
 - `NH-ORCA` (non-holonomic variant based on tracking error and feasible region)
 - `DWA` (Dynamic Window Approach)
 - `RL-RVO` (reinforcement-learned reciprocal velocity obstacles)
+- `HPSTN` (hierarchical policy with temporal/spatial observations)
 
 The main ORCA core is in `src/orca.py`, with the `PyORCA` class. IR-Sim integration is handled by the project entrypoints and supporting modules, including `src/adapter.py` for ORCA-based planners and `src/dwa.py` for DWA.
 
@@ -41,10 +42,16 @@ The main ORCA core is in `src/orca.py`, with the `PyORCA` class. IR-Sim integrat
 │   ├── sorca.py        # S-ORCA extension
 │   ├── nhorca.py       # NH-ORCA extension
 │   ├── dwa.py          # Dynamic Window Approach controller and IR-Sim adapter
+│   ├── nn/
+│   │   ├── hpstn/      # reusable HPSTN policy, environment, trainer, and runner
+│   │   └── rlrvo/      # reusable RL-RVO policy, observations, and runner
 │   └── ...
 ├── projects/
 │   ├── basic_proj/     # visual inspection of generated environments
+│   ├── AVOCADO/        # reserved scaffold
+│   ├── DD_AVOCADO/     # reserved scaffold
 │   ├── DWA/
+│   ├── Heter_CA/       # reserved scaffold
 │   ├── VO_proj/
 │   ├── RVO_proj/
 │   ├── ORCA_proj/
@@ -52,6 +59,8 @@ The main ORCA core is in `src/orca.py`, with the `PyORCA` class. IR-Sim integrat
 │   ├── NH-ORCA_proj/
 │   ├── RL_RVO_proj/
 │   ├── HPSTN_proj/
+│   ├── V-RVO/          # reserved scaffold
+│   ├── BENCHMARK/      # reserved scaffold
 │   └── test/
 ├── environments/
 │   ├── benchmark/
@@ -67,9 +76,9 @@ The main ORCA core is in `src/orca.py`, with the `PyORCA` class. IR-Sim integrat
 
 ## Project guides
 
-Each project folder has a README describing the algorithm or experiment,
-the entrypoint's current capabilities, the selected scenario, and how to run
-or configure it:
+The project guides below describe implemented algorithms or identify
+reserved scaffolds. Guides for implemented projects explain the entrypoint's
+capabilities, selected scenario, and how to run or configure it:
 
 For the reusable pattern to add an IR-Sim simulation or an RL project, see
 [`projects/README.md`](projects/README.md). It documents the adapter contracts,
@@ -79,7 +88,10 @@ compatible YAML scenarios.
 | Project | Method or purpose | Guide |
 |---|---|---|
 | `basic_proj` | Preview IR-Sim layouts without a navigation controller | [README](projects/basic_proj/README.md) |
+| `AVOCADO` | Reserved scaffold; no runnable entrypoint yet | [README](projects/AVOCADO/README.md) |
+| `DD_AVOCADO` | Reserved scaffold; no runnable entrypoint yet | [README](projects/DD_AVOCADO/README.md) |
 | `DWA` | Dynamic Window Approach | [README](projects/DWA/README.md) |
+| `Heter_CA` | Reserved scaffold; no runnable entrypoint yet | [README](projects/Heter_CA/README.md) |
 | `VO_proj` | Velocity Obstacles | [README](projects/VO_proj/README.md) |
 | `RVO_proj` | Reciprocal Velocity Obstacles | [README](projects/RVO_proj/README.md) |
 | `ORCA_proj` | Optimal Reciprocal Collision Avoidance | [README](projects/ORCA_proj/README.md) |
@@ -87,7 +99,22 @@ compatible YAML scenarios.
 | `NH-ORCA_proj` | Non-holonomic NH-ORCA | [README](projects/NH-ORCA_proj/README.md) |
 | `HPSTN_proj` | Trained HPSTN policy and PPO training | [README](src/nn/hpstn/README.md) |
 | `RL_RVO_proj` | Pretrained RL-RVO policy runner | [RL-RVO guide](src/nn/rlrvo/README.md) |
+| `V-RVO` | Reserved scaffold; no runnable entrypoint yet | [README](projects/V-RVO/README.md) |
+| `BENCHMARK` | Reserved scaffold; benchmark worlds are under `environments/benchmark/` | — |
 | `test` | ORCA/IR-Sim world-inspection utility | [README](projects/test/README.md) |
+
+## Reusable policy architecture
+
+New planners and learned policies should live in reusable modules under
+`src/` and expose a class that owns the method's configuration and inference
+logic. Keep `projects/<project>/entry.py` as the thin executable layer: parse
+experiment options, select a shared YAML world, construct the environment and
+policy, run the simulation, and close resources. For new Gymnasium-based
+projects, use `IRSimGymEnv` from `src/gymnasium_env.py`; add a specialized
+environment wrapper only when the policy needs a different observation or
+action contract. See [`projects/README.md`](projects/README.md) for the policy
+class and entrypoint pattern, and [`src/README.md`](src/README.md) for the
+reusable modules.
 
 ## Preview generated environments
 
@@ -218,10 +245,10 @@ The wrapper uses a dictionary observation with:
 The continuous action is a NumPy array with shape `(number_of_robots, 2)`. For holonomic robots its columns are `vx, vy`; for differential-drive robots they are linear and angular velocity. `step()` returns the Gymnasium five-tuple `(observation, reward, terminated, truncated, info)`. Reward encourages progress toward goals, rewards arrival, and penalizes detected collisions. Reset accepts a seed for reproducible randomized scenario initialization.
 
 The `entry.py` files run or visualize the final planner/policy directly in
-IR-Sim. `entryGym.py` is reserved for RL training: HPSTN has a PPO trainer
-there, while RL-RVO training remains unavailable until its policy/network is
-implemented. The other projects (VO, RVO, ORCA, NH-ORCA, S-ORCA, and DWA) do
-not need Gymnasium training entrypoints; keep their direct `entry.py` runners.
+IR-Sim. `entryGym.py` is for training; HPSTN currently has a PPO trainer.
+RL-RVO currently runs a pretrained checkpoint and does not provide a trainer.
+Classical planners such as VO, RVO, ORCA, NH-ORCA, S-ORCA, and DWA use direct
+simulation entrypoints and do not need training entrypoints.
 
 The reusable general-purpose Gymnasium adapter is
 [`src/gymnasium_env.py`](src/gymnasium_env.py) (`IRSimGymEnv`), which exposes

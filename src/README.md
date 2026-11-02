@@ -6,6 +6,17 @@ implementations are intended to keep their core calculations separate from
 experiment configuration; scenario selection and simulation loops are usually
 defined in `projects/`.
 
+## Reusable policy convention
+
+New methods belong in reusable modules under `src/` and should expose a class
+that groups configuration and inference (for example `RLRVOPolicy` or
+`HPSTNPolicy`). Keep `projects/<project>/entry.py` as a thin runner that
+selects a scenario, constructs the policy and environment, runs the
+`reset()`/`step()` loop, and closes the environment. For new Gymnasium-based
+projects, use [`IRSimGymEnv`](./gymnasium_env.py) by default. Add a
+project-specific Gymnasium wrapper only when the policy requires custom
+observations or actions. See the [policy and entrypoint guide](../projects/README.md#add-a-reusable-planner-or-policy).
+
 ## Module Overview
 
 | Module | Main public API | Purpose |
@@ -19,6 +30,8 @@ defined in `projects/`.
 | [`adapter.py`](./adapter.py) | `IRSimAdapter`, `Mode` | Converts IR-Sim robot and obstacle data into planner inputs and converts planner results back into IR-Sim actions. |
 | [`gymnasium_env.py`](./gymnasium_env.py) | `IRSimGymEnv` | Wraps an IR-Sim YAML scenario with Gymnasium's `reset`, `step`, `render`, and `close` interface. |
 | [`gymnasium_runner.py`](./gymnasium_runner.py) | `run_adapter_policy`, `run_interface_smoke_test` | Runs an existing `IRSimAdapter` policy using Gymnasium steps, or checks the Gymnasium interface with zero actions when a project has no planner. |
+| [`nn/rlrvo/`](./nn/rlrvo/README.md) | `RLRVOPolicy` | Reusable pretrained RL-RVO policy and observation pipeline. |
+| [`nn/hpstn/`](./nn/hpstn/README.md) | `HPSTNPolicy` | Reusable HPSTN checkpoint policy, specialized environment, and PPO training. |
 
 ## Planner APIs
 
@@ -162,19 +175,19 @@ observation layout, reward and termination semantics, and benchmark guidance,
 see [`docs/README.md`](../docs/README.md).
 
 Use `run_adapter_policy(...)` from `gymnasium_runner.py` to run an existing
-adapter policy through the Gymnasium step loop. DWA has its own Gymnasium
-entrypoint because it reads IR-Sim directly. `run_interface_smoke_test(...)`
-only checks the wrapper with zero actions; it does not run or benchmark a
-planner.
+`IRSimAdapter` policy through the Gymnasium step loop.
+`run_interface_smoke_test(...)` only checks the wrapper with zero actions; it
+does not run or benchmark a planner.
 
 ## Project Entrypoints
 
 Project-specific parameters and scenario selection live under `projects/`.
-The `entry.py` files run the final solution directly in IR-Sim. `entryGym.py`
-is reserved for reinforcement-learning training: HPSTN currently provides a
-PPO trainer, while RL-RVO provides a pretrained-policy runner. Other
-projects do not need Gymnasium entrypoints. Reusable YAML scenarios are stored
-under `environments/`, not copied into planner source modules.
+The `entry.py` files run the final planner/policy in IR-Sim.
+`entryGym.py` is for reinforcement-learning training: HPSTN currently
+provides a PPO trainer; RL-RVO currently provides a pretrained-policy runner,
+not a trainer. Classical projects do not need Gymnasium training entrypoints.
+Reusable YAML scenarios are stored under `environments/`, not copied into
+planner source modules.
 
 `IRSimGymEnv` in [`gymnasium_env.py`](./gymnasium_env.py) is the reusable
 IR-Sim-to-Gymnasium adapter. It supplies a general robot/obstacle observation

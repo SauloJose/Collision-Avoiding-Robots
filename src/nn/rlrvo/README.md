@@ -6,8 +6,13 @@ repository's `IRSimGymEnv` adapter and IR-Sim.
 
 The reusable implementation, policy architecture, tests, and checkpoints are
 kept in this directory. The project-specific entrypoint only forwards to this
-implementation, so other projects can import
-`src.nn.rlrvo.rl_rvo_runner.run_trained_policy` or its observation helpers.
+implementation. Other projects can import `RLRVOPolicy` and `RLRVOConfig`
+from `src.nn.rlrvo`, or use the lower-level observation helpers.
+The reusable class and inference logic live under `src/nn/rlrvo/`;
+`projects/RL_RVO_proj/entry.py` selects the YAML/checkpoint and runs the
+policy. RL-RVO currently provides pretrained inference, not a training
+entrypoint. See the [project architecture guide](../../../projects/README.md#add-a-reusable-planner-or-policy)
+when adding another reusable method.
 
 Run from the repository root:
 
@@ -24,7 +29,7 @@ with `--config` and `--checkpoint`. Use `--render` to open the IR-Sim window.
 
 The pretrained architecture uses a 6-value self state followed by up to five
 8-value RVO neighbor records within a 4 m center-distance region. The self
-state order is `[vx, vy, theta, vxd, vyd, radius]`. Each neighbor record is
+state order is `[vx, vy, vxd, vyd, theta, radius]`. Each neighbor record is
 `[vp_x, vp_y, left_x, left_y, right_x, right_y, distance, risk]`. Neighbor
 records are ordered by descending collision risk, then ascending distance.
 The RNN accepts variable-length neighbor sequences; the runner does not pad
@@ -33,11 +38,12 @@ record used by the original implementation. Inputs are rounded to two decimal
 places, and inference uses the original near-deterministic standard-deviation
 factor (`1e-5`).
 
-The policy returns a 2D velocity increment. The runner adds it to the current
-world-frame velocity and clips the resulting IR-Sim command to the selected
-robot's velocity limits. Holonomic velocity in IR-Sim is already in the world
-frame; differential-drive velocity is converted from forward speed and
-heading before it is provided to the policy.
+The policy supports both omni and differential-drive robots. Omni robots
+receive a 2D world-frame velocity command; differential-drive robots use the
+omni-to-diff kinematic conversion. Speed is capped at 1 m/s by default
+(configurable with `--v-max`): by vector magnitude for omni robots and by
+forward linear speed for differential-drive robots. Commands are then clipped
+to the selected robot's IR-Sim action limits.
 
 The original policy's RVO features and neighbor selection are based on
 `rl_rvo_nav`'s `rvo_inter.config_vo_inf` implementation. The generic

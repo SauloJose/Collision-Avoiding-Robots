@@ -31,8 +31,8 @@ WORLD_NAMES = (
 CHECKPOINT_NAMES = ("R_HPSTN", "O_HPSTN", "C_HPSTN")
 
 
-class HPSTNCheckpoint:
-    """Adapt Gymnasium observations to the exact input structure of a checkpoint."""
+class HPSTNPolicy:
+    """Load an HPSTN checkpoint and adapt observations for policy inference."""
 
     def __init__(self, checkpoint_name: str | Path) -> None:
         self.device = torch.device("cpu")
@@ -293,8 +293,11 @@ def checkpoint_weights_path(checkpoint_dir: Path) -> Path:
     return checkpoint_dir / "best_model.pt"
 
 
+HPSTNCheckpoint = HPSTNPolicy
+
+
 def run_trained_policy(args: argparse.Namespace) -> None:
-    checkpoint = HPSTNCheckpoint(args.checkpoint)
+    checkpoint = HPSTNPolicy(args.checkpoint)
     environment_path = selected_world_path(args.world, args.path)
     env = checkpoint.make_env(args.world, args)
     try:

@@ -1,22 +1,31 @@
 """Reusable RL-RVO inference and observation utilities."""
 
-from src.nn.rlrvo.rl_rvo_runner import (
-    build_neighbor_obs,
+from importlib import import_module
+
+from .rl_rvo_obs import (
     build_self_state,
     expected_collision_time,
     get_robot_mode,
     get_world_velocity,
     is_in_neighbor_region,
-    load_rl_rvo_model,
-    make_argument_parser,
-    predict_action,
-    run_trained_policy,
+    neighbor_features,
+    omni_to_diff,
     select_neighbors,
-    world_vel_to_diff,
 )
 
+_POLICY_EXPORTS = {
+    "DEFAULT_CHECKPOINT",
+    "RLRVOConfig",
+    "RLRVOPolicy",
+    "load_rl_rvo_model",
+    "predict_action",
+}
+_RUNNER_EXPORTS = {"make_argument_parser", "run_episode", "run_trained_policy"}
+
 __all__ = [
-    "build_neighbor_obs",
+    "DEFAULT_CHECKPOINT",
+    "RLRVOConfig",
+    "RLRVOPolicy",
     "build_self_state",
     "expected_collision_time",
     "get_robot_mode",
@@ -24,8 +33,20 @@ __all__ = [
     "is_in_neighbor_region",
     "load_rl_rvo_model",
     "make_argument_parser",
+    "neighbor_features",
+    "omni_to_diff",
     "predict_action",
+    "run_episode",
     "run_trained_policy",
     "select_neighbors",
-    "world_vel_to_diff",
 ]
+
+
+def __getattr__(name):
+    if name in _POLICY_EXPORTS:
+        module = import_module(".rl_rvo_policy", __name__)
+    elif name in _RUNNER_EXPORTS:
+        module = import_module(".rl_rvo_runner", __name__)
+    else:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    return getattr(module, name)

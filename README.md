@@ -42,6 +42,7 @@ The main ORCA core is in `src/orca.py`, with the `PyORCA` class. IR-Sim integrat
 │   ├── sorca.py        # S-ORCA extension
 │   ├── nhorca.py       # NH-ORCA extension
 │   ├── dwa.py          # Dynamic Window Approach controller and IR-Sim adapter
+│   ├── bench/          # reusable benchmark runner, controllers, and metrics
 │   ├── nn/
 │   │   ├── hpstn/      # reusable HPSTN policy, environment, trainer, and runner
 │   │   └── rlrvo/      # reusable RL-RVO policy, observations, and runner
@@ -60,11 +61,11 @@ The main ORCA core is in `src/orca.py`, with the `PyORCA` class. IR-Sim integrat
 │   ├── RL_RVO_proj/
 │   ├── HPSTN_proj/
 │   ├── V-RVO/          # reserved scaffold
-│   ├── BENCHMARK/      # reserved scaffold
+│   ├── BENCHMARK/      # benchmark CLI entrypoint
 │   └── test/
 ├── environments/
 │   ├── benchmark/
-│   │   ├── bench/
+│   │   ├── cenario1/ ... cenario6/
 │   │   └── worlds/
 │   └── teste/
 │       ├── homo/<layout>/

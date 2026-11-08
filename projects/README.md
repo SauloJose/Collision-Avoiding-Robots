@@ -28,10 +28,11 @@ entrypoint under `projects/`; its reusable implementation is in
 
 The project folders include classical planners (VO, RVO, ORCA, S-ORCA,
 NH-ORCA, and DWA), learned methods (HPSTN and RL-RVO), environment
-preview/testing utilities, and reserved scaffolds (`AVOCADO`, `DD_AVOCADO`,
-`Heter_CA`, `V-RVO`, and `BENCHMARK`). The reserved folders do not currently
-contain runnable implementations. The root README indexes the current project
-folders and links to the available guides.
+preview/testing utilities, a benchmark CLI, and reserved scaffolds (`AVOCADO`,
+`DD_AVOCADO`, `Heter_CA`, and `V-RVO`). The reserved folders do not currently
+contain runnable implementations. The benchmark runner and its method
+limitations are documented in `src/bench/README.md`. The root README indexes
+the current project folders and links to the available guides.
 
 ## Add a Reusable Planner or Policy
 

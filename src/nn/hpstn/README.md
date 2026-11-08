@@ -79,17 +79,22 @@ python projects\HPSTN_proj\entry.py --checkpoint O_HPSTN --world world_ro
 # Any compatible scenario in the shared environments catalog
 python projects\HPSTN_proj\entry.py --checkpoint O_HPSTN --path environments\teste\homo\circular\non_holonomic\objects\none\homo_env_2.yaml
 
+# A circular differential-drive benchmark scenario
+python projects\HPSTN_proj\entry.py --checkpoint O_HPSTN --benchmark NH_env5
+
 # An absolute path is accepted too
 python projects\HPSTN_proj\entry.py --checkpoint O_HPSTN --path "C:\path\to\my_world.yaml"
 
 # The training entrypoint uses the same selection options
-python projects\HPSTN_proj\entryGym.py --config-checkpoint O_HPSTN --path "C:\path\to\my_world.yaml"
+python projects\HPSTN_proj\entryGym.py --config-checkpoint O_HPSTN --benchmark NH_env5
 ```
 
 The recognized `--world` shortcuts are `world`, `world_c`, `world_co`,
 `world_do`, `world_r`, and `world_ro`; they resolve to the matching YAML
-files in `environments\benchmark\worlds\`. The default is `world_ro`. `--world`
-and `--path` are mutually exclusive. To choose a
+files in `environments\benchmark\worlds\`. The `--benchmark` shortcuts are
+`env1`, `H_env2`–`H_env5`, `NH_env2`–`NH_env5`, and `env6`; they resolve to
+`environments\benchmark\cenarioN\`. The default is `world_ro`.
+`--world`, `--benchmark`, and `--path` are mutually exclusive. To choose a
 different trained policy, replace `O_HPSTN` with `R_HPSTN`, `C_HPSTN`, or a
 training-run directory containing `config.yaml` and `latest_model.pt` (or
 `best_model.pt`).
@@ -222,12 +227,11 @@ repository root; absolute paths are also accepted. The default network
 configuration is copied from `O_HPSTN`; use `--config-checkpoint` to select
 another supplied HPSTN configuration.
 
-For inference and training, `--world` accepts one of the shortcuts `world`,
-`world_c`, `world_co`, `world_do`, `world_r`, and `world_ro` from
-`environments/benchmark/worlds/`. Use `--path` to select any IR-Sim YAML; relative paths
-are resolved from the repository root and absolute paths are also accepted.
-The HPSTN adapter currently requires circular differential-drive robots. For
-example, use
+For inference and training, `--world` selects a paper world,
+`--benchmark` selects a benchmark alias, and `--path` selects any IR-Sim YAML.
+Relative paths are resolved from the repository root and absolute paths are
+also accepted. The HPSTN adapter currently requires circular differential-drive
+robots. For example, use
 `--path environments\teste\homo\circular\non_holonomic\objects\none\homo_env_2.yaml`
 to select a compatible catalog environment. For inference, use `--max-steps`,
 `--seed`, and `--arrival-threshold`. Training also accepts these world names

@@ -22,9 +22,10 @@ is available. The runner reports an explicit compatibility error instead of
 silently switching a controller or kinematics.
 
 HPSTN is not registered yet: its specialized observations and normalized-action
-conversion are not integrated with this runner's native-command metrics.
-It can be run directly on a compatible differential-drive scenario such as
-`NH_env5`:
+conversion are not integrated with this runner's native-command metrics. Its
+current limitations and sensing/action details are documented in
+[`src/bench/README.md`](../../src/bench/README.md). It can be run directly on a
+compatible differential-drive scenario such as `NH_env5`:
 
 ```powershell
 python src/nn/hpstn/test.py --benchmark NH_env5 --checkpoint O_HPSTN --episodes 1

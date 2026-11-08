@@ -51,7 +51,7 @@ def _parser() -> argparse.ArgumentParser:
         "--benchmark",
         dest="world",
         choices=BENCHMARK_NAMES,
-        help="Benchmark scenario shortcut (env1 through env6).",
+        help="Benchmark shortcut (env1, H_env2..H_env5, NH_env2..NH_env5, or env6).",
     )
     world_group.add_argument(
         "--path",

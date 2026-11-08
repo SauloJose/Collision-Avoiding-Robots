@@ -1,0 +1,87 @@
+world:
+  width: 40
+  height: 40
+  offset: [0, 0]
+  step_time: 0.1
+  control_mode: manual
+
+robot:
+  - kinematics: {name: diff}
+    shape: {name: circle, radius: 0.3}
+    state: [11.0, 33.0, -1.5708]
+    goal: [11.0, 7.0, 0.0]
+    vel_max: [1.0, 3.1416]
+    vel_min: [0.0, -3.1416]
+    color: 'b'
+    plot: {show_goal: true, show_arrow: true, goal_color: 'y'}
+
+  - kinematics: {name: diff}
+    shape: {name: circle, radius: 0.3}
+    state: [14.6, 33.0, -1.5708]
+    goal: [14.6, 7.0, 0.0]
+    vel_max: [1.0, 3.1416]
+    vel_min: [0.0, -3.1416]
+    color: 'b'
+    plot: {show_goal: true, show_arrow: true, goal_color: 'y'}
+
+  - kinematics: {name: diff}
+    shape: {name: circle, radius: 0.3}
+    state: [18.2, 33.0, -1.5708]
+    goal: [18.2, 7.0, 0.0]
+    vel_max: [1.0, 3.1416]
+    vel_min: [0.0, -3.1416]
+    color: 'b'
+    plot: {show_goal: true, show_arrow: true, goal_color: 'y'}
+
+  - kinematics: {name: diff}
+    shape: {name: circle, radius: 0.3}
+    state: [21.8, 33.0, -1.5708]
+    goal: [21.8, 7.0, 0.0]
+    vel_max: [1.0, 3.1416]
+    vel_min: [0.0, -3.1416]
+    color: 'b'
+    plot: {show_goal: true, show_arrow: true, goal_color: 'y'}
+
+  - kinematics: {name: diff}
+    shape: {name: circle, radius: 0.3}
+    state: [25.4, 33.0, -1.5708]
+    goal: [25.4, 7.0, 0.0]
+    vel_max: [1.0, 3.1416]
+    vel_min: [0.0, -3.1416]
+    color: 'b'
+    plot: {show_goal: true, show_arrow: true, goal_color: 'y'}
+
+  - kinematics: {name: diff}
+    shape: {name: circle, radius: 0.3}
+    state: [29.0, 33.0, -1.5708]
+    goal: [29.0, 7.0, 0.0]
+    vel_max: [1.0, 3.1416]
+    vel_min: [0.0, -3.1416]
+    color: 'b'
+    plot: {show_goal: true, show_arrow: true, goal_color: 'y'}
+
+obstacle:
+  - kinematics: {name: static}
+    shape:
+      name: polygon
+      vertices: [[-0.1, -15.0], [0.1, -15.0], [0.1, 15.0], [-0.1, 15.0]]
+    state: [4.5, 20.0, 0.0]
+    color: 'k'
+  - kinematics: {name: static}
+    shape:
+      name: polygon
+      vertices: [[-0.1, -15.0], [0.1, -15.0], [0.1, 15.0], [-0.1, 15.0]]
+    state: [35.5, 20.0, 0.0]
+    color: 'k'
+  - kinematics: {name: static}
+    shape:
+      name: polygon
+      vertices: [[-6.25, -0.1], [6.25, -0.1], [6.25, 0.1], [-6.25, 0.1]]
+    state: [10.75, 20.0, 0.0]
+    color: 'k'
+  - kinematics: {name: static}
+    shape:
+      name: polygon
+      vertices: [[-6.25, -0.1], [6.25, -0.1], [6.25, 0.1], [-6.25, 0.1]]
+    state: [29.0, 20.0, 0.0]
+    color: 'k'

@@ -1,12 +1,14 @@
 from __future__ import annotations
 
+from pathlib import Path
 import unittest
 
 import numpy as np
+import yaml
 
-from benchmark import resolve_scenario
-from controllers import available_methods
-from metrics import MetricCollector
+from src.bench.benchmark import resolve_scenario
+from src.bench.controllers import available_methods
+from src.bench.metrics import MetricCollector
 
 
 class _Circle:
@@ -70,8 +72,47 @@ class BenchmarkMetricsTests(unittest.TestCase):
         self.assertEqual([robot.kinematic_violations for robot in metrics.robots], [1, 0])
 
     def test_scenarios_and_methods_are_registered(self) -> None:
-        for scenario in range(1, 7):
-            self.assertTrue(resolve_scenario(f"env{scenario}").is_file())
+        scenarios = ("env1", "env6") + tuple(
+            f"{variant}_env{index}"
+            for index in range(2, 6)
+            for variant in ("H", "NH")
+        )
+        for scenario in scenarios:
+            self.assertTrue(resolve_scenario(scenario).is_file())
+        for scenario in scenarios[2:]:
+            environment_path = resolve_scenario(scenario)
+            environment = yaml.safe_load(
+                Path(environment_path).read_text(encoding="utf-8")
+            )
+            original = yaml.safe_load(
+                (Path(environment_path).parent / f"env{scenario[-1]}.yaml").read_text(
+                    encoding="utf-8"
+                )
+            )
+            robots = environment["robot"]
+            expected_kinematics = "omni" if scenario.startswith("H_") else "diff"
+            self.assertTrue(
+                all(
+                    robot["kinematics"]["name"] == expected_kinematics
+                    for robot in robots
+                )
+            )
+            expected_color = "g" if expected_kinematics == "omni" else "b"
+            self.assertTrue(all(robot["color"] == expected_color for robot in robots))
+            self.assertEqual(environment["obstacle"], original["obstacle"])
+            self.assertEqual(len(robots), len(original["robot"]))
+            for robot, original_robot in zip(robots, original["robot"]):
+                self.assertEqual(robot["state"], original_robot["state"])
+                self.assertEqual(robot["goal"], original_robot["goal"])
+                self.assertEqual(robot["shape"], original_robot["shape"])
+                self.assertEqual(
+                    robot["vel_max"],
+                    [1.5, 1.5] if expected_kinematics == "omni" else [1.0, 3.1416],
+                )
+                self.assertEqual(
+                    robot["vel_min"],
+                    [-1.5, -1.5] if expected_kinematics == "omni" else [0.0, -3.1416],
+                )
         self.assertTrue({"orca", "rvo", "sorca", "nhorca", "vo", "dwa", "rlrvo"}.issubset(
             available_methods()
         ))

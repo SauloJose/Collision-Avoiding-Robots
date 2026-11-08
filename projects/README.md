@@ -10,13 +10,14 @@ training.
 
 | Component | Responsibility |
 |---|---|
-| `environments/benchmark/` | Shared benchmark worlds and benchmark assets. |
+| `environments/benchmark/cenarioN/` | Benchmark environment variants grouped by scenario; `worlds/` holds reusable paper worlds. |
 | `environments/teste/` | Test YAMLs grouped by `homo` and `heter` robot teams. |
 | `src/gymnasium_env.py` (`IRSimGymEnv`) | Generic adapter translating an IR-Sim YAML world into the Gymnasium `reset()`/`step()` interface. |
 | `src/<planner>.py` or `src/nn/<policy>/` | Reusable algorithm implementation, organized around a planner/policy class. |
 | `src/adapter.py` (`IRSimAdapter`) | Adapts IR-Sim entities to existing ORCA-family/RVO planner APIs; distinct from the Gymnasium adapter. |
 | `src/nn/rlrvo/`, `src/nn/hpstn/` | Reusable RL policy classes, model support, runners, and tests. |
 | `projects/<project>/` | Thin experiment entrypoints and a README; reusable planner/policy logic belongs in `src/`. |
+| `src/bench/` | Reusable benchmark runner, controller adapters, metrics, and tests; `projects/BENCHMARK/entry.py` is its CLI. |
 | `entryGym.py` | Orchestrate RL training: create the environment, policy, and trainer; run training; save checkpoints. |
 | `entry.py` | Load a trained solution and run/visualize it in IR-Sim; it does not train. |
 

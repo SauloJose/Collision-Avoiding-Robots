@@ -6,6 +6,7 @@ import argparse
 from dataclasses import asdict, dataclass, field
 import json
 from pathlib import Path
+import re
 import sys
 from time import perf_counter
 from typing import Any
@@ -16,11 +17,11 @@ ROOT_DIR = Path(__file__).resolve().parents[2]
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
-from projects.BENCHMARK.controllers import (
+from src.bench.controllers import (
     available_methods,
     create_controller,
 )
-from projects.BENCHMARK.metrics import (
+from src.bench.metrics import (
     EpisodeMetrics,
     MetricCollector,
     summarize_episodes,
@@ -28,12 +29,24 @@ from projects.BENCHMARK.metrics import (
 from src.gymnasium_env import IRSimGymEnv
 
 BENCHMARK_DIR = ROOT_DIR / "environments" / "benchmark"
+SCENARIO_PATTERN = re.compile(r"^(?:H_|NH_)?env([1-6])$")
 
 
 @dataclass
 class BenchmarkConfig:
     method: str = "rlrvo"
-    scenarios: tuple[str, ...] = ("env1", "env2", "env3", "env4", "env5", "env6")
+    scenarios: tuple[str, ...] = (
+        "env1",
+        "H_env2",
+        "NH_env2",
+        "H_env3",
+        "NH_env3",
+        "H_env4",
+        "NH_env4",
+        "H_env5",
+        "NH_env5",
+        "env6",
+    )
     episodes: int = 10
     max_steps: int = 1000
     seed: int = 0
@@ -194,7 +207,15 @@ class BenchmarkRunner:
 def resolve_scenario(scenario: str | Path) -> Path:
     candidate = Path(scenario).expanduser()
     if candidate.suffix.lower() not in (".yaml", ".yml"):
-        candidate = BENCHMARK_DIR / f"{candidate}.yaml"
+        match = SCENARIO_PATTERN.fullmatch(str(candidate))
+        if match:
+            candidate = (
+                BENCHMARK_DIR
+                / f"cenario{match.group(1)}"
+                / f"{candidate.name}.yaml"
+            )
+        else:
+            candidate = BENCHMARK_DIR / f"{candidate}.yaml"
     elif not candidate.is_absolute():
         candidate = ROOT_DIR / candidate
     candidate = candidate.resolve()
@@ -209,8 +230,8 @@ def _parse_args() -> BenchmarkConfig:
     parser.add_argument(
         "--scenarios",
         nargs="+",
-        default=["env1", "env2", "env3", "env4", "env5", "env6"],
-        help="Scenario shortcuts (env1..env6) or YAML paths.",
+        default=list(BenchmarkConfig().scenarios),
+        help="Scenario shortcuts (env1, H_env2..H_env5, NH_env2..NH_env5, env6) or YAML paths.",
     )
     parser.add_argument("--episodes", type=int, default=10)
     parser.add_argument("--max-steps", type=int, default=1000)

@@ -100,7 +100,7 @@ compatible YAML scenarios.
 | `HPSTN_proj` | Trained HPSTN policy and PPO training | [README](src/nn/hpstn/README.md) |
 | `RL_RVO_proj` | Pretrained RL-RVO policy runner | [RL-RVO guide](src/nn/rlrvo/README.md) |
 | `V-RVO` | Reserved scaffold; no runnable entrypoint yet | [README](projects/V-RVO/README.md) |
-| `BENCHMARK` | Reserved scaffold; benchmark worlds are under `environments/benchmark/` | — |
+| `BENCHMARK` | Benchmark entrypoint; reusable runner is under `src/bench/` | [Runner guide](src/bench/README.md) |
 | `test` | ORCA/IR-Sim world-inspection utility | [README](projects/test/README.md) |
 
 ## Reusable policy architecture
@@ -271,7 +271,7 @@ open a resulting checkpoint in IR-Sim.
 
 ## YAML scenario structure
 
-The scenarios in `environments/` describe 2D worlds with robots, goals, obstacles, and visualization options. Benchmark worlds are in `environments/benchmark/worlds/`; test environments use:
+The scenarios in `environments/` describe 2D worlds with robots, goals, obstacles, and visualization options. Benchmark scenario YAMLs are grouped in `environments/benchmark/cenario1/` through `cenario6/`; reusable paper worlds remain in `environments/benchmark/worlds/`. Test environments use:
 
 ```text
 environments/teste/<homo|heter>/<format>/<holonomic|non_holonomic|mixed>/objects/<none|static|dynamic|mixed>/

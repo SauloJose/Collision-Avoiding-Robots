@@ -4,8 +4,14 @@ The benchmark runs a registered controller on one or more IR-Sim YAML
 scenarios, repeats each scenario with deterministic seeds, and returns JSON
 statistics both per scenario and per robot.
 
+The original `env1` and `env6` remain heterogeneous. Scenarios `env2` through
+`env5` now also have paired versions: `H_envN` uses omnidirectional green
+robots, while `NH_envN` uses differential-drive blue robots. Their layouts,
+goals, and obstacles match the corresponding original scenario.
+
 ```powershell
-python -m projects.BENCHMARK.benchmark --method rlrvo --scenarios env2 env5 --episodes 20 --max-steps 1000
+python projects\BENCHMARK\entry.py --method orca --scenarios H_env2 H_env5 --episodes 20
+python projects\BENCHMARK\entry.py --method nhorca --scenarios NH_env2 NH_env5 --episodes 20
 ```
 
 Available built-in methods are `orca`, `rvo`, `sorca`, `nhorca`, `vo`, `dwa`,
@@ -17,11 +23,17 @@ silently switching a controller or kinematics.
 
 HPSTN is not registered yet: its specialized observations and normalized-action
 conversion are not integrated with this runner's native-command metrics.
+It can be run directly on a compatible differential-drive scenario such as
+`NH_env5`:
+
+```powershell
+python src/nn/hpstn/test.py --benchmark NH_env5 --checkpoint O_HPSTN --episodes 1
+```
 
 To select a method or metric configuration in Python:
 
 ```python
-from projects.BENCHMARK import BenchmarkConfig, BenchmarkRunner
+from src.bench import BenchmarkConfig, BenchmarkRunner
 
 config = BenchmarkConfig(
     method="rlrvo",
@@ -37,7 +49,7 @@ print(summary.scenarios["env6"])
 
 Custom methods can implement `act(sim, observation) -> commands`, returning one
 two-component command per robot, and `reset()`. Register a factory with
-`register_method(name, factory)` from `projects.BENCHMARK.controllers`.
+`register_method(name, factory)` from `src.bench.controllers`.
 
 The result includes:
 

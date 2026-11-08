@@ -28,7 +28,12 @@ WORLD_NAMES = (
     "world_r",
     "world_ro",
 )
-BENCHMARK_NAMES = tuple(f"env{index}" for index in range(1, 7))
+BENCHMARK_NAMES = (
+    "env1",
+    *(f"{variant}_env{index}" for index in range(2, 6) for variant in ("H", "NH")),
+    "env6",
+    *(f"env{index}" for index in range(2, 6)),
+)
 CHECKPOINT_NAMES = ("R_HPSTN", "O_HPSTN", "C_HPSTN")
 
 
@@ -192,7 +197,7 @@ def make_argument_parser(
         "--benchmark",
         dest="world",
         choices=BENCHMARK_NAMES,
-        help="Benchmark scenario shortcut (env1 through env6).",
+        help="Benchmark shortcut (env1, H_env2..H_env5, NH_env2..NH_env5, or env6).",
     )
     world_group.add_argument(
         "--path",
@@ -256,7 +261,18 @@ def world_path(world_name: str) -> Path:
             / f"{world_name}.yaml"
         )
     elif world_name in BENCHMARK_NAMES:
-        path = ROOT_DIR / "environments" / "benchmark" / f"{world_name}.yaml"
+        scenario_number = (
+            world_name.removeprefix("NH_")
+            .removeprefix("H_")
+            .removeprefix("env")
+        )
+        path = (
+            ROOT_DIR
+            / "environments"
+            / "benchmark"
+            / f"cenario{scenario_number}"
+            / f"{world_name}.yaml"
+        )
     else:
         path = Path(world_name).expanduser()
         if not path.is_absolute():

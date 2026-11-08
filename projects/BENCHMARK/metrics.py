@@ -1,0 +1,471 @@
+"""Per-episode and aggregate metrics for multi-robot navigation benchmarks."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any
+
+import numpy as np
+from shapely.geometry import Point, Polygon
+
+
+def _vector(value: Any, size: int) -> np.ndarray:
+    return np.asarray(value, dtype=np.float64).reshape(-1)[:size]
+
+
+def _shape_geometry(obj: Any) -> tuple[str, Any, float]:
+    state = _vector(obj.state, 3)
+    radius = float(getattr(obj, "radius", 0.0))
+    if getattr(obj, "shape", None) == "circle":
+        return "circle", Point(state[:2]), radius
+
+    vertices = getattr(obj, "vertices", None)
+    if vertices is not None:
+        coordinates = np.asarray(vertices, dtype=np.float64)
+        if coordinates.ndim == 2 and coordinates.shape[0] == 2:
+            coordinates = coordinates.T
+        if coordinates.ndim == 2 and coordinates.shape[1] >= 2:
+            polygon = Polygon(coordinates[:, :2])
+            if not polygon.is_valid:
+                polygon = polygon.buffer(0)
+            if not polygon.is_empty:
+                return "polygon", polygon, 0.0
+    return "circle", Point(state[:2]), radius
+
+
+def _clearance(first: tuple[str, Any, float], second: tuple[str, Any, float]) -> float:
+    first_type, first_geometry, first_radius = first
+    second_type, second_geometry, second_radius = second
+    if first_type == second_type == "circle":
+        return max(
+            0.0,
+            float(first_geometry.distance(second_geometry)) - first_radius - second_radius,
+        )
+    if first_type == "circle":
+        return max(
+            0.0,
+            float(second_geometry.distance(first_geometry)) - first_radius,
+        )
+    if second_type == "circle":
+        return max(
+            0.0,
+            float(first_geometry.distance(second_geometry)) - second_radius,
+        )
+    return float(first_geometry.distance(second_geometry))
+
+
+@dataclass
+class RobotMetrics:
+    collisions_robot: int = 0
+    collisions_static: int = 0
+    collisions_dynamic: int = 0
+    freeze_time: float = 0.0
+    min_clearance: float = float("inf")
+    arrival_time: float | None = None
+    distance_travelled: float = 0.0
+    kinematic_violations: int = 0
+    decision_count: int = 0
+    _freeze_run: float = 0.0
+    _previous_command: np.ndarray | None = field(default=None, repr=False)
+
+
+@dataclass
+class EpisodeMetrics:
+    scenario: str
+    seed: int
+    steps: int
+    duration: float
+    horizon: float
+    success: bool
+    robots: list[RobotMetrics]
+    decision_times_ms: list[float]
+    freeze_incident: bool
+
+    def to_dict(self) -> dict[str, Any]:
+        robot_data = []
+        for robot_id, metric in enumerate(self.robots):
+            robot_data.append(
+                {
+                    "robot_id": robot_id,
+                    "collisions_robot": metric.collisions_robot,
+                    "collisions_static": metric.collisions_static,
+                    "collisions_dynamic": metric.collisions_dynamic,
+                    "collisions_total": (
+                        metric.collisions_robot
+                        + metric.collisions_static
+                        + metric.collisions_dynamic
+                    ),
+                    "freeze_time": metric.freeze_time,
+                    "min_clearance": (
+                        None if not np.isfinite(metric.min_clearance) else metric.min_clearance
+                    ),
+                    "arrival_time": metric.arrival_time,
+                    "distance_travelled": metric.distance_travelled,
+                    "kinematic_violations": metric.kinematic_violations,
+                    "decision_count": metric.decision_count,
+                }
+            )
+        return {
+            "scenario": self.scenario,
+            "seed": self.seed,
+            "steps": self.steps,
+            "duration": self.duration,
+            "success": self.success,
+            "freeze_incident": self.freeze_incident,
+            "collisions_total": sum(item["collisions_total"] for item in robot_data),
+            "collisions_dynamic": sum(item["collisions_dynamic"] for item in robot_data),
+            "kinematic_violations": sum(
+                item["kinematic_violations"] for item in robot_data
+            ),
+            "decision_count": sum(item["decision_count"] for item in robot_data),
+            "min_clearance": min(
+                (
+                    item["min_clearance"]
+                    for item in robot_data
+                    if item["min_clearance"] is not None
+                ),
+                default=None,
+            ),
+            "mean_freeze_time_per_robot": float(
+                np.mean([item["freeze_time"] for item in robot_data])
+            ),
+            "mean_arrival_time": float(
+                np.mean(
+                    [
+                        self.horizon
+                        if item["arrival_time"] is None
+                        else item["arrival_time"]
+                        for item in robot_data
+                    ]
+                )
+            ),
+            "time_to_completion": max(
+                (
+                    self.horizon
+                    if item["arrival_time"] is None
+                    else item["arrival_time"]
+                    for item in robot_data
+                ),
+                default=0.0,
+            ),
+            "mean_distance_travelled": float(
+                np.mean([item["distance_travelled"] for item in robot_data])
+            ),
+            "decision_times_ms": {
+                "median": _percentile(self.decision_times_ms, 50),
+                "p95": _percentile(self.decision_times_ms, 95),
+            },
+            "robots": robot_data,
+        }
+
+
+class MetricCollector:
+    def __init__(
+        self,
+        sim: Any,
+        *,
+        dt: float,
+        max_steps: int,
+        goal_tolerance: float,
+        velocity_epsilon: float,
+        deadlock_time: float,
+        contact_tolerance: float = 1e-8,
+        acceleration_limits: tuple[float, float] | None = None,
+    ) -> None:
+        self.sim = sim
+        self.dt = dt
+        self.max_steps = max_steps
+        self.goal_tolerance = goal_tolerance
+        self.velocity_epsilon = velocity_epsilon
+        self.deadlock_time = deadlock_time
+        self.contact_tolerance = contact_tolerance
+        self.acceleration_limits = acceleration_limits
+        self.robots = [RobotMetrics() for _ in sim.robot_list]
+        for metric, robot in zip(self.robots, sim.robot_list):
+            velocity = getattr(robot, "velocity", None)
+            if velocity is not None:
+                initial_command = np.asarray(velocity, dtype=np.float64).reshape(-1)
+                if initial_command.size >= 2:
+                    metric._previous_command = initial_command[:2].copy()
+        self.goals = [
+            _vector(robot.goal, 2).copy()
+            if robot.goal is not None
+            else _vector(robot.state, 2).copy()
+            for robot in sim.robot_list
+        ]
+        self._previous_positions = [
+            _vector(robot.state, 2).copy() for robot in sim.robot_list
+        ]
+        self._contacts: set[tuple[str, int, str, int]] = set()
+        self._steps = 0
+        self._freeze_incident = False
+        self.decision_times_ms: list[float] = []
+        self._sample_clearances_and_contacts()
+        self._update_arrivals(0.0)
+
+    def _sample_clearances_and_contacts(self) -> None:
+        robot_shapes = [_shape_geometry(robot) for robot in self.sim.robot_list]
+        obstacle_shapes = [_shape_geometry(obstacle) for obstacle in self.sim.obstacle_list]
+        current_contacts: set[tuple[str, int, str, int]] = set()
+
+        pairs = []
+        for first_id in range(len(robot_shapes)):
+            for second_id in range(first_id + 1, len(robot_shapes)):
+                pairs.append(
+                    (
+                        ("robot", first_id),
+                        ("robot", second_id),
+                        robot_shapes[first_id],
+                        robot_shapes[second_id],
+                    )
+                )
+            for obstacle_id, obstacle_shape in enumerate(obstacle_shapes):
+                pairs.append(
+                    (
+                        ("robot", first_id),
+                        ("obstacle", obstacle_id),
+                        robot_shapes[first_id],
+                        obstacle_shape,
+                    )
+                )
+
+        for (first_type, first_id), (second_type, second_id), first, second in pairs:
+            separation = _clearance(first, second)
+            if first_type == "robot":
+                self.robots[first_id].min_clearance = min(
+                    self.robots[first_id].min_clearance, separation
+                )
+            if second_type == "robot":
+                self.robots[second_id].min_clearance = min(
+                    self.robots[second_id].min_clearance, separation
+                )
+            if separation <= self.contact_tolerance:
+                contact = (first_type, first_id, second_type, second_id)
+                current_contacts.add(contact)
+                if contact not in self._contacts:
+                    self._record_contact(first_id, second_type, second_id)
+
+        self._contacts = current_contacts
+
+    def _record_contact(
+        self, first_robot_id: int, second_type: str, second_id: int
+    ) -> None:
+        if second_type == "robot":
+            self.robots[first_robot_id].collisions_robot += 1
+            self.robots[second_id].collisions_robot += 1
+            return
+        obstacle = self.sim.obstacle_list[second_id]
+        collision_type = (
+            "collisions_static"
+            if getattr(obstacle, "kinematics", None) == "static"
+            else "collisions_dynamic"
+        )
+        setattr(
+            self.robots[first_robot_id],
+            collision_type,
+            getattr(self.robots[first_robot_id], collision_type) + 1,
+        )
+
+    def record_commands(self, commands: np.ndarray) -> None:
+        values = np.asarray(commands, dtype=np.float64)
+        if values.shape != (len(self.robots), 2):
+            raise ValueError(
+                f"Controller returned command shape {values.shape}; expected "
+                f"{(len(self.robots), 2)}."
+            )
+        if not np.isfinite(values).all():
+            raise ValueError("Controller commands must contain only finite values.")
+
+        for robot, metric, command in zip(self.sim.robot_list, self.robots, values):
+            low = _vector(robot.vel_min, 2)
+            high = _vector(robot.vel_max, 2)
+            violation = bool(np.any(command < low) or np.any(command > high))
+            limits = self._robot_acceleration_limits(robot)
+            if metric._previous_command is not None and limits is not None:
+                violation |= bool(
+                    np.any(np.abs(command - metric._previous_command) > limits * self.dt)
+                )
+            metric.kinematic_violations += int(violation)
+            metric.decision_count += 1
+            metric._previous_command = command.copy()
+        self._steps += 1
+
+    def _robot_acceleration_limits(self, robot: Any) -> np.ndarray | None:
+        if self.acceleration_limits is not None:
+            limits = np.asarray(self.acceleration_limits, dtype=np.float64)
+            if limits.shape != (2,) or not np.isfinite(limits).all() or np.any(limits <= 0):
+                raise ValueError("acceleration_limits must contain two positive finite values.")
+            return limits
+        for attribute in ("acc_max", "acceleration_max", "max_acceleration"):
+            value = getattr(robot, attribute, None)
+            if value is not None:
+                limits = np.asarray(value, dtype=np.float64).reshape(-1)
+                if limits.size == 1:
+                    limits = np.repeat(limits, 2)
+                elif limits.size >= 2:
+                    limits = limits[:2]
+                else:
+                    raise ValueError(f"{attribute} must contain acceleration limits.")
+                if not np.isfinite(limits).all() or np.any(limits <= 0):
+                    raise ValueError(f"{attribute} must contain positive finite limits.")
+                return limits
+        return None
+
+    def record_step(self, elapsed_time: float) -> None:
+        for robot_id, (robot, metric) in enumerate(zip(self.sim.robot_list, self.robots)):
+            position = _vector(robot.state, 2)
+            displacement = float(np.linalg.norm(position - self._previous_positions[robot_id]))
+            metric.distance_travelled += displacement
+            speed = displacement / self.dt
+            goal_distance = float(np.linalg.norm(position - self.goals[robot_id]))
+            if speed < self.velocity_epsilon and goal_distance > self.goal_tolerance:
+                metric.freeze_time += self.dt
+                metric._freeze_run += self.dt
+                if metric._freeze_run > self.deadlock_time:
+                    self._freeze_incident = True
+            else:
+                metric._freeze_run = 0.0
+            self._previous_positions[robot_id] = position.copy()
+
+        self._update_arrivals(elapsed_time)
+        self._sample_clearances_and_contacts()
+
+    def _update_arrivals(self, elapsed_time: float) -> None:
+        for robot, goal, metric in zip(self.sim.robot_list, self.goals, self.robots):
+            if metric.arrival_time is not None:
+                continue
+            if np.linalg.norm(_vector(robot.state, 2) - goal) <= self.goal_tolerance:
+                metric.arrival_time = elapsed_time
+
+    def finish(self, scenario: str, seed: int) -> EpisodeMetrics:
+        duration = self._steps * self.dt
+        success = all(
+            metric.arrival_time is not None
+            and metric.arrival_time <= self.max_steps * self.dt
+            and (
+                metric.collisions_robot
+                + metric.collisions_static
+                + metric.collisions_dynamic
+            )
+            == 0
+            for metric in self.robots
+        )
+        return EpisodeMetrics(
+            scenario=scenario,
+            seed=seed,
+            steps=self._steps,
+            duration=duration,
+            horizon=self.max_steps * self.dt,
+            success=success,
+            robots=self.robots,
+            decision_times_ms=self.decision_times_ms,
+            freeze_incident=self._freeze_incident,
+        )
+
+
+def summarize_episodes(episodes: list[EpisodeMetrics]) -> dict[str, Any]:
+    if not episodes:
+        raise ValueError("At least one episode is required to calculate statistics.")
+    episode_data = [episode.to_dict() for episode in episodes]
+    robot_count = len(episodes[0].robots)
+    if any(len(episode.robots) != robot_count for episode in episodes):
+        raise ValueError("Episodes in one scenario must have the same robot count.")
+
+    decision_count = sum(item["decision_count"] for item in episode_data)
+    violation_count = sum(item["kinematic_violations"] for item in episode_data)
+    decision_times = [
+        value
+        for episode in episodes
+        for value in episode.decision_times_ms
+    ]
+    robot_means = []
+    for robot_id in range(robot_count):
+        data = [episode["robots"][robot_id] for episode in episode_data]
+        arrival_times = [
+            episode.horizon if metric["arrival_time"] is None else metric["arrival_time"]
+            for episode, metric in zip(episodes, data)
+        ]
+        robot_means.append(
+            {
+                "robot_id": robot_id,
+                "collisions_robot": _mean(metric["collisions_robot"] for metric in data),
+                "collisions_static": _mean(metric["collisions_static"] for metric in data),
+                "collisions_dynamic": _mean(metric["collisions_dynamic"] for metric in data),
+                "collisions_total": _mean(metric["collisions_total"] for metric in data),
+                "freeze_time": _mean(metric["freeze_time"] for metric in data),
+                "min_clearance": _mean(
+                    metric["min_clearance"]
+                    for metric in data
+                    if metric["min_clearance"] is not None
+                ),
+                "arrival_time": _mean(arrival_times),
+                "distance_travelled": _mean(
+                    metric["distance_travelled"] for metric in data
+                ),
+                "kinematic_violations": _mean(
+                    metric["kinematic_violations"] for metric in data
+                ),
+            }
+        )
+
+    return {
+        "scenario": episodes[0].scenario,
+        "episodes": len(episodes),
+        "robot_count": robot_count,
+        "success_rate": _mean(float(episode.success) for episode in episodes),
+        "mean_collisions_total": _mean(
+            episode["collisions_total"] for episode in episode_data
+        ),
+        "mean_collisions_robot": _mean(
+            sum(metric["collisions_robot"] for metric in episode["robots"])
+            for episode in episode_data
+        ),
+        "mean_collisions_static": _mean(
+            sum(metric["collisions_static"] for metric in episode["robots"])
+            for episode in episode_data
+        ),
+        "mean_collisions_dynamic": _mean(
+            episode["collisions_dynamic"] for episode in episode_data
+        ),
+        "kinematic_violation_rate": (
+            violation_count / decision_count if decision_count else 0.0
+        ),
+        "mean_freeze_time_per_robot": _mean(
+            episode["mean_freeze_time_per_robot"] for episode in episode_data
+        ),
+        "freeze_incident_rate": _mean(
+            float(episode["freeze_incident"]) for episode in episode_data
+        ),
+        "mean_min_clearance_system": _mean(
+            episode["min_clearance"]
+            for episode in episode_data
+            if episode["min_clearance"] is not None
+        ),
+        "mean_min_clearance_per_robot": _mean(
+            metric["min_clearance"] for metric in robot_means
+        ),
+        "mean_arrival_time": _mean(
+            episode["mean_arrival_time"] for episode in episode_data
+        ),
+        "mean_time_to_completion": _mean(
+            episode["time_to_completion"] for episode in episode_data
+        ),
+        "mean_distance_per_robot": _mean(
+            episode["mean_distance_travelled"] for episode in episode_data
+        ),
+        "decision_time_ms": {
+            "median": _percentile(decision_times, 50),
+            "p95": _percentile(decision_times, 95),
+        },
+        "robots": robot_means,
+        "episode_results": episode_data,
+    }
+
+
+def _mean(values: Any) -> float | None:
+    items = [value for value in values if value is not None]
+    return float(np.mean(items)) if items else None
+
+
+def _percentile(values: list[float], percentile: float) -> float | None:
+    return float(np.percentile(values, percentile)) if values else None

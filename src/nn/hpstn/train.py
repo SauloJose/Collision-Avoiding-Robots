@@ -19,6 +19,7 @@ if str(ROOT_DIR) not in sys.path:
 from src.nn.hpstn.hpstn_gym_env import HPSTNGymEnv
 from src.nn.hpstn.hpstn_reward import hpstn_reward_function
 from src.nn.hpstn.hpstn_runner import (
+    BENCHMARK_NAMES,
     CHECKPOINT_NAMES,
     WORLD_NAMES,
     checkpoint_directory,
@@ -45,6 +46,12 @@ def _parser() -> argparse.ArgumentParser:
         dest="world",
         choices=WORLD_NAMES,
         help="Known paper-world shortcut.",
+    )
+    world_group.add_argument(
+        "--benchmark",
+        dest="world",
+        choices=BENCHMARK_NAMES,
+        help="Benchmark scenario shortcut (env1 through env6).",
     )
     world_group.add_argument(
         "--path",

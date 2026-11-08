@@ -28,6 +28,7 @@ WORLD_NAMES = (
     "world_r",
     "world_ro",
 )
+BENCHMARK_NAMES = tuple(f"env{index}" for index in range(1, 7))
 CHECKPOINT_NAMES = ("R_HPSTN", "O_HPSTN", "C_HPSTN")
 
 
@@ -188,6 +189,12 @@ def make_argument_parser(
         help="Known paper-world shortcut.",
     )
     world_group.add_argument(
+        "--benchmark",
+        dest="world",
+        choices=BENCHMARK_NAMES,
+        help="Benchmark scenario shortcut (env1 through env6).",
+    )
+    world_group.add_argument(
         "--path",
         help=(
             "Path to an IR-Sim YAML file (relative paths are based at the "
@@ -248,6 +255,8 @@ def world_path(world_name: str) -> Path:
             / "worlds"
             / f"{world_name}.yaml"
         )
+    elif world_name in BENCHMARK_NAMES:
+        path = ROOT_DIR / "environments" / "benchmark" / f"{world_name}.yaml"
     else:
         path = Path(world_name).expanduser()
         if not path.is_absolute():

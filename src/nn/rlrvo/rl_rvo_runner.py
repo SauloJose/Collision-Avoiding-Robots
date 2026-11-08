@@ -38,8 +38,9 @@ def make_argument_parser(description, *, render_default=True):
     p.add_argument(
         "--config",
         type=Path,
-        default=_REPO / "environments" / "teste" / "homo" / "circular"
-        / "holonomic" / "objects" / "none" / "homo_env_10.yaml",
+        #default=_REPO / "environments" / "teste" / "homo" / "circular"
+        #/ "holonomic" / "objects" / "none" / "homo_env_10.yaml",
+        default=_REPO / "environments"/ "benchmark"/ "env6.yaml"
     )
     p.add_argument("--checkpoint", type=Path, default=DEFAULT_CHECKPOINT)
     p.add_argument("--max-steps", type=int, default=1000)

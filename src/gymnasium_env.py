@@ -78,6 +78,7 @@ class IRSimGymEnv(gym.Env):
         seed: int | None = None,
         reward_function: RewardFunction = default_reward_function,
         observation_adapter: ObservationAdapter | None = None,
+        stop_on_collision: bool = False,
     ) -> None:
         super().__init__()
         if render_mode not in (None, "human"):
@@ -142,6 +143,7 @@ class IRSimGymEnv(gym.Env):
         self._previous_observation = self._observation()
         if self.observation_adapter is not None:
             self._adapt_observation(self._previous_observation)
+        self.stop_on_collision = stop_on_collision
 
     def _adapt_observation(self, observation: Observation) -> Observation:
         if self.observation_adapter is None:
@@ -296,8 +298,14 @@ class IRSimGymEnv(gym.Env):
         ]
         collision = any(robot_collisions)
         simulation_done = bool(self.sim.done())
-        terminated = success or collision or simulation_done
+
+        if self.stop_on_collision:
+            terminated = success or collision or simulation_done
+        else:
+            terminated = success or simulation_done  # Encerra apenas por sucesso ou fim da simulação
+
         truncated = self._episode_steps >= self.max_episode_steps and not terminated
+
         base_observation = self._observation()
         observation = self._adapt_observation(base_observation)
         info = {

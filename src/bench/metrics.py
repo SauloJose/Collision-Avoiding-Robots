@@ -84,6 +84,10 @@ class EpisodeMetrics:
     def to_dict(self) -> dict[str, Any]:
         robot_data = []
         for robot_id, metric in enumerate(self.robots):
+
+            active_time = metric.arrival_time if metric.arrival_time is not None else self.duration
+            mean_speed = (metric.distance_travelled / active_time) if active_time > 0.0 else 0.0
+
             robot_data.append(
                 {
                     "robot_id": robot_id,
@@ -101,6 +105,7 @@ class EpisodeMetrics:
                     ),
                     "arrival_time": metric.arrival_time,
                     "distance_travelled": metric.distance_travelled,
+                    "mean_speed": mean_speed,
                     "kinematic_violations": metric.kinematic_violations,
                     "decision_count": metric.decision_count,
                 }
@@ -150,6 +155,9 @@ class EpisodeMetrics:
             ),
             "mean_distance_travelled": float(
                 np.mean([item["distance_travelled"] for item in robot_data])
+            ),
+            "mean_speed": float(
+                np.mean([item["mean_speed"] for item in robot_data])
             ),
             "decision_times_ms": {
                 "median": _percentile(self.decision_times_ms, 50),
@@ -378,6 +386,13 @@ def summarize_episodes(episodes: list[EpisodeMetrics]) -> dict[str, Any]:
         for episode in episodes
         for value in episode.decision_times_ms
     ]
+
+    # Cálculo da taxa de colisões por robô em cada episódio
+    collisions_per_robot_by_episode = [
+        sum(robot["collisions_total"] for robot in episode["robots"]) / robot_count
+        for episode in episode_data
+    ]
+
     robot_means = []
     for robot_id in range(robot_count):
         data = [episode["robots"][robot_id] for episode in episode_data]
@@ -416,6 +431,14 @@ def summarize_episodes(episodes: list[EpisodeMetrics]) -> dict[str, Any]:
         "mean_collisions_total": _mean(
             episode["collisions_total"] for episode in episode_data
         ),
+        "collisions_per_robot": {
+            "mean": float(np.mean(collisions_per_robot_by_episode)),
+            "std": (
+                float(np.std(collisions_per_robot_by_episode, ddof=1))
+                if len(collisions_per_robot_by_episode) > 1
+                else 0.0
+            ),
+        },
         "mean_collisions_robot": _mean(
             sum(metric["collisions_robot"] for metric in episode["robots"])
             for episode in episode_data
@@ -452,6 +475,9 @@ def summarize_episodes(episodes: list[EpisodeMetrics]) -> dict[str, Any]:
         ),
         "mean_distance_per_robot": _mean(
             episode["mean_distance_travelled"] for episode in episode_data
+        ),
+        "mean_speed": _mean(
+            episode["mean_speed"] for episode in episode_data 
         ),
         "decision_time_ms": {
             "median": _percentile(decision_times, 50),

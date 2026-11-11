@@ -146,7 +146,15 @@ def main() -> None:
     output_dir = args.output_dir
     if output_dir is None:
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-        output_dir = ROOT_DIR / "output_dir" / "HPSTN" / "runs" / f"run_{timestamp}"
+        output_dir = (
+            ROOT_DIR
+            / "src"
+            / "nn"
+            / "hpstn"
+            / "models"
+            / "runs"
+            / f"run_{timestamp}"
+        )
     elif not output_dir.is_absolute():
         output_dir = ROOT_DIR / output_dir
 

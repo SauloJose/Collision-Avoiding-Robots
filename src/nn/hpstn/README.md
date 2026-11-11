@@ -38,7 +38,7 @@ for the recommended pattern for new reusable methods.
 The repository provides three built-in checkpoints: `R_HPSTN`, `O_HPSTN`, and
 `C_HPSTN`. They use the same inference and evaluation commands; select the
 weights by changing `--checkpoint`. The default is `O_HPSTN`. Each checkpoint
-is loaded from `output_dir\HPSTN\<checkpoint>\`, using `best_model.pt` when it
+is loaded from `src\nn\hpstn\models\<checkpoint>\`, using `best_model.pt` when it
 exists and otherwise `latest_model.pt`, together with its `config.yaml`.
 
 Run one episode with the selected policy:
@@ -148,7 +148,7 @@ python projects\HPSTN_proj\entryGym.py `
   --path environments\benchmark\worlds\hpstn_random_static_10.yaml `
   --total-steps 1200000 `
   --seed 7 `
-  --output-dir output_dir\HPSTN\runs\hpstn_random_static_seed7
+  --output-dir src\nn\hpstn\models\runs\hpstn_random_static_seed7
 ```
 
 `--config-checkpoint` selects the architecture/configuration used to build the
@@ -162,7 +162,7 @@ python projects\HPSTN_proj\entryGym.py `
   --path environments\benchmark\worlds\hpstn_random_static_10.yaml `
   --total-steps 1200000 `
   --seed 7 `
-  --output-dir output_dir\HPSTN\runs\hpstn_finetune_seed7
+  --output-dir src\nn\hpstn\models\runs\hpstn_finetune_seed7
 ```
 
 To use another supplied model's architecture, replace `O_HPSTN` with
@@ -172,12 +172,12 @@ evaluate the resulting policy:
 
 ```powershell
 python projects\HPSTN_proj\entry.py `
-  --checkpoint output_dir\HPSTN\runs\hpstn_random_static_seed7 `
+  --checkpoint src\nn\hpstn\models\runs\hpstn_random_static_seed7 `
   --path environments\benchmark\worlds\hpstn_random_static_10.yaml `
   --no-render
 
 python src\nn\hpstn\test.py `
-  --checkpoint output_dir\HPSTN\runs\hpstn_random_static_seed7 `
+  --checkpoint src\nn\hpstn\models\runs\hpstn_random_static_seed7 `
   --path environments\benchmark\worlds\hpstn_random_static_10.yaml `
   --episodes 100 `
   --seed 7
@@ -206,7 +206,7 @@ Training runs headless by default. `src/nn/hpstn/test.py` evaluates a trained
 checkpoint over multiple episodes.
 
 The default training run uses 1,200,000 environment steps and writes a unique
-run directory under `output_dir/HPSTN/runs/`, with `config.yaml` and
+run directory under `src/nn/hpstn/models/runs/`, with `config.yaml` and
 `latest_model.pt`. Short runs are useful for smoke tests:
 
 ```powershell
@@ -218,7 +218,7 @@ or set `--output-dir` to choose where to save the new run. To visualize that
 trained run, pass its directory to `entry.py`, for example:
 
 ```powershell
-python projects\HPSTN_proj\entry.py --checkpoint output_dir\HPSTN\runs\run_YYYYMMDD_HHMMSS --world world_ro
+python projects\HPSTN_proj\entry.py --checkpoint src\nn\hpstn\models\runs\run_YYYYMMDD_HHMMSS --world world_ro
 ```
 
 `entryGym.py` accepts either a world shortcut or a path to a YAML file

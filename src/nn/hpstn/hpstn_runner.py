@@ -317,7 +317,7 @@ def checkpoint_directory(checkpoint: str | Path) -> Path:
             checkpoint_path = checkpoint_path.parent
         return checkpoint_path.resolve()
     if checkpoint in CHECKPOINT_NAMES:
-        return (ROOT_DIR / "output_dir" / "HPSTN" / checkpoint).resolve()
+        return (ROOT_DIR / "src" / "nn" / "hpstn" / "models" / checkpoint).resolve()
     raise ValueError(
         f"Unknown checkpoint {checkpoint!r}; choose a built-in name "
         f"{CHECKPOINT_NAMES} or a checkpoint directory."

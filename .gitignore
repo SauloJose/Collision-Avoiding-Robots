@@ -3,6 +3,7 @@ venv/
 .venv/
 env/
 ENV/
+output_dir/
 
 # Keep only the HPSTN feature calculations and checkpoint scale metadata.
 !projects/HPSTN_proj/env/

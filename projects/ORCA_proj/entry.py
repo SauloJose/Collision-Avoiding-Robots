@@ -2,30 +2,26 @@
 
 import sys
 from pathlib import Path
-import numpy as np
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
 if str(ROOT_DIR) not in sys.path:
     sys.path.append(str(ROOT_DIR))
 
 # --- ENVIRONMENT AND EXECUTION ---
-NUM_ROBOTS        = 50
+NUM_ROBOTS        = 10
 ENVIRONMENT_FORMAT = "circular"
 ROBOT_GROUP        = "homo"
 ROBOT_KINEMATICS   = "holonomic"
 OBJECT_TYPE        = "none"
 ENVIRONMENT_FILE   = f"{ROBOT_GROUP}_env_{NUM_ROBOTS}.yaml"
-ENV_NAME           = str(
+ENV_NAME = str(
     ROOT_DIR
     / "environments"
-    / "teste"
-    / ROBOT_GROUP
-    / ENVIRONMENT_FORMAT
-    / ROBOT_KINEMATICS
-    / "objects"
-    / OBJECT_TYPE
-    / ENVIRONMENT_FILE
+    / "benchmark"
+    / "cenario4"
+    / f"env4.yaml"
 )
+
 MAX_STEPS         = 8000                      # Maximum number of simulation iterations
 RENDER_TIME       = 0.1                       # Renderer update interval (s)
 
@@ -35,8 +31,8 @@ V_MAX             = 1.0                       # Maximum robot linear speed (m/s)
 A_MAX             = 20.5                      # Maximum acceleration per step (m/s^2)
 
 # --- ORCA NAVIGATION PARAMETERS ---
-T_H               = 1.5                         # Collision-avoidance time horizon (s)
-D_MAX             = max(T_H * V_MAX, 16.0)                  # Spatial neighbor search radius (m)
+T_H               = 5                         # Collision-avoidance time horizon (s)
+D_MAX             = max(T_H * V_MAX, 16.0)      # Spatial neighbor search radius (m)
 MAX_NEIGHBORS     = 8                           # Maximum number of nearest neighbors evaluated by the LP
 BASE_BIAS         = 0.25                        # Angular offset in v_pref (~14 degrees) to break symmetry
 
@@ -45,13 +41,19 @@ DEFAULT_RADIUS    = 0.3                       # Fallback radius for robots/obsta
 SAFETY_MARGIN     = 0.1                       # Radius inflation for an additional safety margin (m)
 ARRIVAL_THRESHOLD = 0.1                       # Goal-distance tolerance for stopping (m)
 
-import irsim
 from src.orca import PyORCA
 from src.adapter import IRSimAdapter
+from src.gymnasium_env import IRSimGymEnv
+from src.gymnasium_runner import run_gymnasium_policy
 
 # --- EXECUTION ---
-env = irsim.make(ENV_NAME)
-env.set_title(f"ORCA Simulation - {NUM_ROBOTS} ROBOTS")
+env = IRSimGymEnv(
+    ENV_NAME,
+    render_mode="human",
+    render_interval=RENDER_TIME,
+    max_episode_steps=MAX_STEPS,
+    arrival_threshold=ARRIVAL_THRESHOLD,
+)
 
 # 1. Instantiate the pure ORCA core (simulator-independent)
 planner = PyORCA(
@@ -72,16 +74,12 @@ adapter = IRSimAdapter(
     default_radius=DEFAULT_RADIUS,
 )
 
-# 3. Main loop
-for step in range(MAX_STEPS):
-    actions, all_arrived = adapter.step(env)
-    
-    env.step(action=actions)
-    env.render(RENDER_TIME)
-
-    if all_arrived:
-        print(f"All robots reached their goals in {step} steps!")
-        break
-
-env.end()
+result = run_gymnasium_policy(
+    env,
+    adapter.act,
+    max_steps=MAX_STEPS,
+    title=f"ORCA Simulation - {NUM_ROBOTS} ROBOTS",
+)
+if result.info.get("is_success"):
+    print(f"All robots reached their goals in {result.steps} steps!")
 print("\nSimulation finished!")

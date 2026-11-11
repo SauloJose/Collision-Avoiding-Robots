@@ -239,7 +239,7 @@ def generate_env_yaml(
     output_path=None,
     robot_type="omni",
     robot_radius=0.3,
-    v_max=1.5,
+    v_max=0.5,
     w_max=3.14,
     world_size=None,
     radius=None,

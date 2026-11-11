@@ -35,7 +35,8 @@ controller test suite:
 python projects\ORCA_proj\test.py
 ```
 
-ORCA runs directly in IR-Sim and has no Gymnasium training entrypoint.
+The entrypoint runs the planner through `IRSimAdapter` and the shared
+`IRSimGymEnv` episode lifecycle. ORCA does not require policy training.
 
 ## Original project and references
 

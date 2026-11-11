@@ -15,9 +15,9 @@ necessariamente todas as capacidades das formulações originais.
 | `sorca` | Apenas diferencial | Mesmo suporte de círculos e segmentos do ORCA; obstáculos do cenário tratados como estáticos. Robôs modelados por discos efetivos. | Estado completo do simulador; sem sensores e sem DRL. | Limite de velocidade e aceleração no planejador, saturação das velocidades das rodas e limites finais do simulador. |
 | `nhorca` | Apenas diferencial | Mesmo suporte de círculos e segmentos do ORCA; obstáculos do cenário tratados como estáticos. Robôs modelados por discos expandidos. | Estado completo do simulador; sem sensores e sem DRL. | Limites cinemáticos aproximados pelo conjunto de velocidades alcançáveis; saturação das rodas e limites finais do simulador. |
 | `vo` | Apenas omnidirecional | Todos os obstáculos são aproximados por círculos; usa a velocidade atual para obstáculos móveis. | Estado completo do simulador; sem sensores e sem DRL. | Velocidade máxima compartilhada, aceleração configurada no controlador e busca amostrada em um horizonte e alcance limitados. |
-| `dwa` | Um único robô diferencial | Obstáculos aproximados por círculos; a velocidade atual é usada para prever obstáculos móveis. | Estado completo do simulador; sem sensores e sem DRL. | Usa limites de velocidade do robô e uma janela de aceleração definida no DWA; não atende equipes multi-robô. |
+| `dwa` | Equipe exclusivamente diferencial | Círculos e polígonos pela geometria real; robôs vizinhos são obstáculos móveis. | Estado completo do simulador; sem sensores e sem DRL. | Usa limites individuais de velocidade e uma janela de aceleração definida no DWA; não aceita cenários com robôs holonômicos. |
 | `rlrvo` | Diferencial e omnidirecional | Obstáculos circulares derivados da observação; considera velocidade atual e vizinhos próximos. | Política recorrente pré-treinada (DRL); observação derivada do estado do simulador, não de lidar. | Política usa `v_max=1.0 m/s` por padrão; comandos são limitados pelo espaço de ação do cenário. Não há limite explícito de aceleração. |
-| `hpstn` | Apenas diferencial, robôs circulares | Lidar 2D para obstáculos; estado do simulador para vizinhos, com limites definidos pelo checkpoint. | Política recorrente pré-treinada (DRL), histórico de três quadros e lidar simulado. | Não está registrado no runner geral; usa limite de ação do checkpoint e saturação pelas velocidades máximas do robô. |
+| `hpstn` | Apenas diferencial, robôs circulares | Lidar 2D para obstáculos; estado do simulador para vizinhos, com limites definidos pelo checkpoint. | Política recorrente pré-treinada (DRL), histórico de três quadros e lidar simulado. | Registrado no runner geral; usa limite de ação do checkpoint e saturação pelas velocidades máximas do robô. |
 
 Os controladores clássicos consultam diretamente os estados e objetos do IR-Sim,
 sem dados de sensores. O `rlrvo` também recebe uma observação construída a partir
@@ -109,10 +109,19 @@ privilegiada.
 
 ### DWA (`dwa`)
 
-- O adaptador só aceita um cenário com exatamente um robô diferencial; não é
-  uma integração multi-robô.
-- Usa os centros e raios fornecidos pelo IR-Sim, aproximando cada obstáculo por
-  um círculo. A previsão de obstáculo móvel usa sua velocidade atual constante.
+- O adaptador processa cada robô diferencial da equipe; os outros robôs são
+  considerados obstáculos móveis circulares, com velocidade atual constante.
+  Cenários com robôs holonômicos não são compatíveis com o método.
+- Obstáculos circulares usam centro e raio do IR-Sim; polígonos são verificados
+  pela distância às arestas reais, evitando falsos bloqueios causados pelo
+  círculo que os envolve. Obstáculos móveis têm movimento previsto com
+  velocidade atual constante.
+- O benchmark usa por padrão `NH_env2` a `NH_env5`, cenários com equipes
+  diferenciais; `env1` e `env6` misturam cinemáticas e não são compatíveis.
+- DWA é um planejador local, sem busca global de rotas nem coordenação explícita
+  de prioridades entre robôs. Em cruzamentos congestionados pode haver deadlock
+  mesmo sem colisão; uma execução sem erros não garante sucesso em todos os
+  mapas.
 - A busca prevê trajetórias por `3 s`, considera obstáculos em até `5 m` e
   amostra velocidades linear e angular em passos de `0.02`.
 - Os limites de velocidade linear e angular são atualizados a partir dos
@@ -145,12 +154,11 @@ privilegiada.
 
 ### HPSTN (`HPSTNPolicy`)
 
-- HPSTN ainda não está registrado no runner geral de
-  `src/bench/controllers.py`: não pode ser escolhido com `--method hpstn`.
-  É executado pelo runner próprio `src/nn/hpstn/hpstn_runner.py` ou pela
-  integração Gymnasium `src/nn/hpstn/hpstn_gym_env.py`.
-- O adaptador aceita apenas equipes de robôs circulares e diferenciais;
-  cinemática omnidirecional ou formato retangular são rejeitados.
+- HPSTN está disponível no runner geral com `--method hpstn`. Sem cenários
+  explícitos, executa `NH_env2` a `NH_env5`; `env1`, `env6` e as variantes
+  holonômicas não atendem aos requisitos atuais do adaptador.
+- O adaptador aceita apenas equipes formadas por robôs circulares e
+  diferenciais; cinemática omnidirecional ou formato retangular são rejeitados.
 - Usa um lidar 2D simulado por robô, com 180 feixes, alcance de 5 m e campo de
   visão de 180 graus. Se o YAML não possuir lidar, o adaptador cria esse sensor;
   um sensor existente com parâmetros incompatíveis causa erro.
@@ -170,8 +178,9 @@ privilegiada.
 - A saída da política é normalizada em `[-1, 1]`, escalada conforme o
   checkpoint, convertida de velocidade desejada no referencial da meta para
   comandos diferencial linear/angular e saturada pelos limites `vel_min` e
-  `vel_max` de cada robô. Não há limitação explícita de aceleração por segundo
-  na conversão.
+  `vel_max` de cada robô. O runner registra essas velocidades nativas nas
+  mesmas métricas dos demais métodos; não há limitação explícita de aceleração
+  por segundo na conversão.
 - A geometria de obstáculos é reconstruída a partir dos retornos do lidar e
   codificada em features; não equivale a conhecimento global exato da forma dos
   objetos. O alcance e campo de visão limitados também significam que não há
@@ -190,6 +199,6 @@ privilegiada.
 - Para ORCA, RVO, S-ORCA e NH-ORCA, a configuração do adaptador exige que todos
   os robôs do cenário tenham a mesma cinemática. VO também exige uma equipe
   omnidirecional. DWA restringe o cenário a um único robô diferencial. HPSTN
-  exige uma equipe de robôs circulares diferenciais e usa runner próprio.
+  exige uma equipe de robôs circulares diferenciais.
 - A lista de métodos registrados no runner geral pode ser consultada com
   `python projects\BENCHMARK\entry.py --help`.

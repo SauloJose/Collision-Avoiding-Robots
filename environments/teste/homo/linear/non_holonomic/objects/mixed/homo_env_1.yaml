@@ -14,7 +14,7 @@ robot:
     state: [2.0, 15.0, 0.0]
     goal: [38.0, 15.0, 0.0]
     color: 'g'
-    vel_max: [1.6, 3.141592653589793]
+    vel_max: [1.0, 3.141592653589793]
     vel_min: [0.0, -3.141592653589793]
     plot:
       show_trajectory: true

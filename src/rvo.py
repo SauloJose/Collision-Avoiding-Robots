@@ -244,7 +244,7 @@ class PyRVO:
         self,
         dt=0.1,
         a_max=3.5,
-        v_max=1.5,
+        v_max=1.0,
         n_samples=30,
         t_h=5.0,
         d_max=10.0,

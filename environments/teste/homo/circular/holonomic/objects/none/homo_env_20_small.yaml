@@ -14,9 +14,9 @@ robot:
     kinematics: {name: 'omni'}  # Changed to omnidirectional (compatible with RVO's [vx, vy] vector)
     shape: 
       - {name: 'circle', radius: 0.2}
-    behavior: {name: 'rvo', vxmax: 1.5, vymax: 1.5, acce: 3.5, factor: 2.0, neighbor_threshold: 5.0, loop: true}
-    vel_min: [-1.5, -1.5]
-    vel_max: [1.5, 1.5]
+    behavior: {name: 'rvo', vxmax: 0.5, vymax: 0.5, acce: 3.5, factor: 2.0, neighbor_threshold: 5.0, loop: true}
+    vel_min: [-1.0, -1.0]
+    vel_max: [1.0, 1.0]
     color: ['royalblue', 'red', 'green', 'orange', 'purple', 'yellow', 'cyan', 'magenta', 'lime', 'pink', 'brown'] 
     arrive_mode: position
     goal_threshold: 0.2

@@ -7,84 +7,84 @@ world:
 
 robot:
   - kinematics: {name: omni}
-    shape: {name: circle, radius: 0.2}
     name: r0
+    shape: {name: circle, radius: 0.2}
     state: [1.4, 5.6, 0.0]
     goal: [6.6, 5.6, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'g'
-    plot: {show_goal: true, show_arrow: true, show_text: true, goal_color: 'y'}
+    plot: {show_goal: true, show_arrow: true, show_text: true, goal_color: 'y', show_goal_text: true}
 
   - kinematics: {name: omni}
-    shape: {name: circle, radius: 0.2}
     name: r1
+    shape: {name: circle, radius: 0.2}
     state: [1.4, 4.6, 0.0]
     goal: [6.6, 4.6, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'g'
-    plot: {show_goal: true, show_arrow: true, show_text: true, goal_color: 'y'}
+    plot: {show_goal: true, show_arrow: true, show_text: true, goal_color: 'y', show_goal_text: true}
 
   - kinematics: {name: omni}
-    shape: {name: circle, radius: 0.2}
     name: r2
+    shape: {name: circle, radius: 0.2}
     state: [1.4, 3.6, 0.0]
     goal: [6.6, 3.6, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'g'
-    plot: {show_goal: true, show_arrow: true, show_text: true, goal_color: 'y'}
+    plot: {show_goal: true, show_arrow: true, show_text: true, goal_color: 'y', show_goal_text: true}
 
   - kinematics: {name: omni}
-    shape: {name: circle, radius: 0.2}
     name: r3
+    shape: {name: circle, radius: 0.2}
     state: [1.4, 2.6, 0.0]
     goal: [6.6, 2.6, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'g'
-    plot: {show_goal: true, show_arrow: true, show_text: true, goal_color: 'y'}
+    plot: {show_goal: true, show_arrow: true, show_text: true, goal_color: 'y', show_goal_text: true}
 
   - kinematics: {name: omni}
-    shape: {name: circle, radius: 0.2}
     name: r4
+    shape: {name: circle, radius: 0.2}
     state: [6.6, 5.6, 3.1416]
     goal: [1.4, 5.6, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'g'
-    plot: {show_goal: true, show_arrow: true, show_text: true, goal_color: 'y'}
+    plot: {show_goal: true, show_arrow: true, show_text: true, goal_color: 'y', show_goal_text: true}
 
   - kinematics: {name: omni}
-    shape: {name: circle, radius: 0.2}
     name: r5
+    shape: {name: circle, radius: 0.2}
     state: [6.6, 4.6, 3.1416]
     goal: [1.4, 4.6, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'g'
-    plot: {show_goal: true, show_arrow: true, show_text: true, goal_color: 'y'}
+    plot: {show_goal: true, show_arrow: true, show_text: true, goal_color: 'y', show_goal_text: true}
 
   - kinematics: {name: omni}
-    shape: {name: circle, radius: 0.2}
     name: r6
+    shape: {name: circle, radius: 0.2}
     state: [6.6, 3.6, 3.1416]
     goal: [1.4, 3.6, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'g'
-    plot: {show_goal: true, show_arrow: true, show_text: true, goal_color: 'y'}
+    plot: {show_goal: true, show_arrow: true, show_text: true, goal_color: 'y', show_goal_text: true}
 
   - kinematics: {name: omni}
-    shape: {name: circle, radius: 0.2}
     name: r7
+    shape: {name: circle, radius: 0.2}
     state: [6.6, 2.6, 3.1416]
     goal: [1.4, 2.6, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'g'
-    plot: {show_goal: true, show_arrow: true, show_text: true, goal_color: 'y'}
+    plot: {show_goal: true, show_arrow: true, show_text: true, goal_color: 'y', show_goal_text: true}
 
 obstacle:
   - kinematics: {name: static}

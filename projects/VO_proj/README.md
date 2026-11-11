@@ -8,9 +8,9 @@ goal-directed velocity. Unlike reciprocal methods, VO assigns avoidance
 responsibility to the controlled robot rather than assuming both agents share
 it.
 
-The planner is `PyVO` in `src/vo.py`. The IR-Sim loop in `entry.py` extracts
-robots and obstacles, calls the planner for each robot, and applies the
-holonomic velocity commands.
+The planner is `PyVO` in `src/vo.py`. `entry.py` reads robot and obstacle data
+from IR-Sim, calls the planner for each robot, and sends holonomic velocity
+commands through the shared `IRSimGymEnv` step loop.
 
 ## Run
 
@@ -29,5 +29,5 @@ and make sure the robot kinematics are holonomic. Parameters such as `DT`,
 `A_MAX`, `V_MAX`, `N_SAMPLES`, `T_H`, `D_MAX`, `MAX_STEPS`, and
 `ARRIVAL_THRESHOLD` are also configured in that file.
 
-VO is a direct, non-learning planner: there is no `entryGym.py` or training
-stage for this project.
+VO is a non-learning planner: there is no `entryGym.py` or training stage for
+this project.

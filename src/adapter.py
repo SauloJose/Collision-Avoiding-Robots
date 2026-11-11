@@ -1,15 +1,14 @@
+from typing import Any
+
 import numpy as np
-from numba import njit
-from scipy.spatial import cKDTree
-from src.orca import *
 
 
 # ============================================================================
 # Enum-like class for adapter modes.
-#   OMNI -> holonomic planner (PyORCA);  actions = [[vx], [vy]]
+#   OMNI -> holonomic planner (PyORCA);  world velocities -> body commands
 #   DIFF -> S-ORCA planner (PySORCA);    actions = [[v], [omega]]
 #   NH   -> NH-ORCA planner (PyNHORCA);  actions = [[v], [omega]]
-#   RVO  -> holonomic RVO planner (PyRVO); actions = [[vx], [vy]]
+#   RVO  -> holonomic RVO planner (PyRVO); world velocities -> body commands
 class Mode:
     OMNI = 1
     DIFF = 2
@@ -42,6 +41,19 @@ class IRSimAdapter:
 
         self._validated = False
 
+    def reset(self) -> None:
+        self.current_velocities = None
+        self.current_wheels = None
+        self._validated = False
+
+    def act(self, env: Any, observation: dict[str, np.ndarray]) -> np.ndarray:
+        """Return native IR-Sim commands for the planner's world-frame output."""
+        del observation
+        commands, _ = self.step(env)
+        return np.stack(
+            [np.asarray(command, dtype=np.float32).reshape(2) for command in commands]
+        )
+
     # ------------------------------------------------------------------
     # State extraction helpers
     # ------------------------------------------------------------------
@@ -51,6 +63,34 @@ class IRSimAdapter:
         if val is None:
             return np.zeros(2, dtype=np.float64)
         return np.ascontiguousarray(np.asarray(val, dtype=np.float64).flatten()[:2])
+
+    def _extract_world_velocity(self, obj):
+        """Return translational velocity in world coordinates."""
+        velocity = getattr(obj, "velocity_xy", None)
+        if velocity is not None:
+            return self._extract_vec2(obj, "velocity_xy")
+        return self._extract_vec2(obj, "velocity")
+
+    @staticmethod
+    def _world_velocity_to_command(robot, velocity):
+        converter = getattr(robot, "vel_world2body", None)
+        if callable(converter):
+            return np.asarray(
+                converter(np.asarray(velocity, dtype=np.float64).reshape(2, 1)),
+                dtype=np.float64,
+            ).reshape(-1)[:2]
+        theta_value = getattr(robot, "theta", None)
+        if theta_value is None:
+            state = np.asarray(getattr(robot, "state", []), dtype=np.float64).reshape(-1)
+            theta = float(state[2]) if state.size > 2 else 0.0
+        else:
+            theta = float(np.asarray(theta_value).reshape(-1)[0])
+        cosine, sine = np.cos(theta), np.sin(theta)
+        vx, vy = np.asarray(velocity, dtype=np.float64).reshape(2)
+        return np.array(
+            [cosine * vx + sine * vy, -sine * vx + cosine * vy],
+            dtype=np.float64,
+        )
 
     def _extract_theta(self, obj):
         th = getattr(obj, "theta", None)
@@ -242,7 +282,7 @@ class IRSimAdapter:
 
         if self.mode in (Mode.OMNI, Mode.RVO):
             self.current_velocities = np.array(
-                [self._extract_vec2(r, "velocity") for r in env.robot_list],
+                [self._extract_world_velocity(r) for r in env.robot_list],
                 dtype=np.float64,
             )
         else:
@@ -357,7 +397,10 @@ class IRSimAdapter:
                 static_lines=self.static_lines,
             )
             self.current_velocities = new_velocities.copy()
-            actions = [np.array([[v[0]], [v[1]]]) for v in new_velocities]
+            actions = [
+                self._world_velocity_to_command(robot, velocity).reshape(2, 1)
+                for robot, velocity in zip(robot_list, new_velocities)
+            ]
             return actions, all_arrived
 
         else:

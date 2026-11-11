@@ -49,7 +49,7 @@ class AdapterController:
     """Use a planner supported by the repository's IRSimAdapter."""
 
     def __init__(self, planner: Any, mode: int, *, safety_margin: float) -> None:
-        from src.adapter import IRSimAdapter, Mode
+        from src.adapter import IRSimAdapter
 
         self.adapter = IRSimAdapter(
             planner=planner,
@@ -58,16 +58,10 @@ class AdapterController:
         )
 
     def act(self, sim: Any, observation: dict[str, np.ndarray]) -> np.ndarray:
-        del observation
-        commands, _ = self.adapter.step(sim)
-        return np.stack(
-            [np.asarray(command, dtype=np.float64).reshape(2) for command in commands]
-        )
+        return self.adapter.act(sim, observation)
 
     def reset(self) -> None:
-        self.adapter.current_velocities = None
-        self.adapter.current_wheels = None
-        self.adapter._validated = False
+        self.adapter.reset()
 
 
 class ObservationController:
@@ -117,7 +111,7 @@ class VOController:
         geometry = IRSimAdapter(planner=self.planner, safety_margin=self.safety_margin)
         robot_list = sim.robot_list
         positions = [geometry._extract_vec2(robot) for robot in robot_list]
-        velocities = [geometry._extract_vec2(robot, "velocity") for robot in robot_list]
+        velocities = [geometry._extract_world_velocity(robot) for robot in robot_list]
         radii = [geometry._extract_radius(robot) + self.safety_margin for robot in robot_list]
         goals = [
             geometry._extract_vec2(robot, "goal")
@@ -130,7 +124,7 @@ class VOController:
             obstacles.append(
                 {
                     "pos": geometry._extract_center(obstacle),
-                    "v": geometry._extract_vec2(obstacle, "velocity"),
+                    "v": geometry._extract_world_velocity(obstacle),
                     "radius": geometry._extract_radius(obstacle) + self.safety_margin,
                 }
             )
@@ -146,12 +140,16 @@ class VOController:
                 for other_id in range(len(robot_list))
                 if other_id != robot_id
             ]
-            commands[robot_id] = self.planner.select_velocity(
+            world_velocity = self.planner.select_velocity(
                 positions[robot_id],
                 velocities[robot_id],
                 radii[robot_id],
                 [*other_agents, *obstacles],
                 goals[robot_id],
+            )
+            commands[robot_id] = geometry._world_velocity_to_command(
+                robot_list[robot_id],
+                world_velocity,
             )
         return commands
 
@@ -160,14 +158,16 @@ class VOController:
 
 
 class DWAController:
-    """Run DWA for its supported single differential-drive robot."""
+    """Run DWA independently for each robot in a differential-drive team."""
 
     def __init__(self, env: Any, options: dict[str, Any]) -> None:
         from src.dwa import DWA
 
         robots = env.sim.robot_list
-        if len(robots) != 1 or robots[0].kinematics != "diff":
-            raise ValueError("DWA requires a scenario with exactly one differential-drive robot.")
+        if not robots or any(robot.kinematics != "diff" for robot in robots):
+            raise ValueError(
+                "DWA requires a scenario containing only differential-drive robots."
+            )
         self.planner = DWA(
             sampling_interval=float(env.sim.step_time),
             arrival_threshold=float(options.get("arrival_threshold", 0.2)),
@@ -175,8 +175,25 @@ class DWAController:
 
     def act(self, sim: Any, observation: dict[str, np.ndarray]) -> np.ndarray:
         del observation
-        command, _, _ = self.planner.step(sim)
-        return np.asarray(command, dtype=np.float64).reshape(1, 2)
+        commands = []
+        for robot_id in range(len(sim.robot_list)):
+            command, _, _ = self.planner.step(sim, robot_id=robot_id)
+            commands.append(np.asarray(command, dtype=np.float64).reshape(2))
+        return np.stack(commands)
+
+    def reset(self) -> None:
+        pass
+
+
+class HPSTNController:
+    """Adapt pretrained HPSTN actions to the benchmark's native commands."""
+
+    def __init__(self, env: Any, options: dict[str, Any]) -> None:
+        self.policy = options["policy"]
+
+    def act(self, sim: Any, observation: dict[str, np.ndarray]) -> np.ndarray:
+        normalized_actions = self.policy.act(observation)
+        return self.policy.native_actions(sim, normalized_actions)
 
     def reset(self) -> None:
         pass
@@ -287,6 +304,7 @@ def _register_builtin_methods() -> None:
     register_method("vo", VOController)
     register_method("dwa", DWAController)
     register_method("rlrvo", _rlrvo_controller)
+    register_method("hpstn", HPSTNController)
 
 
 _register_builtin_methods()

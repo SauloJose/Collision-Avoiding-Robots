@@ -8,7 +8,8 @@ The projection maps the result to linear and angular velocity commands while
 bounding the trajectory-tracking error.
 
 The implementation is `PyNHORCA` in `src/nhorca.py`. `entry.py` passes the
-planner to the shared `IRSimAdapter` in `src/adapter.py` with `Mode.NH`.
+planner to `IRSimAdapter` in `src/adapter.py` with `Mode.NH`, then advances the
+world through the shared `IRSimGymEnv` runner.
 NH-ORCA is distinct from S-ORCA: this entrypoint keeps goals in the real
 world frame and does not shift the effective center.
 
@@ -29,8 +30,7 @@ components) to load another compatible YAML world. Key parameters include
 `E_TRACK`, `T_MANEUVER`, `N_RAYS`, `P_AHV_MODE`, `W_MAX`, `WHEEL_BASE`, `T_H`,
 and `MAX_NEIGHBORS`.
 
-NH-ORCA runs as a direct IR-Sim planner. It does not need Gymnasium or RL
-training.
+NH-ORCA is a classical planner and does not require policy training.
 
 ## Original research and related software
 

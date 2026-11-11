@@ -8,8 +8,8 @@ rejects trajectories that collide with static or moving obstacles, and scores
 the remaining trajectories for goal heading, forward speed, and obstacle
 clearance. The first command of the best trajectory is sent to IR-Sim.
 
-The controller is implemented in `src/dwa.py`; `entry.py` connects it to IR-Sim
-and draws its selected predicted trajectory as a red dashed line.
+The controller is implemented in `src/dwa.py`; `entry.py` connects it to
+`IRSimGymEnv` and draws its selected predicted trajectory as a red dashed line.
 
 ## Run
 
@@ -34,8 +34,8 @@ well.
 
 The `DWA.step` interface currently controls robot 0 only and rejects a robot
 whose kinematics are not differential-drive. It returns a stop command if no
-collision-free sampled trajectory is found. This is a classical online
-controller; it does not use Gymnasium and does not require policy training.
+collision-free sampled trajectory is found. This is a classical online controller. It uses the shared Gymnasium simulator
+interface and does not require policy training.
 
 ## Original paper and reference implementation
 

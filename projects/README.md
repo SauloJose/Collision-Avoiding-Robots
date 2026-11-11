@@ -13,6 +13,7 @@ training.
 | `environments/benchmark/cenarioN/` | Benchmark environment variants grouped by scenario; `worlds/` holds reusable paper worlds. |
 | `environments/teste/` | Test YAMLs grouped by `homo` and `heter` robot teams. |
 | `src/gymnasium_env.py` (`IRSimGymEnv`) | Generic adapter translating an IR-Sim YAML world into the Gymnasium `reset()`/`step()` interface. |
+| `src/gymnasium_runner.py` (`run_gymnasium_policy`) | Shared episode loop that routes controller actions through `IRSimGymEnv`. |
 | `src/<planner>.py` or `src/nn/<policy>/` | Reusable algorithm implementation, organized around a planner/policy class. |
 | `src/adapter.py` (`IRSimAdapter`) | Adapts IR-Sim entities to existing ORCA-family/RVO planner APIs; distinct from the Gymnasium adapter. |
 | `src/nn/rlrvo/`, `src/nn/hpstn/` | Reusable RL policy classes, model support, runners, and tests. |
@@ -28,11 +29,9 @@ entrypoint under `projects/`; its reusable implementation is in
 
 The project folders include classical planners (VO, RVO, ORCA, S-ORCA,
 NH-ORCA, and DWA), learned methods (HPSTN and RL-RVO), environment
-preview/testing utilities, a benchmark CLI, and reserved scaffolds (`AVOCADO`,
-`DD_AVOCADO`, `Heter_CA`, and `V-RVO`). The reserved folders do not currently
-contain runnable implementations. The benchmark runner and its method
-limitations are documented in `src/bench/README.md`. The root README indexes
-the current project folders and links to the available guides.
+preview/testing utilities, and a benchmark CLI. The benchmark runner and its
+method limitations are documented in `src/bench/README.md`. The root README
+indexes the runnable projects and links to the available guides.
 
 ## Add a Reusable Planner or Policy
 
@@ -46,10 +45,11 @@ settings in `projects/<project>/entry.py`.
 For new Gymnasium-based projects, use `IRSimGymEnv` from
 `src/gymnasium_env.py`. Its name is **`IRSimGymEnv`**, not
 “IRSimGymAdapter”. `IRSimAdapter` in `src/adapter.py` is a different helper for
-existing ORCA-family and RVO planner APIs. Add a specialized environment
-wrapper only when the method requires custom observations, temporal history,
-action normalization, or action conversion. HPSTN's specialized
-implementation is `src/nn/hpstn/hpstn_gym_env.py` (`HPSTNGymEnv`).
+existing ORCA-family and RVO planner APIs. Supply an observation adapter to
+`IRSimGymEnv` when a method requires custom observations or temporal history;
+convert policy actions before passing them to its shared native action space.
+HPSTN's specialized observer is `src/nn/hpstn/hpstn_observation.py`
+(`HPSTNObservationAdapter`).
 
 Recommended layout:
 
@@ -58,7 +58,7 @@ src/nn/my_method/
     __init__.py
     policy.py           # MyPolicy class and inference
     trainer.py          # only for a trainable RL method
-    environment.py      # only for a specialized environment contract
+    observation.py      # only for method-specific observations
 projects/MyMethod_proj/
     README.md
     entry.py            # run/visualize the policy
@@ -255,11 +255,10 @@ and declare the spaces in `__init__`; do not copy the placeholders as a
 working implementation. To use the generic observation without conversion,
 use `IRSimGymEnv` directly rather than creating an empty wrapper class.
 
-The HPSTN project is a reference for a specialized adapter; see
-`src/nn/hpstn/hpstn_gym_env.py`. Its `HPSTNGymEnv` converts IR-Sim state and
-LiDAR into temporal features and constrains actions to the format expected by
-the checkpoint. Use this approach only when the architecture needs a
-specialized contract.
+The HPSTN project is a reference for a specialized observation adapter; see
+`src/nn/hpstn/hpstn_observation.py`. `HPSTNObservationAdapter` converts IR-Sim
+state and LiDAR into temporal features while the shared `IRSimGymEnv` retains
+ownership of the reset/step lifecycle.
 
 ## 3. Organize an RL Project
 

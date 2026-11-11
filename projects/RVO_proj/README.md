@@ -26,4 +26,5 @@ parameters via constants near the top of `entry.py`, not CLI arguments. Change
 ensure it uses holonomic robots. Tune `MAX_STEPS`, `DT`, `V_MAX`, `A_MAX`,
 `T_H`, `D_MAX`, and `N_SAMPLES` in that same file.
 
-RVO is a classical planner and does not require Gymnasium or policy training.
+RVO is a classical planner and does not require policy training; its
+entrypoint uses the shared `IRSimGymEnv` episode lifecycle.

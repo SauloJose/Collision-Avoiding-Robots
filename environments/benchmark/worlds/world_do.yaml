@@ -11,7 +11,7 @@ robot:
     kinematics: {name: diff}
     shape: {name: circle, radius: 0.2}
     vel_min: [0.0, -1.5]
-    vel_max: [1.5, 1.5]
+    vel_max: [1.0, 1.5]
     sensors:
       - name: lidar2d
         range_min: 0.0
@@ -26,7 +26,7 @@ obstacle:
     distribution: {name: circle, center: [5.0, 5.0, 0.0], radius: 2.5}
     kinematics: {name: omni}
     behavior: {name: rvo, target_roles: obstacle, loop: true}
-    vel_min: [-0.5, -0.5]
-    vel_max: [0.5, 0.5]
+    vel_min: [-1.0, -1.0]
+    vel_max: [1.0, 1.0]
     shape: {name: circle, radius: 0.2}
     color: 'r'

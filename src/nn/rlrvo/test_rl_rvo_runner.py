@@ -76,6 +76,16 @@ class PolicyKinematicsTests(unittest.TestCase):
         action = self._run_action(self._policy("omni"))
         self.assertAlmostEqual(float(np.linalg.norm(action)), 1.0)
 
+    def test_omni_world_velocity_is_converted_to_body_command(self):
+        policy = self._policy("omni")
+        robots = np.array([[0, 0, np.pi / 2, 5, 5, 0, 0, 0.3]], dtype=np.float64)
+        with patch(
+            "src.nn.rlrvo.rl_rvo_policy.predict_action",
+            return_value=np.array([1.0, 0.0]),
+        ):
+            action = policy._act_one(0, robots, np.zeros((1, 2)), np.empty((0, 5)))
+        np.testing.assert_allclose(action, [0.0, -1.0], atol=1e-6)
+
     def test_diff_forward_speed_is_capped_at_one_meter_per_second(self):
         action = self._run_action(self._policy("diff"))
         self.assertLessEqual(float(action[0]), 1.0)

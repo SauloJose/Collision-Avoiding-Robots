@@ -71,8 +71,21 @@ def get_world_velocity(robot, mode: str):
         return float(vel[0] * np.cos(theta)), float(vel[0] * np.sin(theta))
     if vel.size < 2:
         raise ValueError("A holonomic robot must expose two velocity components.")
-    # IR-Sim stores holonomic velocity directly in the world frame.
-    return float(vel[0]), float(vel[1])
+    theta = float(np.asarray(robot.state).reshape(-1)[2])
+    cosine, sine = np.cos(theta), np.sin(theta)
+    return (
+        float(cosine * vel[0] - sine * vel[1]),
+        float(sine * vel[0] + cosine * vel[1]),
+    )
+
+
+def world_velocity_to_omni_command(vx: float, vy: float, theta: float):
+    """Convert a world-frame velocity to IR-Sim's forward/lateral command."""
+    cosine, sine = np.cos(theta), np.sin(theta)
+    return (
+        float(cosine * vx + sine * vy),
+        float(-sine * vx + cosine * vy),
+    )
 
 
 def omni_to_diff(
@@ -104,7 +117,7 @@ def desired_velocity(position, goal, v_max, arrival_thresh):
 
 
 def build_self_state(
-    vx, vy, theta, gx, gy, px, py, radius, v_max=1.5, arrival_thresh=0.2
+    vx, vy, theta, gx, gy, px, py, radius, v_max=1.0, arrival_thresh=0.2
 ):
     """[vx, vy, vxd, vyd, theta, radius].
 

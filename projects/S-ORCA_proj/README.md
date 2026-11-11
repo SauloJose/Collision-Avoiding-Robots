@@ -24,8 +24,8 @@ world. `D_SCALE` controls the effective-center shift as a multiple of robot
 radius; `T_H`, `D_MAX`, `MAX_NEIGHBORS`, `V_MAX`, `A_MAX`, and `BASE_BIAS`
 control the ORCA layer and should be tuned for the selected scenario.
 
-This is a classical collision-avoidance planner, not an RL policy; no Gymnasium
-training is required.
+This is a classical collision-avoidance planner, not an RL policy; it uses the
+shared `IRSimGymEnv` episode lifecycle and requires no training.
 
 ## Original research and software
 

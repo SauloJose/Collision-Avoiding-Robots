@@ -48,9 +48,11 @@ def main() -> None:
             info: dict[str, object] = {}
 
             for steps in range(1, args.max_steps + 1):
-                observation, reward, terminated, truncated, info = env.step(
-                    checkpoint.act(observation)
+                actions = checkpoint.native_actions(
+                    env.sim,
+                    checkpoint.act(observation),
                 )
+                observation, reward, terminated, truncated, info = env.step(actions)
                 total_reward += reward
                 if terminated or truncated:
                     break

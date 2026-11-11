@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, Protocol
 
 import gymnasium as gym
 import irsim
@@ -16,6 +16,16 @@ RewardFunction = Callable[
     [Observation, np.ndarray, Observation, bool, bool, dict[str, Any]],
     float,
 ]
+
+
+class ObservationAdapter(Protocol):
+    """Convert canonical IR-Sim state into a policy-specific observation."""
+
+    observation_space: spaces.Space
+
+    def reset(self, sim: Any) -> None: ...
+
+    def observe(self, sim: Any, observation: Observation) -> Observation: ...
 
 
 def default_reward_function(
@@ -51,7 +61,8 @@ class IRSimGymEnv(gym.Env):
 
     Actions are native IR-Sim velocity commands with shape ``(robots, 2)``.
     For differential-drive robots the columns are linear and angular speed;
-    for holonomic robots they are x and y velocity.
+    for holonomic robots they are forward and lateral body-frame velocity.
+    Observation velocities are always expressed in world coordinates.
     """
 
     metadata = {"render_modes": ["human"], "render_fps": 10}
@@ -66,6 +77,7 @@ class IRSimGymEnv(gym.Env):
         arrival_threshold: float = 0.2,
         seed: int | None = None,
         reward_function: RewardFunction = default_reward_function,
+        observation_adapter: ObservationAdapter | None = None,
     ) -> None:
         super().__init__()
         if render_mode not in (None, "human"):
@@ -85,6 +97,7 @@ class IRSimGymEnv(gym.Env):
         self.max_episode_steps = max_episode_steps
         self.arrival_threshold = arrival_threshold
         self.reward_function = reward_function
+        self.observation_adapter = observation_adapter
         self.sim = self._make_sim(seed)
         self._episode_steps = 0
         self._has_reset = False
@@ -93,6 +106,8 @@ class IRSimGymEnv(gym.Env):
         if self._robot_count == 0:
             self.close()
             raise ValueError("The IR-Sim environment must contain at least one robot.")
+        if self.observation_adapter is not None:
+            self.observation_adapter.reset(self.sim)
 
         low = np.empty((self._robot_count, 2), dtype=np.float32)
         high = np.empty_like(low)
@@ -103,7 +118,7 @@ class IRSimGymEnv(gym.Env):
 
         self.action_space = spaces.Box(low=low, high=high, dtype=np.float32)
         observation_limit = np.finfo(np.float32).max
-        self.observation_space = spaces.Dict(
+        self._base_observation_space = spaces.Dict(
             {
                 "robots": spaces.Box(
                     low=-observation_limit,
@@ -119,13 +134,34 @@ class IRSimGymEnv(gym.Env):
                 ),
             }
         )
-        self._previous_observation: Observation = self._observation()
+        self.observation_space = (
+            self._base_observation_space
+            if observation_adapter is None
+            else observation_adapter.observation_space
+        )
+        self._previous_observation = self._observation()
+        if self.observation_adapter is not None:
+            self._adapt_observation(self._previous_observation)
+
+    def _adapt_observation(self, observation: Observation) -> Observation:
+        if self.observation_adapter is None:
+            return observation
+        return self.observation_adapter.observe(self.sim, observation)
 
     def _make_sim(self, seed: int | None = None):
         options: dict[str, Any] = {"disable_all_plot": self.render_mode is None}
         if seed is not None:
             options["seed"] = seed
-        return irsim.make(str(self.environment_path), **options)
+        sim = irsim.make(str(self.environment_path), **options)
+        scenario_dir = self.environment_path.parent
+        if (
+            scenario_dir.name.startswith("cenario")
+            and scenario_dir.parent.name == "benchmark"
+        ):
+            from src.bench.labels import label_benchmark_robots
+
+            label_benchmark_robots(sim)
+        return sim
 
     def _restart_sim(self, seed: int | None) -> None:
         if seed is None:
@@ -145,7 +181,9 @@ class IRSimGymEnv(gym.Env):
         robots = np.zeros((self._robot_count, 8), dtype=np.float32)
         for robot_id, robot in enumerate(self.sim.robot_list):
             state = np.asarray(robot.state, dtype=np.float64).reshape(-1)
-            velocity_value = getattr(robot, "velocity", None)
+            velocity_value = getattr(robot, "velocity_xy", None)
+            if velocity_value is None:
+                velocity_value = getattr(robot, "velocity", None)
             velocity = (
                 np.zeros(2, dtype=np.float64)
                 if velocity_value is None
@@ -177,7 +215,10 @@ class IRSimGymEnv(gym.Env):
                 vertices = np.asarray(vertices, dtype=np.float64)
                 if vertices.ndim == 2 and vertices.shape[0] == 2 and vertices.shape[1] >= 3:
                     center = vertices.mean(axis=1)
-            velocity = np.asarray(info.velocity, dtype=np.float64).reshape(-1)
+            velocity_value = getattr(obstacle, "velocity_xy", None)
+            if velocity_value is None:
+                velocity_value = info.velocity
+            velocity = np.asarray(velocity_value, dtype=np.float64).reshape(-1)
             obstacles[obstacle_id] = (
                 center[0],
                 center[1],
@@ -217,9 +258,12 @@ class IRSimGymEnv(gym.Env):
             self._restart_sim(seed)
         self._has_reset = True
         self._episode_steps = 0
-        observation = self._observation()
+        base_observation = self._observation()
+        if self.observation_adapter is not None:
+            self.observation_adapter.reset(self.sim)
+        observation = self._adapt_observation(base_observation)
         self._previous_observation = {
-            name: values.copy() for name, values in observation.items()
+            name: values.copy() for name, values in base_observation.items()
         }
         return observation, {"seed": seed}
 
@@ -254,7 +298,8 @@ class IRSimGymEnv(gym.Env):
         simulation_done = bool(self.sim.done())
         terminated = success or collision or simulation_done
         truncated = self._episode_steps >= self.max_episode_steps and not terminated
-        observation = self._observation()
+        base_observation = self._observation()
+        observation = self._adapt_observation(base_observation)
         info = {
             "is_success": success,
             "collision": collision,
@@ -270,7 +315,7 @@ class IRSimGymEnv(gym.Env):
             values.copy(),
             {
                 name: array.copy()
-                for name, array in observation.items()
+                for name, array in base_observation.items()
             },
             terminated,
             truncated,
@@ -285,7 +330,7 @@ class IRSimGymEnv(gym.Env):
         if not np.isfinite(reward):
             raise ValueError("The reward function must return a finite scalar.")
         self._previous_observation = {
-            name: array.copy() for name, array in observation.items()
+            name: array.copy() for name, array in base_observation.items()
         }
         return observation, reward, terminated, truncated, info
 

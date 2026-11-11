@@ -35,7 +35,7 @@ The main ORCA core is in `src/orca.py`, with the `PyORCA` class. IR-Sim integrat
 ├── src/
 │   ├── adapter.py      # adapter between IR-Sim and the planners
 │   ├── gymnasium_env.py # Gymnasium wrapper around IR-Sim YAML environments
-│   ├── gymnasium_runner.py
+│   ├── gymnasium_runner.py # shared Gymnasium episode lifecycle
 │   ├── orca.py         # ORCA core / PyORCA
 │   ├── rvo.py          # RVO implementation
 │   ├── vo.py           # VO implementation
@@ -44,7 +44,7 @@ The main ORCA core is in `src/orca.py`, with the `PyORCA` class. IR-Sim integrat
 │   ├── dwa.py          # Dynamic Window Approach controller and IR-Sim adapter
 │   ├── bench/          # reusable benchmark runner, controllers, and metrics
 │   ├── nn/
-│   │   ├── hpstn/      # reusable HPSTN policy, environment, trainer, and runner
+│   │   ├── hpstn/      # reusable HPSTN policy, observation adapter, and trainer
 │   │   └── rlrvo/      # reusable RL-RVO policy, observations, and runner
 │   └── ...
 ├── projects/
@@ -248,14 +248,16 @@ The continuous action is a NumPy array with shape `(number_of_robots, 2)`. For h
 The `entry.py` files run or visualize the final planner/policy directly in
 IR-Sim. `entryGym.py` is for training; HPSTN currently has a PPO trainer.
 RL-RVO currently runs a pretrained checkpoint and does not provide a trainer.
-Classical planners such as VO, RVO, ORCA, NH-ORCA, S-ORCA, and DWA use direct
-simulation entrypoints and do not need training entrypoints.
+Classical planners such as VO, RVO, ORCA, NH-ORCA, S-ORCA, and DWA use
+`IRSimGymEnv` for their shared simulation lifecycle and do not need training
+entrypoints.
 
 The reusable general-purpose Gymnasium adapter is
 [`src/gymnasium_env.py`](src/gymnasium_env.py) (`IRSimGymEnv`), which exposes
 IR-Sim robot/obstacle observations and native actions. It can be instantiated
 directly by future RL or VO-based algorithms; project-specific wrappers such
-as HPSTNGymEnv can adapt its observations without duplicating simulation. Pass
+as HPSTNObservationAdapter can adapt its observations without duplicating
+simulation. Pass
 `reward_function=...` to `IRSimGymEnv` to supply an algorithm-specific reward
 callback; the default progress/success/collision reward remains available.
 
@@ -265,8 +267,8 @@ Train HPSTN from the repository root with:
 python projects\HPSTN_proj\entryGym.py --world environments\teste\homo\circular\non_holonomic\objects\none\homo_env_2.yaml --total-steps 1200000
 ```
 
-RL training entrypoints use Gymnasium to interact with IR-Sim; they are distinct
-from the direct IR-Sim `entry.py` inference/visualization runners. See the
+RL training entrypoints use Gymnasium to interact with IR-Sim; inference and
+visualization entrypoints use the same simulator interface. See the
 [HPSTN guide](src/nn/hpstn/README.md) for training options and how to
 open a resulting checkpoint in IR-Sim.
 
@@ -320,8 +322,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [2.0, 2.0, 0.0]
     goal: [18.0, 18.0, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [0.5, 0.5]
+    vel_min: [-0.5, -0.5]
     color: 'blue'
 ```
 
@@ -341,7 +343,7 @@ In addition to running with IR-Sim, the planner core can be used directly in Pyt
 import numpy as np
 from src.orca import PyORCA
 
-planner = PyORCA(dt=0.1, v_max=1.0, a_max=20.5, t_h=1.5)
+planner = PyORCA(dt=0.1, v_max=0.5, a_max=20.5, t_h=1.5)
 
 velocities = planner.compute_velocities(
     positions=np.array([[1.0, 1.0], [3.0, 3.0]]),

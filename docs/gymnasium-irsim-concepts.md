@@ -80,9 +80,11 @@ finally:
 The `observation_space` is a `gymnasium.spaces.Dict`:
 
 - `observation["robots"]`: an `(n_robots, 8)` matrix containing position
-  `(x, y)`, heading, goal `(goal_x, goal_y)`, current velocity, and radius.
+  `(x, y)`, heading, goal `(goal_x, goal_y)`, current translational velocity
+  `(vx, vy)` in world coordinates, and radius.
 - `observation["obstacles"]`: an `(n_obstacles, 5)` matrix containing center
-  `(x, y)`, velocity `(vx, vy)`, and bounding radius.
+  `(x, y)`, translational velocity `(vx, vy)` in world coordinates, and
+  bounding radius.
 
 Polygons are represented by their centroid, velocity, and bounding radius;
 their vertices are not included in the observation. If a planner needs the
@@ -95,8 +97,14 @@ extended.
 The `action_space` is a continuous `Box` with shape `(n_robots, 2)`. Its bounds
 come from each robot's `vel_min` and `vel_max` values in the YAML:
 
-- holonomic robot: `(vx, vy)`;
+- holonomic robot: `(v_forward, v_lateral)` in the robot body frame;
 - differential-drive robot: `(v, omega)`, linear and angular velocity.
+
+IR-Sim's `omni` kinematics interprets its two native action components as
+forward and lateral velocity in the robot body frame. Planners that calculate
+world-frame velocities must convert them before calling `env.step()`. The
+shared `IRSimAdapter` and the built-in benchmark controllers perform that
+conversion.
 
 An action with values outside the limits, an incompatible shape, or non-finite
 values is rejected. If a planner returns IR-Sim commands as a list of column
@@ -173,15 +181,16 @@ cost and variability.
 An algorithm that already accepts IR-Sim can be kept as is. At each iteration,
 the planner calculates its actions, and the wrapper applies them through
 `step()`. For holonomic or differential-drive planners that already use
-`IRSimAdapter`, use [`src/gymnasium_runner.py`](../src/gymnasium_runner.py):
+`IRSimAdapter`, use the shared episode runner:
 
 ```python
 from pathlib import Path
 
 from src.adapter import IRSimAdapter
 from src.gymnasium_env import IRSimGymEnv
-from src.gymnasium_runner import run_adapter_policy
+from src.gymnasium_runner import run_gymnasium_policy
 from src.orca import PyORCA
+import numpy as np
 
 env = IRSimGymEnv(
     Path("environments/teste/homo/circular/holonomic/objects/none/homo_env_2.yaml"),
@@ -190,19 +199,24 @@ env = IRSimGymEnv(
 )
 planner = PyORCA(
     dt=0.1,
-    v_max=1.0,
+    v_max=0.5,
     a_max=20.5,
     t_h=1.5,
     d_max=6.0,
     max_neighbors=10,
 )
 adapter = IRSimAdapter(planner=planner)
-run_adapter_policy(env, adapter, max_steps=1500, seed=123)
+
+def act(sim, observation):
+    del observation
+    commands, _ = adapter.step(sim)
+    return np.stack([np.asarray(command).reshape(2) for command in commands])
+
+run_gymnasium_policy(env, act, max_steps=1500, seed=123)
 ```
 
-The runner calls `adapter.step(env.sim)` to reuse the existing data adapter,
-then sends the resulting commands through `env.step(action)`. The external
-episode loop and contract are Gymnasium, but a planner can still inspect the
+The runner sends every action through `env.step(action)` and owns reset,
+termination, rendering, and closure. Existing adapters can still inspect the
 IR-Sim object for richer data, such as obstacle vertices.
 
 For a planner written directly against Gymnasium observations/actions, use the
@@ -222,13 +236,11 @@ action limits are appropriate. For example, a differential-drive planner
 cannot be applied directly to a scenario configured for holonomic commands
 without a validated control conversion.
 
-HPSTN's `entryGym.py` trains its PPO actor-critic using `HPSTNGymEnv`, while
-`entry.py` runs a selected trained checkpoint in IR-Sim. RL-RVO is also an RL
-project, but its policy/network and trainer are not present yet, so its
-`entryGym.py` reports that training is unavailable rather than running a
-misleading zero-action smoke test. The VO, RVO, ORCA, NH-ORCA, S-ORCA, and DWA
-projects use their direct IR-Sim `entry.py` runners and do not need Gymnasium
-training entrypoints.
+HPSTN's `entryGym.py` trains its PPO actor-critic using `IRSimGymEnv` with
+`HPSTNObservationAdapter`, while `entry.py` runs a selected trained checkpoint.
+RL-RVO provides pretrained inference without a trainer. VO, RVO, ORCA,
+NH-ORCA, S-ORCA, and DWA use the shared `IRSimGymEnv` lifecycle through their
+project entrypoints and do not need training entrypoints.
 
 ## Creating a Benchmark
 
@@ -274,7 +286,7 @@ try:
         env.reset(seed=seed)
         planner = PyORCA(
             dt=0.1,
-            v_max=1.0,
+            v_max=0.5,
             a_max=20.5,
             t_h=1.5,
             d_max=6.0,

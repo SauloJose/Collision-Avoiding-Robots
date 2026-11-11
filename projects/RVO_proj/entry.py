@@ -5,7 +5,6 @@ This runner uses the same IRSimAdapter as the other planners (Mode.RVO).
 
 import sys
 from pathlib import Path
-import numpy as np
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
 if str(ROOT_DIR) not in sys.path:
@@ -47,14 +46,20 @@ DEFAULT_RADIUS    = 0.3
 SAFETY_MARGIN     = 0.1
 ARRIVAL_THRESHOLD = 0.1
 
-import irsim
 from src.rvo import PyRVO
 from src.adapter import IRSimAdapter, Mode
+from src.gymnasium_env import IRSimGymEnv
+from src.gymnasium_runner import run_gymnasium_policy
 
 
 # --- EXECUTION ---
-env = irsim.make(ENV_NAME)
-env.set_title(f"RVO Simulation - {NUM_ROBOTS} ROBOTS")
+env = IRSimGymEnv(
+    ENV_NAME,
+    render_mode="human",
+    render_interval=RENDER_TIME,
+    max_episode_steps=MAX_STEPS,
+    arrival_threshold=ARRIVAL_THRESHOLD,
+)
 
 # 1. Pure RVO core (simulator-independent)
 planner = PyRVO(
@@ -75,16 +80,12 @@ adapter = IRSimAdapter(
     mode=Mode.RVO,
 )
 
-# 3. Main loop
-for step in range(MAX_STEPS):
-    actions, all_arrived = adapter.step(env)
-
-    env.step(action=actions)
-    env.render(RENDER_TIME)
-
-    if all_arrived:
-        print(f"All robots reached their goals in {step} steps!")
-        break
-
-env.end()
+result = run_gymnasium_policy(
+    env,
+    adapter.act,
+    max_steps=MAX_STEPS,
+    title=f"RVO Simulation - {NUM_ROBOTS} ROBOTS",
+)
+if result.info.get("is_success"):
+    print(f"All robots reached their goals in {result.steps} steps!")
 print("\nSimulation finished!")

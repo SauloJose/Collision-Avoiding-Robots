@@ -13,8 +13,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [35.71, 19.0, 0.0]
     goal: [2.29, 19.0, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'g'
     plot:
       show_trajectory: false
@@ -25,8 +25,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [35.677, 20.0492, 0.0]
     goal: [2.323, 17.9508, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'b'
     plot:
       show_trajectory: false
@@ -37,8 +37,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [35.5782, 21.0943, 0.0]
     goal: [2.4218, 16.9057, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'r'
     plot:
       show_trajectory: false
@@ -49,8 +49,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [35.414, 22.1311, 0.0]
     goal: [2.586, 15.8689, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'c'
     plot:
       show_trajectory: false
@@ -61,8 +61,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [35.185, 23.1556, 0.0]
     goal: [2.815, 14.8444, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'm'
     plot:
       show_trajectory: false
@@ -73,8 +73,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [34.8922, 24.1637, 0.0]
     goal: [3.1078, 13.8363, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'y'
     plot:
       show_trajectory: false
@@ -85,8 +85,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [34.5366, 25.1514, 0.0]
     goal: [3.4634, 12.8486, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'orange'
     plot:
       show_trajectory: false
@@ -97,8 +97,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [34.1197, 26.1148, 0.0]
     goal: [3.8803, 11.8852, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'purple'
     plot:
       show_trajectory: false
@@ -109,8 +109,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [33.6431, 27.0501, 0.0]
     goal: [4.3569, 10.9499, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'black'
     plot:
       show_trajectory: false
@@ -121,8 +121,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [33.1087, 27.9537, 0.0]
     goal: [4.8913, 10.0463, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'pink'
     plot:
       show_trajectory: false
@@ -133,8 +133,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [32.5187, 28.8219, 0.0]
     goal: [5.4813, 9.1781, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'brown'
     plot:
       show_trajectory: false
@@ -145,8 +145,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [31.8753, 29.6514, 0.0]
     goal: [6.1247, 8.3486, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'gray'
     plot:
       show_trajectory: false
@@ -157,8 +157,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [31.1811, 30.4388, 0.0]
     goal: [6.8189, 7.5612, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'olive'
     plot:
       show_trajectory: false
@@ -169,8 +169,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [30.4388, 31.1811, 0.0]
     goal: [7.5612, 6.8189, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'cyan'
     plot:
       show_trajectory: false
@@ -181,8 +181,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [29.6514, 31.8753, 0.0]
     goal: [8.3486, 6.1247, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'darkblue'
     plot:
       show_trajectory: false
@@ -193,8 +193,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [28.8219, 32.5187, 0.0]
     goal: [9.1781, 5.4813, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'darkgreen'
     plot:
       show_trajectory: false
@@ -205,8 +205,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [27.9537, 33.1087, 0.0]
     goal: [10.0463, 4.8913, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'crimson'
     plot:
       show_trajectory: false
@@ -217,8 +217,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [27.0501, 33.6431, 0.0]
     goal: [10.9499, 4.3569, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'gold'
     plot:
       show_trajectory: false
@@ -229,8 +229,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [26.1148, 34.1197, 0.0]
     goal: [11.8852, 3.8803, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'violet'
     plot:
       show_trajectory: false
@@ -241,8 +241,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [25.1514, 34.5366, 0.0]
     goal: [12.8486, 3.4634, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'indigo'
     plot:
       show_trajectory: false
@@ -253,8 +253,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [24.1637, 34.8922, 0.0]
     goal: [13.8363, 3.1078, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'teal'
     plot:
       show_trajectory: false
@@ -265,8 +265,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [23.1556, 35.185, 0.0]
     goal: [14.8444, 2.815, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'lime'
     plot:
       show_trajectory: false
@@ -277,8 +277,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [22.1311, 35.414, 0.0]
     goal: [15.8689, 2.586, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'coral'
     plot:
       show_trajectory: false
@@ -289,8 +289,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [21.0943, 35.5782, 0.0]
     goal: [16.9057, 2.4218, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'khaki'
     plot:
       show_trajectory: false
@@ -301,8 +301,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [20.0492, 35.677, 0.0]
     goal: [17.9508, 2.323, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'magenta'
     plot:
       show_trajectory: false
@@ -313,8 +313,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [19.0, 35.71, 0.0]
     goal: [19.0, 2.29, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'navy'
     plot:
       show_trajectory: false
@@ -325,8 +325,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [17.9508, 35.677, 0.0]
     goal: [20.0492, 2.323, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'salmon'
     plot:
       show_trajectory: false
@@ -337,8 +337,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [16.9057, 35.5782, 0.0]
     goal: [21.0943, 2.4218, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'turquoise'
     plot:
       show_trajectory: false
@@ -349,8 +349,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [15.8689, 35.414, 0.0]
     goal: [22.1311, 2.586, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'plum'
     plot:
       show_trajectory: false
@@ -361,8 +361,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [14.8444, 35.185, 0.0]
     goal: [23.1556, 2.815, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'maroon'
     plot:
       show_trajectory: false
@@ -373,8 +373,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [13.8363, 34.8922, 0.0]
     goal: [24.1637, 3.1078, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'orchid'
     plot:
       show_trajectory: false
@@ -385,8 +385,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [12.8486, 34.5366, 0.0]
     goal: [25.1514, 3.4634, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'tan'
     plot:
       show_trajectory: false
@@ -397,8 +397,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [11.8852, 34.1197, 0.0]
     goal: [26.1148, 3.8803, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'sienna'
     plot:
       show_trajectory: false
@@ -409,8 +409,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [10.9499, 33.6431, 0.0]
     goal: [27.0501, 4.3569, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'skyblue'
     plot:
       show_trajectory: false
@@ -421,8 +421,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [10.0463, 33.1087, 0.0]
     goal: [27.9537, 4.8913, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'chocolate'
     plot:
       show_trajectory: false
@@ -433,8 +433,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [9.1781, 32.5187, 0.0]
     goal: [28.8219, 5.4813, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'peru'
     plot:
       show_trajectory: false
@@ -445,8 +445,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [8.3486, 31.8753, 0.0]
     goal: [29.6514, 6.1247, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'darkred'
     plot:
       show_trajectory: false
@@ -457,8 +457,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [7.5612, 31.1811, 0.0]
     goal: [30.4388, 6.8189, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'darkcyan'
     plot:
       show_trajectory: false
@@ -469,8 +469,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [6.8189, 30.4388, 0.0]
     goal: [31.1811, 7.5612, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'lawngreen'
     plot:
       show_trajectory: false
@@ -481,8 +481,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [6.1247, 29.6514, 0.0]
     goal: [31.8753, 8.3486, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'deeppink'
     plot:
       show_trajectory: false
@@ -493,8 +493,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [5.4813, 28.8219, 0.0]
     goal: [32.5187, 9.1781, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'g'
     plot:
       show_trajectory: false
@@ -505,8 +505,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [4.8913, 27.9537, 0.0]
     goal: [33.1087, 10.0463, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'b'
     plot:
       show_trajectory: false
@@ -517,8 +517,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [4.3569, 27.0501, 0.0]
     goal: [33.6431, 10.9499, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'r'
     plot:
       show_trajectory: false
@@ -529,8 +529,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [3.8803, 26.1148, 0.0]
     goal: [34.1197, 11.8852, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'c'
     plot:
       show_trajectory: false
@@ -541,8 +541,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [3.4634, 25.1514, 0.0]
     goal: [34.5366, 12.8486, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'm'
     plot:
       show_trajectory: false
@@ -553,8 +553,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [3.1078, 24.1637, 0.0]
     goal: [34.8922, 13.8363, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'y'
     plot:
       show_trajectory: false
@@ -565,8 +565,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [2.815, 23.1556, 0.0]
     goal: [35.185, 14.8444, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'orange'
     plot:
       show_trajectory: false
@@ -577,8 +577,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [2.586, 22.1311, 0.0]
     goal: [35.414, 15.8689, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'purple'
     plot:
       show_trajectory: false
@@ -589,8 +589,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [2.4218, 21.0943, 0.0]
     goal: [35.5782, 16.9057, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'black'
     plot:
       show_trajectory: false
@@ -601,8 +601,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [2.323, 20.0492, 0.0]
     goal: [35.677, 17.9508, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'pink'
     plot:
       show_trajectory: false
@@ -613,8 +613,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [2.29, 19.0, 0.0]
     goal: [35.71, 19.0, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'brown'
     plot:
       show_trajectory: false
@@ -625,8 +625,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [2.323, 17.9508, 0.0]
     goal: [35.677, 20.0492, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'gray'
     plot:
       show_trajectory: false
@@ -637,8 +637,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [2.4218, 16.9057, 0.0]
     goal: [35.5782, 21.0943, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'olive'
     plot:
       show_trajectory: false
@@ -649,8 +649,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [2.586, 15.8689, 0.0]
     goal: [35.414, 22.1311, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'cyan'
     plot:
       show_trajectory: false
@@ -661,8 +661,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [2.815, 14.8444, 0.0]
     goal: [35.185, 23.1556, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'darkblue'
     plot:
       show_trajectory: false
@@ -673,8 +673,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [3.1078, 13.8363, 0.0]
     goal: [34.8922, 24.1637, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'darkgreen'
     plot:
       show_trajectory: false
@@ -685,8 +685,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [3.4634, 12.8486, 0.0]
     goal: [34.5366, 25.1514, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'crimson'
     plot:
       show_trajectory: false
@@ -697,8 +697,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [3.8803, 11.8852, 0.0]
     goal: [34.1197, 26.1148, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'gold'
     plot:
       show_trajectory: false
@@ -709,8 +709,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [4.3569, 10.9499, 0.0]
     goal: [33.6431, 27.0501, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'violet'
     plot:
       show_trajectory: false
@@ -721,8 +721,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [4.8913, 10.0463, 0.0]
     goal: [33.1087, 27.9537, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'indigo'
     plot:
       show_trajectory: false
@@ -733,8 +733,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [5.4813, 9.1781, 0.0]
     goal: [32.5187, 28.8219, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'teal'
     plot:
       show_trajectory: false
@@ -745,8 +745,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [6.1247, 8.3486, 0.0]
     goal: [31.8753, 29.6514, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'lime'
     plot:
       show_trajectory: false
@@ -757,8 +757,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [6.8189, 7.5612, 0.0]
     goal: [31.1811, 30.4388, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'coral'
     plot:
       show_trajectory: false
@@ -769,8 +769,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [7.5612, 6.8189, 0.0]
     goal: [30.4388, 31.1811, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'khaki'
     plot:
       show_trajectory: false
@@ -781,8 +781,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [8.3486, 6.1247, 0.0]
     goal: [29.6514, 31.8753, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'magenta'
     plot:
       show_trajectory: false
@@ -793,8 +793,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [9.1781, 5.4813, 0.0]
     goal: [28.8219, 32.5187, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'navy'
     plot:
       show_trajectory: false
@@ -805,8 +805,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [10.0463, 4.8913, 0.0]
     goal: [27.9537, 33.1087, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'salmon'
     plot:
       show_trajectory: false
@@ -817,8 +817,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [10.9499, 4.3569, 0.0]
     goal: [27.0501, 33.6431, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'turquoise'
     plot:
       show_trajectory: false
@@ -829,8 +829,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [11.8852, 3.8803, 0.0]
     goal: [26.1148, 34.1197, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'plum'
     plot:
       show_trajectory: false
@@ -841,8 +841,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [12.8486, 3.4634, 0.0]
     goal: [25.1514, 34.5366, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'maroon'
     plot:
       show_trajectory: false
@@ -853,8 +853,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [13.8363, 3.1078, 0.0]
     goal: [24.1637, 34.8922, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'orchid'
     plot:
       show_trajectory: false
@@ -865,8 +865,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [14.8444, 2.815, 0.0]
     goal: [23.1556, 35.185, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'tan'
     plot:
       show_trajectory: false
@@ -877,8 +877,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [15.8689, 2.586, 0.0]
     goal: [22.1311, 35.414, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'sienna'
     plot:
       show_trajectory: false
@@ -889,8 +889,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [16.9057, 2.4218, 0.0]
     goal: [21.0943, 35.5782, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'skyblue'
     plot:
       show_trajectory: false
@@ -901,8 +901,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [17.9508, 2.323, 0.0]
     goal: [20.0492, 35.677, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'chocolate'
     plot:
       show_trajectory: false
@@ -913,8 +913,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [19.0, 2.29, 0.0]
     goal: [19.0, 35.71, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'peru'
     plot:
       show_trajectory: false
@@ -925,8 +925,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [20.0492, 2.323, 0.0]
     goal: [17.9508, 35.677, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'darkred'
     plot:
       show_trajectory: false
@@ -937,8 +937,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [21.0943, 2.4218, 0.0]
     goal: [16.9057, 35.5782, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'darkcyan'
     plot:
       show_trajectory: false
@@ -949,8 +949,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [22.1311, 2.586, 0.0]
     goal: [15.8689, 35.414, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'lawngreen'
     plot:
       show_trajectory: false
@@ -961,8 +961,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [23.1556, 2.815, 0.0]
     goal: [14.8444, 35.185, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'deeppink'
     plot:
       show_trajectory: false
@@ -973,8 +973,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [24.1637, 3.1078, 0.0]
     goal: [13.8363, 34.8922, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'g'
     plot:
       show_trajectory: false
@@ -985,8 +985,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [25.1514, 3.4634, 0.0]
     goal: [12.8486, 34.5366, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'b'
     plot:
       show_trajectory: false
@@ -997,8 +997,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [26.1148, 3.8803, 0.0]
     goal: [11.8852, 34.1197, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'r'
     plot:
       show_trajectory: false
@@ -1009,8 +1009,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [27.0501, 4.3569, 0.0]
     goal: [10.9499, 33.6431, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'c'
     plot:
       show_trajectory: false
@@ -1021,8 +1021,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [27.9537, 4.8913, 0.0]
     goal: [10.0463, 33.1087, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'm'
     plot:
       show_trajectory: false
@@ -1033,8 +1033,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [28.8219, 5.4813, 0.0]
     goal: [9.1781, 32.5187, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'y'
     plot:
       show_trajectory: false
@@ -1045,8 +1045,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [29.6514, 6.1247, 0.0]
     goal: [8.3486, 31.8753, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'orange'
     plot:
       show_trajectory: false
@@ -1057,8 +1057,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [30.4388, 6.8189, 0.0]
     goal: [7.5612, 31.1811, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'purple'
     plot:
       show_trajectory: false
@@ -1069,8 +1069,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [31.1811, 7.5612, 0.0]
     goal: [6.8189, 30.4388, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'black'
     plot:
       show_trajectory: false
@@ -1081,8 +1081,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [31.8753, 8.3486, 0.0]
     goal: [6.1247, 29.6514, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'pink'
     plot:
       show_trajectory: false
@@ -1093,8 +1093,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [32.5187, 9.1781, 0.0]
     goal: [5.4813, 28.8219, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'brown'
     plot:
       show_trajectory: false
@@ -1105,8 +1105,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [33.1087, 10.0463, 0.0]
     goal: [4.8913, 27.9537, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'gray'
     plot:
       show_trajectory: false
@@ -1117,8 +1117,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [33.6431, 10.9499, 0.0]
     goal: [4.3569, 27.0501, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'olive'
     plot:
       show_trajectory: false
@@ -1129,8 +1129,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [34.1197, 11.8852, 0.0]
     goal: [3.8803, 26.1148, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'cyan'
     plot:
       show_trajectory: false
@@ -1141,8 +1141,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [34.5366, 12.8486, 0.0]
     goal: [3.4634, 25.1514, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'darkblue'
     plot:
       show_trajectory: false
@@ -1153,8 +1153,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [34.8922, 13.8363, 0.0]
     goal: [3.1078, 24.1637, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'darkgreen'
     plot:
       show_trajectory: false
@@ -1165,8 +1165,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [35.185, 14.8444, 0.0]
     goal: [2.815, 23.1556, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'crimson'
     plot:
       show_trajectory: false
@@ -1177,8 +1177,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [35.414, 15.8689, 0.0]
     goal: [2.586, 22.1311, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'gold'
     plot:
       show_trajectory: false
@@ -1189,8 +1189,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [35.5782, 16.9057, 0.0]
     goal: [2.4218, 21.0943, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'violet'
     plot:
       show_trajectory: false
@@ -1201,8 +1201,8 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [35.677, 17.9508, 0.0]
     goal: [2.323, 20.0492, 0.0]
-    vel_max: [1.5, 1.5]
-    vel_min: [-1.5, -1.5]
+    vel_max: [1.0, 1.0]
+    vel_min: [-1.0, -1.0]
     color: 'indigo'
     plot:
       show_trajectory: false

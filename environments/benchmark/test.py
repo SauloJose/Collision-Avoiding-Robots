@@ -1,10 +1,17 @@
 import argparse
 from pathlib import Path
+import sys
 
 import irsim
 
 BENCHMARK_DIR = Path(__file__).resolve().parent
-DEFAULT_ENVIRONMENT = BENCHMARK_DIR / "cenario6" / "env6.yaml"
+ROOT_DIR = BENCHMARK_DIR.parents[1]
+if str(ROOT_DIR) not in sys.path:
+    sys.path.insert(0, str(ROOT_DIR))
+
+from src.bench.labels import label_benchmark_robots
+
+DEFAULT_ENVIRONMENT = BENCHMARK_DIR / "cenario3" / "env3.yaml"
 
 
 def main() -> None:
@@ -25,13 +32,11 @@ def main() -> None:
 
     env = irsim.make(str(environment_path))
     try:
-        if environment_path.name.lower() == "env6.yaml":
-            goal_labels = ["g6", "g7", "g1", "g5", "g3", "g4", "g8", "g2"]
-            for index, (robot, goal_label) in enumerate(
-                zip(env.robot_list, goal_labels), start=1
-            ):
-                robot.set_text(f"r{index}")
-                robot.set_goal_text(goal_label)
+        if (
+            environment_path.parent.name.startswith("cenario")
+            and environment_path.parent.parent == BENCHMARK_DIR
+        ):
+            label_benchmark_robots(env)
 
         for _ in range(1000):
             env.step()

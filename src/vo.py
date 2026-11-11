@@ -140,7 +140,7 @@ def select_velocity_jit(pos_a, v_a, radius_a, obs_pos, obs_v, obs_radii, pos_goa
     return np.array([best_vx, best_vy], dtype=np.float64)
 
 class PyVO:
-    def __init__(self, dt=0.1, a_max=2.0, v_max=3.0, n_samples=30):
+    def __init__(self, dt=0.1, a_max=2.0, v_max=1.0, n_samples=30):
         self.dt = dt
         self.a_max = a_max 
         self.v_max = v_max 

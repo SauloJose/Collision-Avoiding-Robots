@@ -86,7 +86,7 @@ class KinematicsTests(unittest.TestCase):
     def test_world_velocity_frames(self):
         omni = SimpleNamespace(velocity=np.array([0.2, 0.0]), state=np.array([[0], [0], [np.pi / 2]]))
         diff = SimpleNamespace(velocity=np.array([0.2, 0.0]), state=np.array([[0], [0], [np.pi]]))
-        np.testing.assert_allclose(get_world_velocity(omni, "omni"), [0.2, 0.0], atol=1e-7)
+        np.testing.assert_allclose(get_world_velocity(omni, "omni"), [0.0, 0.2], atol=1e-7)
         np.testing.assert_allclose(get_world_velocity(diff, "diff"), [-0.2, 0.0], atol=1e-7)
 
     def test_omni_to_diff_matches_original_rules(self):

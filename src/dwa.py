@@ -37,7 +37,7 @@ class DWA:
         angular_velocity_resolution: float = 0.02,
         max_acceleration: float = 1.0,
         max_angular_acceleration: float = math.radians(100.0),
-        max_velocity: float = 1.6,
+        max_velocity: float = 0.5,
         min_velocity: float = 0.0,
         max_angular_velocity: float = math.pi,
         min_angular_velocity: float = -math.pi,
@@ -138,6 +138,7 @@ class DWA:
         obstacle_centers: np.ndarray,
         obstacle_radii: np.ndarray,
         obstacle_velocities: np.ndarray,
+        obstacle_polygons: list[tuple[np.ndarray, np.ndarray]] | None = None,
     ) -> Path | None:
         state = _vector(state, 3)
         linear, angular = self._velocity_window(_vector(velocity, 2))
@@ -145,7 +146,10 @@ class DWA:
         path_x, path_y, headings = self._predict_paths(state, linear, angular)
 
         goal = _vector(goal, 2)
-        goal_angles = np.arctan2(goal[1] - path_y[:, -1], goal[0] - path_x[:, -1])
+        goal_angles = np.arctan2(
+            goal[1] - path_y[:, -1],
+            goal[0] - path_x[:, -1],
+        )
         heading_errors = np.abs(
             (goal_angles - headings[:, -1] + math.pi) % (2.0 * math.pi) - math.pi
         )
@@ -161,6 +165,7 @@ class DWA:
         obstacle_radii = obstacle_radii[nearby]
         obstacle_velocities = obstacle_velocities[nearby]
 
+        candidate_clearance = np.full(len(linear), np.inf, dtype=np.float64)
         if len(obstacle_centers):
             times = np.arange(1, self.pre_step + 1) * self.sampling_interval
             moving_centers = (
@@ -172,16 +177,46 @@ class DWA:
             clearance = np.hypot(dx, dy) - (
                 self.robot_radius + obstacle_radii[None, :] + self.safety_margin
             )
-            collision = np.any(clearance <= 0.0, axis=(1, 2))
-            obstacle_score = np.minimum(
-                1.0,
-                np.maximum(0.0, np.min(clearance, axis=(1, 2)))
-                / max(self.area_dis_to_obs, 1e-9),
+            candidate_clearance = np.minimum(
+                candidate_clearance,
+                np.min(clearance, axis=(1, 2)),
             )
-            scores += self.weight_obs * obstacle_score
-            scores[collision] = -np.inf
-        else:
-            scores += self.weight_obs
+            scores[np.any(clearance <= 0.0, axis=(1, 2))] = -np.inf
+
+        for vertices, velocity_xy in obstacle_polygons or []:
+            polygon_center = np.mean(vertices, axis=0)
+            polygon_radius = float(np.max(np.linalg.norm(vertices - polygon_center, axis=1)))
+            if np.linalg.norm(polygon_center - state[:2]) > (
+                self.area_dis_to_obs + polygon_radius
+            ):
+                continue
+
+            relative_paths = np.stack((path_x, path_y), axis=-1) - (
+                np.arange(1, self.pre_step + 1)[None, :, None]
+                * self.sampling_interval
+                * velocity_xy[None, None, :]
+            )
+            polygon_clearance, inside_polygon = self._polygon_clearance(
+                relative_paths,
+                vertices,
+            )
+            polygon_clearance = np.where(
+                inside_polygon,
+                -polygon_clearance,
+                polygon_clearance,
+            ) - (self.robot_radius + self.safety_margin)
+            candidate_clearance = np.minimum(
+                candidate_clearance,
+                np.min(polygon_clearance, axis=1),
+            )
+            scores[np.any(polygon_clearance <= 0.0, axis=1)] = -np.inf
+
+        obstacle_score = np.minimum(
+            1.0,
+            np.maximum(0.0, candidate_clearance)
+            / max(self.area_dis_to_obs, 1e-9),
+        )
+        scores += self.weight_obs * obstacle_score
 
         best_index = int(np.argmax(scores))
         if not np.isfinite(scores[best_index]):
@@ -193,6 +228,45 @@ class DWA:
             float(linear[best_index]),
             float(angular[best_index]),
         )
+
+    @staticmethod
+    def _polygon_clearance(
+        points: np.ndarray,
+        vertices: np.ndarray,
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """Return point-to-polygon edge distances and point-in-polygon flags."""
+        starts = vertices
+        ends = np.roll(vertices, -1, axis=0)
+        edges = ends - starts
+        relative = points[:, :, None, :] - starts[None, None, :, :]
+        edge_lengths_squared = np.sum(edges * edges, axis=1)
+        projections = np.sum(
+            relative * edges[None, None, :, :],
+            axis=-1,
+        ) / np.maximum(edge_lengths_squared[None, None, :], 1e-12)
+        closest = starts[None, None, :, :] + (
+            np.clip(projections, 0.0, 1.0)[..., None] * edges[None, None, :, :]
+        )
+        distances = np.linalg.norm(points[:, :, None, :] - closest, axis=-1)
+        clearance = np.min(distances, axis=-1)
+
+        x = points[..., 0, None]
+        y = points[..., 1, None]
+        x_start, y_start = starts[:, 0], starts[:, 1]
+        x_end, y_end = ends[:, 0], ends[:, 1]
+        crosses_edge = (y_start > y) != (y_end > y)
+        intersections = x_start + (y - y_start) * (
+            (x_end - x_start) / np.where(
+                np.abs(y_end - y_start) > 1e-12,
+                y_end - y_start,
+                1e-12,
+            )
+        )
+        inside = np.logical_xor.reduce(
+            crosses_edge & (x < intersections),
+            axis=-1,
+        )
+        return clearance, inside
 
     def calc_input(self, g_x, g_y, state, obstacles, velocity=None) -> Path | None:
         centers, radii, velocities = self._obstacle_arrays(obstacles)
@@ -207,18 +281,41 @@ class DWA:
 
     @staticmethod
     def _obstacle_velocity(obstacle) -> np.ndarray:
+        velocity_xy = getattr(obstacle, "velocity_xy", None)
+        if velocity_xy is not None:
+            return _vector(velocity_xy, 2)
         velocity = _vector(getattr(obstacle, "velocity", None), 2)
         if getattr(obstacle, "kinematics", None) == "diff":
             theta = _vector(getattr(obstacle, "state", None), 3)[2]
             return velocity[0] * np.array([math.cos(theta), math.sin(theta)])
         return velocity
 
-    def _read_obstacles(self, env) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    def _read_obstacles(
+        self,
+        env,
+        robot_id: int,
+    ) -> tuple[
+        np.ndarray,
+        np.ndarray,
+        np.ndarray,
+        list[tuple[np.ndarray, np.ndarray]],
+    ]:
         infos = env.get_obstacle_info_list()
         objects = getattr(env, "obstacle_list", [])
         obstacles = []
+        polygons = []
         for index, info in enumerate(infos):
             obj = objects[index] if index < len(objects) else None
+            if obj is not None and getattr(obj, "shape", None) == "polygon":
+                raw_vertices = getattr(info, "vertex", None)
+                if raw_vertices is not None:
+                    vertices = np.asarray(raw_vertices, dtype=np.float64)
+                    if vertices.ndim == 2 and vertices.shape[0] == 2:
+                        vertices = vertices.T
+                    if vertices.ndim == 2 and vertices.shape[0] >= 3:
+                        velocity = self._obstacle_velocity(obj)
+                        polygons.append((vertices, velocity))
+                        continue
             obstacles.append(
                 {
                     "center": info.center,
@@ -226,17 +323,32 @@ class DWA:
                     "velocity": self._obstacle_velocity(obj) if obj is not None else None,
                 }
             )
-        return self._obstacle_arrays(obstacles)
+        for other_id, robot in enumerate(env.robot_list):
+            if other_id == robot_id:
+                continue
+            obstacles.append(
+                {
+                    "center": _vector(robot.state, 2),
+                    "radius": float(robot.radius),
+                    "velocity": self._obstacle_velocity(robot),
+                }
+            )
+        centers, radii, velocities = self._obstacle_arrays(obstacles)
+        return centers, radii, velocities, polygons
 
-    def step(self, env, robot_id: int = 0) -> tuple[np.ndarray, bool, Path | None]:
+    def step(
+        self,
+        env,
+        robot_id: int = 0,
+    ) -> tuple[np.ndarray, bool, Path | None]:
         """Read the robot and obstacles from IR-Sim and return action and prediction."""
-        if robot_id != 0:
-            raise ValueError("This IR-Sim environment API exposes the primary robot state only.")
+        if not 0 <= robot_id < len(env.robot_list):
+            raise IndexError(f"robot_id {robot_id} is outside the simulator robot list.")
         robot = env.robot_list[robot_id]
         if robot.kinematics != "diff":
             raise ValueError("DWA requires a differential-drive (diff) robot.")
 
-        state = _vector(env.get_robot_state(), 3)
+        state = _vector(robot.state, 3)
         info = env.get_robot_info(robot_id)
         goal = _vector(info.goal, 2)
         max_velocity = _vector(info.vel_max, 2)
@@ -248,7 +360,7 @@ class DWA:
         if np.linalg.norm(state[:2] - goal) <= self.arrival_threshold:
             return np.zeros((2, 1), dtype=np.float64), True, None
 
-        centers, radii, velocities = self._read_obstacles(env)
+        centers, radii, velocities, polygons = self._read_obstacles(env, robot_id)
         path = self._best_path(
             state,
             robot.velocity,
@@ -256,6 +368,7 @@ class DWA:
             centers,
             radii,
             velocities,
+            polygons,
         )
         if path is None:
             return np.zeros((2, 1), dtype=np.float64), False, None

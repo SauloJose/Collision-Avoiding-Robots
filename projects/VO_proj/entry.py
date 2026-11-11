@@ -27,7 +27,7 @@ ENV_NAME = str(
 # VO PLANNER AND KINEMATIC PARAMETERS
 DT = 0.1                 # Time step (s)
 A_MAX = 1.5              # Maximum acceleration (m/s^2)
-V_MAX = 1.5              # Maximum speed (m/s)
+V_MAX = 1.0              # Maximum speed (m/s)
 N_SAMPLES = 50           # Number of velocity-space samples
 T_H = 2.0                # Collision-avoidance time horizon (s)
 D_MAX = 3.0              # Maximum obstacle consideration distance (m)
@@ -38,13 +38,17 @@ RENDER_TIME = 0.05       # Render interval per frame (s)
 ARRIVAL_THRESHOLD = 0.2  # Goal-arrival distance tolerance (m)
 
 
-# Path setup
-import irsim
 from src.vo import PyVO
+from src.gymnasium_env import IRSimGymEnv
+from src.gymnasium_runner import run_gymnasium_policy
 
-# Create the environment
-env = irsim.make(ENV_NAME)
-env.set_title("VO Simulation - The robot uses VO to avoid all obstacles")
+env = IRSimGymEnv(
+    ENV_NAME,
+    render_mode="human",
+    render_interval=RENDER_TIME,
+    max_episode_steps=MAX_STEPS,
+    arrival_threshold=ARRIVAL_THRESHOLD,
+)
 
 # Instantiate the VO planner
 vo_planner = PyVO(
@@ -54,37 +58,34 @@ vo_planner = PyVO(
     n_samples=N_SAMPLES
 )
 
-# Initialize the velocity dictionary dynamically
-num_robots = len(env.robot_list)
-current_velocities = {idx: np.zeros(2) for idx in range(num_robots)}
+current_velocities = np.zeros((len(env.sim.robot_list), 2), dtype=np.float64)
 
-for i in range(MAX_STEPS):
-    robot_list = env.robot_list
-    new_velocities = {}
-    
-    # 1. Calculate new velocities for each robot
+
+def act(sim, observation):
+    del observation
+    robot_list = sim.robot_list
+    new_velocities = np.zeros_like(current_velocities)
+
     for idx, robot in enumerate(robot_list):
         pos_a = robot.state[0:2].flatten()
         goal_a = robot.goal[0:2].flatten()
         radius_a = robot.radius
         v_a = current_velocities[idx]
-        
-        # 1a. Collect the other robots in the simulation
+
         obstacles = [
             {
                 'pos': other.state[0:2].flatten(),
                 'v': current_velocities[other_idx],
                 'radius': other.radius
             }
-            for other_idx, other in enumerate(robot_list) if other_idx != idx
+            for other_idx, other in enumerate(robot_list)
+            if other_idx != idx
         ]
-        
-        # 1b. Collect environment obstacles (static and dynamic objects from YAML)
-        for obs in getattr(env, 'obstacle_list', []):
+
+        for obs in getattr(sim, 'obstacle_list', []):
             obs_pos = obs.state[0:2].flatten()
             obs_radius = getattr(obs, 'radius', 0.3)
-            
-            # Extract obstacle velocity (zero for static obstacles)
+
             if hasattr(obs, 'velocity') and obs.velocity is not None:
                 obs_v = np.asarray(obs.velocity)[0:2].flatten()
             elif hasattr(obs, 'vel') and obs.vel is not None:
@@ -99,8 +100,7 @@ for i in range(MAX_STEPS):
                 'v': obs_v,
                 'radius': obs_radius
             })
-        
-        # VO computes an ideal collision-free velocity with respect to all objects
+
         v_new = vo_planner.select_velocity(
             pos_a=pos_a,
             v_a=v_a,
@@ -110,35 +110,23 @@ for i in range(MAX_STEPS):
             t_h=T_H,
             d_max=D_MAX
         )
-        
-        # Handle invalid numerical results
+
         if np.any(np.isnan(v_new)) or np.any(np.isinf(v_new)):
             v_new = np.zeros(2)
-            
-        new_velocities[idx] = v_new
-    
-    # 2. Apply the calculated velocities to the robots
-    actions = []
-    for idx in range(num_robots):
-        current_velocities[idx] = new_velocities[idx]
-        actions.append(new_velocities[idx].reshape(2, 1))
-    
-    env.step(action=actions)
-    env.render(RENDER_TIME)
-    
-    # 3. Check actual arrival and collision status
-    arrived = [
-        np.linalg.norm(r.state[0:2].flatten() - r.goal[0:2].flatten()) < ARRIVAL_THRESHOLD
-        for r in env.robot_list
-    ]
-    
-    if all(arrived):
-        print(f"All robots reached their goals in {i} steps!")
-        break
-        
-    if env.done():
-        print(f"Collision detected at step {i}!")
-        break
 
-env.end()
+        new_velocities[idx] = v_new
+    current_velocities[:] = new_velocities
+    return new_velocities
+
+
+result = run_gymnasium_policy(
+    env,
+    act,
+    max_steps=MAX_STEPS,
+    title="VO Simulation - The robot uses VO to avoid all obstacles",
+)
+if result.info.get("is_success"):
+    print(f"All robots reached their goals in {result.steps} steps!")
+elif result.info.get("collision"):
+    print(f"Collision detected at step {result.steps}!")
 print("\nSimulation finished!")

@@ -13,7 +13,7 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [18.0, 10.0, 3.1416]
     goal: [2.0, 10.0, 3.1416]
-    vel_max: [1.5, 3.14]
+    vel_max: [1.0, 3.14]
     vel_min: [0.0, -3.14]
     color: 'g'
     plot:
@@ -25,7 +25,7 @@ robot:
     shape: {name: circle, radius: 0.3}
     state: [2.0, 10.0, 0.0]
     goal: [18.0, 10.0, 0.0]
-    vel_max: [1.5, 3.14]
+    vel_max: [1.0, 3.14]
     vel_min: [0.0, -3.14]
     color: 'b'
     plot:

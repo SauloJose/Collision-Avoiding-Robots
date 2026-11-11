@@ -38,8 +38,9 @@ record used by the original implementation. Inputs are rounded to two decimal
 places, and inference uses the original near-deterministic standard-deviation
 factor (`1e-5`).
 
-The policy supports both omni and differential-drive robots. Omni robots
-receive a 2D world-frame velocity command; differential-drive robots use the
+The policy supports both omni and differential-drive robots. It computes
+holonomic velocities in the world frame and converts them to IR-Sim's
+forward/lateral body-frame command; differential-drive robots use the
 omni-to-diff kinematic conversion. Speed is capped at 1 m/s by default
 (configurable with `--v-max`): by vector magnitude for omni robots and by
 forward linear speed for differential-drive robots. Commands are then clipped

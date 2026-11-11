@@ -1,8 +1,11 @@
 # Benchmark runner
 
 The benchmark runs a registered controller on one or more IR-Sim YAML
-scenarios, repeats each scenario with deterministic seeds, and returns JSON
-statistics both per scenario and per robot.
+scenarios with deterministic seeds. During execution, the only log output is a
+progress bar; on completion, it prints a per-scenario table with each metric's
+mean and standard deviation across episodes, rounded to two decimal places.
+The complete JSON results are still saved to `output_dir/BENCHMARK/results.json`
+by default.
 
 The original `env1` and `env6` remain heterogeneous. Scenarios `env2` through
 `env5` now also have paired versions: `H_envN` uses omnidirectional green
@@ -14,21 +17,30 @@ python projects\BENCHMARK\entry.py --method orca --scenarios H_env2 H_env5 --epi
 python projects\BENCHMARK\entry.py --method nhorca --scenarios NH_env2 NH_env5 --episodes 20
 ```
 
-Available built-in methods are `orca`, `rvo`, `sorca`, `nhorca`, `vo`, `dwa`,
-and `rlrvo`. ORCA/RVO/VO require homogeneous omnidirectional robots; S-ORCA and
-NH-ORCA require homogeneous differential-drive robots; DWA requires exactly
-one differential-drive robot. RL-RVO supports both kinematics if its checkpoint
-is available. The runner reports an explicit compatibility error instead of
-silently switching a controller or kinematics.
+If `--scenarios` is omitted, holonomic methods (`orca`, `rvo`, `vo`) select
+`env1`, `env6`, and `H_env2` through `H_env5`; non-holonomic methods (`sorca`,
+`nhorca`, `dwa`) select `env1`, `env6`, and `NH_env2` through `NH_env5`.
+`rlrvo` selects the full scenario set. HPSTN selects `NH_env2` through
+`NH_env5`, which match its differential-drive, circular-robot requirements;
+`env1` and `env6` are mixed-kinematics and are not compatible with HPSTN.
+Set `--episodes N` to run N episodes for every selected scenario (10 by
+default). Because `env1` and `env6` contain both kinematics, single-kinematics
+methods report an incompatibility on those scenarios; pass `--scenarios`
+explicitly to choose only compatible scenarios.
 
-HPSTN is not registered yet: its specialized observations and normalized-action
-conversion are not integrated with this runner's native-command metrics. Its
-current limitations and sensing/action details are documented in
-[`src/bench/README.md`](../../src/bench/README.md). It can be run directly on a
-compatible differential-drive scenario such as `NH_env5`:
+Available built-in methods are `orca`, `rvo`, `sorca`, `nhorca`, `vo`, `dwa`,
+`rlrvo`, and `hpstn`. ORCA/RVO/VO require homogeneous omnidirectional robots;
+S-ORCA and NH-ORCA require homogeneous differential-drive robots; DWA requires
+exactly one differential-drive robot. RL-RVO supports both kinematics if its
+checkpoint is available. HPSTN uses its pretrained differential-drive policy
+and converts its normalized actions to native simulator commands for metrics.
+The runner reports an explicit compatibility error instead of silently
+switching a controller or kinematics.
+
+Select an HPSTN checkpoint with `--checkpoint` (defaults to `O_HPSTN`):
 
 ```powershell
-python src/nn/hpstn/test.py --benchmark NH_env5 --checkpoint O_HPSTN --episodes 1
+python projects\BENCHMARK\entry.py --method hpstn --episodes 20 --checkpoint O_HPSTN
 ```
 
 To select a method or metric configuration in Python:
@@ -37,7 +49,7 @@ To select a method or metric configuration in Python:
 from src.bench import BenchmarkConfig, BenchmarkRunner
 
 config = BenchmarkConfig(
-    method="rlrvo",
+    method="hpstn",
     scenarios=("env6",),
     episodes=20,
     max_steps=1000,

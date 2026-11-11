@@ -3,7 +3,6 @@
 import sys
 from pathlib import Path
 
-import irsim
 import numpy as np
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
@@ -11,24 +10,16 @@ if str(ROOT_DIR) not in sys.path:
     sys.path.append(str(ROOT_DIR))
 
 from src.dwa import DWA
+from src.gymnasium_env import IRSimGymEnv
+from src.gymnasium_runner import run_gymnasium_policy
 
 
-NUM_ROBOTS = 1
-ENVIRONMENT_FORMAT = "linear"
-ROBOT_GROUP = "homo"
-ROBOT_KINEMATICS = "non_holonomic"
-OBJECT_TYPE = "mixed"
-ENVIRONMENT_FILE = f"{ROBOT_GROUP}_env_{NUM_ROBOTS}.yaml"
 ENVIRONMENT_PATH = (
     ROOT_DIR
     / "environments"
-    / "teste"
-    / ROBOT_GROUP
-    / ENVIRONMENT_FORMAT
-    / ROBOT_KINEMATICS
-    / "objects"
-    / OBJECT_TYPE
-    / ENVIRONMENT_FILE
+    / "benchmark"
+    / "cenario4"
+    / "NH_env4.yaml"
 )
 
 MAX_STEPS = 2000
@@ -38,37 +29,59 @@ SHOW_PREDICTED_TRAJECTORY = True
 
 
 def main() -> None:
-    env = irsim.make(str(ENVIRONMENT_PATH))
-    env.set_title("DWA Simulation")
+    env = IRSimGymEnv(
+        ENVIRONMENT_PATH,
+        render_mode="human",
+        render_interval=RENDER_TIME,
+        max_episode_steps=MAX_STEPS,
+        arrival_threshold=ARRIVAL_THRESHOLD,
+    )
     dwa = DWA(
-        sampling_interval=env.step_time,
+        sampling_interval=env.sim.step_time,
         arrival_threshold=ARRIVAL_THRESHOLD,
     )
 
-    try:
-        for step in range(MAX_STEPS):
-            action, arrived, predicted_path = dwa.step(env)
-            if arrived:
-                print(f"Goal reached at step {step}.")
-                break
+    predicted_path = None
+    arrived = False
 
-            env.step(action=[action])
-            env.render(RENDER_TIME)
-            if SHOW_PREDICTED_TRAJECTORY and predicted_path is not None:
-                env.draw_trajectory(
-                    np.vstack((predicted_path.x, predicted_path.y)),
-                    traj_type="r--",
-                    label="DWA prediction",
-                    refresh=True,
-                    linewidth=1.5,
-                )
-            if env.done():
-                print(f"Simulation ended at step {step}.")
-                break
-        else:
-            print(f"Reached the {MAX_STEPS}-step limit.")
-    finally:
-        env.end()
+    def act(sim, observation):
+        nonlocal predicted_path, arrived
+        del observation
+        commands = []
+        arrived = True
+        predicted_path = None
+        for robot_id in range(len(sim.robot_list)):
+            action, robot_arrived, path = dwa.step(sim, robot_id=robot_id)
+            commands.append(action.reshape(2))
+            arrived = arrived and robot_arrived
+            if predicted_path is None and path is not None:
+                predicted_path = path
+        return np.stack(commands)
+
+    def draw_prediction(sim, step):
+        del step
+        if SHOW_PREDICTED_TRAJECTORY and predicted_path is not None:
+            sim.draw_trajectory(
+                np.vstack((predicted_path.x, predicted_path.y)),
+                traj_type="r--",
+                label="DWA prediction",
+                refresh=True,
+                linewidth=1.5,
+            )
+
+    result = run_gymnasium_policy(
+        env,
+        act,
+        max_steps=MAX_STEPS,
+        title="DWA Simulation",
+        after_step=draw_prediction,
+    )
+    if arrived or result.info.get("is_success"):
+        print(f"Goal reached at step {result.steps}.")
+    elif result.info.get("collision"):
+        print(f"Simulation ended at step {result.steps}.")
+    elif result.truncated:
+        print(f"Reached the {MAX_STEPS}-step limit.")
 
 
 if __name__ == "__main__":

@@ -1,9 +1,4 @@
-"""CLI / episode loop for the pretrained RL-RVO policy on IR-Sim.
-
-The reusable pieces live in ``rl_rvo_policy`` (class ``RLRVOPolicy``) and
-``rl_rvo_obs`` (numpy-only feature code); this module only wires them to
-``IRSimGymEnv`` and re-exports the old helper names.
-"""
+"""CLI and episode loop for the pretrained RL-RVO policy on IR-Sim."""
 
 from __future__ import annotations
 
@@ -12,21 +7,10 @@ from pathlib import Path
 
 from src.gymnasium_env import IRSimGymEnv
 
-from .rl_rvo_obs import (  # noqa: F401  (re-exported for backwards compatibility)
-    expected_collision_time,
-    get_robot_mode,
-    get_world_velocity,
-    is_in_neighbor_region,
-    neighbor_features,
-    omni_to_diff,
-    select_neighbors,
-)
-from .rl_rvo_policy import (  # noqa: F401
+from .rl_rvo_policy import (
     DEFAULT_CHECKPOINT,
     RLRVOConfig,
     RLRVOPolicy,
-    load_rl_rvo_model,
-    predict_action,
 )
 
 _HERE = Path(__file__).resolve().parent

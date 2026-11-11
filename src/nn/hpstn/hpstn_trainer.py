@@ -10,7 +10,8 @@ import numpy as np
 import torch
 import yaml
 
-from src.nn.hpstn.hpstn_gym_env import HPSTNGymEnv
+from src.gymnasium_env import IRSimGymEnv
+from src.nn.hpstn.hpstn_observation import HPSTNObservationAdapter
 from src.nn.hpstn.hpstn_runner import create_policy
 
 
@@ -51,7 +52,8 @@ class HPSTNPPOTrainer:
 
     def __init__(
         self,
-        env: HPSTNGymEnv,
+        env: IRSimGymEnv,
+        observation_adapter: HPSTNObservationAdapter,
         config: dict[str, Any],
         *,
         device: torch.device,
@@ -65,6 +67,7 @@ class HPSTNPPOTrainer:
         max_gradient_norm: float = 0.5,
     ) -> None:
         self.env = env
+        self.observation_adapter = observation_adapter
         self.config = config
         self.device = device
         self.policy = create_policy(config, device)
@@ -125,13 +128,13 @@ class HPSTNPPOTrainer:
 
         output_dir.mkdir(parents=True, exist_ok=True)
         config = dict(self.config)
-        action_scales = self.env._action_scale
+        action_scales = np.asarray(self.env.action_space.high, dtype=np.float32)
         config["action_scale"] = (
             action_scales[0].tolist()
             if np.allclose(action_scales, action_scales[0])
             else action_scales.tolist()
         )
-        config["world_file"] = str(self.env.base_env.environment_path)
+        config["world_file"] = str(self.env.environment_path)
         with (output_dir / "config.yaml").open("w", encoding="utf-8") as config_file:
             yaml.safe_dump(_yaml_compatible(config), config_file, sort_keys=False)
 
@@ -156,8 +159,13 @@ class HPSTNPPOTrainer:
             for _ in range(rollout_length):
                 histories = _robot_histories(observation)
                 actions, values, log_probabilities = self.policy.step(histories)
+                native_actions = self.observation_adapter.to_native_actions(
+                    self.env.sim,
+                    np.asarray(actions, dtype=np.float32),
+                    action_scales,
+                )
                 next_observation, reward, terminated, truncated, info = self.env.step(
-                    np.asarray(actions, dtype=np.float32)
+                    native_actions
                 )
                 done = terminated or truncated
 

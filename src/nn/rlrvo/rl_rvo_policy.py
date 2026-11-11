@@ -42,6 +42,7 @@ from .rl_rvo_obs import (
     neighbor_features,
     omni_to_diff,
     select_neighbors,
+    world_velocity_to_omni_command,
 )
 
 DEFAULT_CHECKPOINT = Path(__file__).resolve().parent / "checkpoints" / "pre_train.pt"
@@ -275,5 +276,9 @@ class RLRVOPolicy:
             speed = float(np.linalg.norm(vn))
             if speed > max_speed:
                 vn *= max_speed / speed
-            cmd = vn
+            cmd = world_velocity_to_omni_command(
+                float(vn[0]),
+                float(vn[1]),
+                float(robots[i, 2]),
+            )
         return np.clip(np.asarray(cmd, np.float32), self._low[i], self._high[i])

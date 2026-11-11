@@ -14,8 +14,9 @@ that groups configuration and inference (for example `RLRVOPolicy` or
 selects a scenario, constructs the policy and environment, runs the
 `reset()`/`step()` loop, and closes the environment. For new Gymnasium-based
 projects, use [`IRSimGymEnv`](./gymnasium_env.py) by default. Add a
-project-specific Gymnasium wrapper only when the policy requires custom
-observations or actions. See the [policy and entrypoint guide](../projects/README.md#add-a-reusable-planner-or-policy).
+policy-specific observation adapter only when the method requires custom
+observations; convert policy actions to the shared native action space before
+calling `step()`. See the [policy and entrypoint guide](../projects/README.md#add-a-reusable-planner-or-policy).
 
 ## Module Overview
 
@@ -29,9 +30,9 @@ observations or actions. See the [policy and entrypoint guide](../projects/READM
 | [`dwa.py`](./dwa.py) | `DWA`, `Path` | Differential-drive Dynamic Window Approach. Samples reachable linear/angular velocity pairs, predicts trajectories, scores collision-free paths, and returns the selected command and prediction. |
 | [`adapter.py`](./adapter.py) | `IRSimAdapter`, `Mode` | Converts IR-Sim robot and obstacle data into planner inputs and converts planner results back into IR-Sim actions. |
 | [`gymnasium_env.py`](./gymnasium_env.py) | `IRSimGymEnv` | Wraps an IR-Sim YAML scenario with Gymnasium's `reset`, `step`, `render`, and `close` interface. |
-| [`gymnasium_runner.py`](./gymnasium_runner.py) | `run_adapter_policy`, `run_interface_smoke_test` | Runs an existing `IRSimAdapter` policy using Gymnasium steps, or checks the Gymnasium interface with zero actions when a project has no planner. |
+| [`gymnasium_runner.py`](./gymnasium_runner.py) | `run_gymnasium_policy` | Shares reset/step/render/close lifecycle for simulator-aware planner callbacks. |
 | [`nn/rlrvo/`](./nn/rlrvo/README.md) | `RLRVOPolicy` | Reusable pretrained RL-RVO policy and observation pipeline. |
-| [`nn/hpstn/`](./nn/hpstn/README.md) | `HPSTNPolicy` | Reusable HPSTN checkpoint policy, specialized environment, and PPO training. |
+| [`nn/hpstn/`](./nn/hpstn/README.md) | `HPSTNPolicy` | Reusable HPSTN checkpoint policy, observation adapter, and PPO training. |
 
 ## Planner APIs
 
@@ -106,10 +107,12 @@ action, arrived, predicted_path = dwa.step(env)
 `action` has shape `(2, 1)` and contains linear and angular velocity.
 `predicted_path` is a `Path` with `x`, `y`, and `th` arrays plus the selected
 `u_v` and `u_th` command; it is `None` if no feasible trajectory is found or
-the goal has been reached. This integration currently supports the primary
-robot only and requires `diff` kinematics. For simulator-independent
-experiments, `calc_input(...)` accepts state, goal coordinates, obstacle data,
-and an optional current velocity.
+the goal has been reached. `robot_id` selects any differential-drive robot;
+other robots are treated as moving circular obstacles. Polygons use their
+actual boundary vertices rather than their enclosing circles. The benchmark
+adapter can therefore run DWA teams when every robot has `diff` kinematics.
+For simulator-independent experiments, `calc_input(...)` accepts state, goal
+coordinates, obstacle data, and an optional current velocity.
 
 ## IR-Sim Adapter
 
@@ -174,11 +177,6 @@ based on progress toward goals, success, and collision by default; pass a
 observation layout, reward and termination semantics, and benchmark guidance,
 see [`docs/README.md`](../docs/README.md).
 
-Use `run_adapter_policy(...)` from `gymnasium_runner.py` to run an existing
-`IRSimAdapter` policy through the Gymnasium step loop.
-`run_interface_smoke_test(...)` only checks the wrapper with zero actions; it
-does not run or benchmark a planner.
-
 ## Project Entrypoints
 
 Project-specific parameters and scenario selection live under `projects/`.
@@ -191,10 +189,10 @@ planner source modules.
 
 `IRSimGymEnv` in [`gymnasium_env.py`](./gymnasium_env.py) is the reusable
 IR-Sim-to-Gymnasium adapter. It supplies a general robot/obstacle observation
-dictionary and native IR-Sim action commands; RL and VO-based experiments can
-instantiate it directly. Specialized adapters such as `HPSTNGymEnv` may
-transform those data to preserve an existing policy's learned observation
-contract.
+dictionary and native IR-Sim action commands; projects can instantiate it
+directly. Specialized observation adapters may transform those data to
+preserve a policy's learned observation contract. HPSTN uses
+`HPSTNObservationAdapter` with this shared environment.
 
 For detailed examples of comparing planners, collecting episode metrics, and
 building reproducible benchmarks, see [`docs/README.md`](../docs/README.md).

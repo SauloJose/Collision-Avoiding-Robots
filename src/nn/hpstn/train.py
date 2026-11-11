@@ -16,7 +16,8 @@ ROOT_DIR = Path(__file__).resolve().parents[3]
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
-from src.nn.hpstn.hpstn_gym_env import HPSTNGymEnv
+from src.gymnasium_env import IRSimGymEnv
+from src.nn.hpstn.hpstn_observation import HPSTNObservationAdapter
 from src.nn.hpstn.hpstn_reward import hpstn_reward_function
 from src.nn.hpstn.hpstn_runner import (
     BENCHMARK_NAMES,
@@ -127,16 +128,19 @@ def main() -> None:
     seed_everything(args.seed)
     environment_path = selected_world_path(args.world, args.path)
     max_steps = args.max_episode_steps or config["episode_max_steps"]
-    env = HPSTNGymEnv(
+    observation_adapter = HPSTNObservationAdapter(
+        observation_radius=float(config["observation_radius"]),
+        max_obstacles=int(config["max_obstacles"]),
+        max_neighbors=int(config["max_neighbors"]),
+    )
+    env = IRSimGymEnv(
         environment_path,
         render_mode="human" if args.render else None,
         render_interval=args.render_interval,
         max_episode_steps=max_steps,
         arrival_threshold=args.arrival_threshold,
-        observation_radius=config["observation_radius"],
-        max_obstacles=config["max_obstacles"],
-        max_neighbors=config["max_neighbors"],
         reward_function=hpstn_reward_function,
+        observation_adapter=observation_adapter,
     )
 
     output_dir = args.output_dir
@@ -157,6 +161,7 @@ def main() -> None:
 
     trainer = HPSTNPPOTrainer(
         env,
+        observation_adapter,
         config,
         device=torch.device("cpu"),
         learning_rate_actor=(

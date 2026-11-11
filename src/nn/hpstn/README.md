@@ -3,9 +3,9 @@
 [Original HPSTN repository](https://github.com/ZCBao/hpstn/)
 
 IR-Sim owns the simulation: world loading, robot motion, collisions, goals,
-rendering, and native LiDAR ray casting. `HPSTNGymEnv` exposes that simulation
-through Gymnasium's `reset()` and `step()` API and adapts its state to the
-observation/action contract used by the supplied HPSTN checkpoints.
+rendering, and native LiDAR ray casting. HPSTN uses the shared `IRSimGymEnv`
+Gymnasium interface; its `HPSTNObservationAdapter` supplies the temporal
+features expected by the supplied checkpoints.
 
 Run from the repository root:
 
@@ -24,10 +24,11 @@ option accepts a built-in checkpoint name (`R_HPSTN`, `O_HPSTN`, or
 `C_HPSTN`) or a checkpoint directory produced by training.
 
 For reuse in another project, `HPSTNPolicy` loads a checkpoint and exposes
-`act(observation)`. Pass it observations from `HPSTNGymEnv`; the environment
-maintains the temporal feature history and converts normalized actions to
-IR-Sim commands. `HPSTNCheckpoint` remains available as a compatibility alias.
-The reusable policy and specialized environment live in `src/nn/hpstn/`;
+`act(observation)`. Pass it observations from `IRSimGymEnv` configured with
+`HPSTNObservationAdapter`; the adapter maintains temporal feature history.
+Convert normalized policy output to native IR-Sim commands with
+`policy.native_actions(env.sim, policy.act(observation))` before `env.step()`.
+The reusable policy and specialized observation adapter live in `src/nn/hpstn/`;
 `projects/HPSTN_proj/entry.py` runs inference and `entryGym.py` starts training.
 See the [project architecture guide](../../../projects/README.md#add-a-reusable-planner-or-policy)
 for the recommended pattern for new reusable methods.
@@ -196,12 +197,11 @@ reproducible configuration, set `lidar2d` to 180 beams, 5 m range, and a
 180-degree field of view, as in `environments\benchmark\worlds\`. HPSTN observations
 cap obstacle and neighbor features at the `max_obstacles` and `max_neighbors`
 values in the selected checkpoint config, so additional objects are not all
-included. At reset, the adapter retries initial samples that start in
-collision, up to 100 attempts.
+included.
 
 `entryGym.py` is the HPSTN training entrypoint. It trains the existing HPSTN
-actor-critic architecture with PPO through Gymnasium and `HPSTNGymEnv`; the
-checkpoint-specific adapter preserves the exact learned observation shape.
+actor-critic architecture with PPO through `IRSimGymEnv`; the checkpoint-
+specific observation adapter preserves the exact learned observation shape.
 Training runs headless by default. `src/nn/hpstn/test.py` evaluates a trained
 checkpoint over multiple episodes.
 
@@ -241,15 +241,23 @@ or `--path`, plus `--total-steps`, `--rollout-steps`, `--update-epochs`, and
 ## Gymnasium contract
 
 ```python
-from src.nn.hpstn.hpstn_gym_env import HPSTNGymEnv
+from src.gymnasium_env import IRSimGymEnv
+from src.nn.hpstn.hpstn_observation import HPSTNObservationAdapter
 from src.nn.hpstn.hpstn_reward import hpstn_reward_function
 
-env = HPSTNGymEnv(
+observation_adapter = HPSTNObservationAdapter()
+env = IRSimGymEnv(
     "environments/benchmark/worlds/world_ro.yaml",
     reward_function=hpstn_reward_function,
+    observation_adapter=observation_adapter,
 )
 observation, info = env.reset(seed=0)
-action = env.action_space.sample()
+policy_action = env.action_space.sample()
+action = observation_adapter.to_native_actions(
+    env.sim,
+    policy_action,
+    env.action_space.high,
+)
 observation, reward, terminated, truncated, info = env.step(action)
 env.close()
 ```
@@ -260,7 +268,9 @@ team reward:
 - `observation["ego"]`: `(robots, 3, 6)` HPSTN ego state
 - `observation["obstacles"]`: `(robots, 3, max_obstacles, 7)` lidar-obstacle features
 - `observation["neighbors"]`: `(robots, 3, max_neighbors, 7)` RVO neighbor features
-- `action`: normalized Cartesian velocities, shape `(robots, 2)`, in `[-1, 1]`
+- policy output: normalized Cartesian velocities, shape `(robots, 2)`, in `[-1, 1]`
+- `IRSimGymEnv.action_space`: native IR-Sim velocity commands; normalized HPSTN
+  actions must be converted with `to_native_actions` before calling `step()`
 
 The project reward callback is in `hpstn_reward.py`. Its default follows the
 paper: each robot gets a collision/proximity term (`-20` for a robot collision,
@@ -269,25 +279,26 @@ or a smooth penalty when clearance is below `0.5`) plus a goal term (`+20` withi
 The team reward is the mean of the per-robot rewards. Clearance is estimated
 from the wrapper's obstacle/robot center and radius observations. Edit
 `hpstn_reward_function` there or provide another function with the same
-signature when constructing `HPSTNGymEnv`; it receives generic previous/current
+signature when constructing `IRSimGymEnv`; it receives generic previous/current
 IR-Sim observations, native velocity commands, termination flags, and `info`.
 
-The Gymnasium environment class adapts observations but does not train by
-itself; the project `entryGym.py` runs PPO training. The three-frame axis preserves
+The observation adapter builds policy-specific features while
+`IRSimGymEnv` owns the shared simulator reset/step lifecycle. The project
+`entryGym.py` runs PPO training through this same interface. The three-frame axis preserves
 the temporal input expected by the trained network. Feature arrays are
 zero-padded to fixed Gymnasium observation-space
 shapes. The adapter uses IR-Sim's native 2D LiDAR with the checkpoint's
 180-beam, 180-degree, 5 m scan geometry, then applies the HPSTN LO/RVO feature
-calculations. Normalized actions are mapped to goal-aligned Cartesian
-velocities and converted to the native differential-drive `(linear, angular)`
-commands. The environment currently requires circular differential-drive
-robots.
+calculations. Normalized actions are mapped to goal-aligned Cartesian velocities and
+converted to the native differential-drive `(linear, angular)` commands. The
+adapter currently requires circular differential-drive robots.
 
 The adapter can also be passed to compatible RL algorithms. The whole robot
 team is controlled by one shared policy, which emits an action for each robot.
 Algorithms that accept dictionary observations can consume the returned
 observation directly; others can apply their normal Gymnasium flattening
-wrappers.
+wrappers. All simulator lifecycle and native action validation stay in
+`IRSimGymEnv`.
 
 ```python
 from src.nn.hpstn.hpstn_runner import HPSTNPolicy

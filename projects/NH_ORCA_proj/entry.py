@@ -8,7 +8,6 @@ Reference:
 
 import sys
 from pathlib import Path
-import numpy as np
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
 if str(ROOT_DIR) not in sys.path:
@@ -32,6 +31,13 @@ ENV_NAME           = str(
     / OBJECT_TYPE
     / ENVIRONMENT_FILE
 )
+ENV_NAME = str(
+    ROOT_DIR
+    / "environments"
+    / "benchmark"
+    / "cenario4"
+    / f"NH_env4.yaml"
+)
 MAX_STEPS         = 1500
 RENDER_TIME       = 0.1
 
@@ -41,9 +47,9 @@ V_MAX             = 1.0
 A_MAX             = 20.5
 
 # --- NAVIGATION PARAMETERS (NH-ORCA / ORCA core) ---
-T_H               = 1.5      # ORCA time horizon
-D_MAX             = 6.0      # neighbor search radius
-MAX_NEIGHBORS     = 10
+T_H               = 1.0      # ORCA time horizon
+D_MAX             = 3.0      # neighbor search radius
+MAX_NEIGHBORS     = 8
 BASE_BIAS         = 0.25
 
 # --- NH-ORCA-SPECIFIC PARAMETERS ---
@@ -59,13 +65,19 @@ DEFAULT_RADIUS    = 0.3
 SAFETY_MARGIN     = 0.1
 ARRIVAL_THRESHOLD = 0.1
 
-import irsim
 from src.nhorca import PyNHORCA
 from src.adapter import IRSimAdapter, Mode
+from src.gymnasium_env import IRSimGymEnv
+from src.gymnasium_runner import run_gymnasium_policy
 
 # --- EXECUTION ---
-env = irsim.make(ENV_NAME)
-env.set_title(f"NH-ORCA Simulation - {NUM_ROBOTS} ROBOTS")
+env = IRSimGymEnv(
+    ENV_NAME,
+    render_mode="human",
+    render_interval=RENDER_TIME,
+    max_episode_steps=MAX_STEPS,
+    arrival_threshold=ARRIVAL_THRESHOLD,
+)
 
 # 1. Instantiate the pure NH-ORCA planner (simulator-agnostic).
 #    NOTE: NH-ORCA does NOT displace the effective center; it only expands
@@ -98,16 +110,12 @@ adapter = IRSimAdapter(
     mode=Mode.NH,             # <-- NH-ORCA, not S-ORCA
 )
 
-# 3. Main loop.
-for step in range(MAX_STEPS):
-    actions, all_arrived = adapter.step(env)
-
-    env.step(action=actions)
-    env.render(RENDER_TIME)
-
-    if all_arrived:
-        print(f"All robots reached their goals in {step} steps!")
-        break
-
-env.end()
+result = run_gymnasium_policy(
+    env,
+    adapter.act,
+    max_steps=MAX_STEPS,
+    title=f"NH-ORCA Simulation - {NUM_ROBOTS} ROBOTS",
+)
+if result.info.get("is_success"):
+    print(f"All robots reached their goals in {result.steps} steps!")
 print("\nSimulation finished!")

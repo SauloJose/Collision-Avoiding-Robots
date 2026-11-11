@@ -6,6 +6,7 @@ import argparse
 import sys
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any
 
 import numpy as np
 import torch
@@ -16,7 +17,11 @@ ROOT_DIR = Path(__file__).resolve().parents[3]
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
-from src.nn.hpstn.hpstn_gym_env import HPSTNGymEnv, HISTORY_LENGTH
+from src.gymnasium_env import IRSimGymEnv
+from src.nn.hpstn.hpstn_observation import (
+    HPSTNObservationAdapter,
+    HISTORY_LENGTH,
+)
 from src.nn.hpstn.hpstn_reward import hpstn_reward_function
 from src.nn.hpstn.actor_critic import PPOActorCritic
 
@@ -112,20 +117,29 @@ class HPSTNPolicy:
         self.action_scale = action_scale
         self.checkpoint_dir = checkpoint_dir
 
-    def make_env(self, world_name: str, args: argparse.Namespace) -> HPSTNGymEnv:
-        return HPSTNGymEnv(
+    def make_env(self, world_name: str, args: argparse.Namespace) -> IRSimGymEnv:
+        observation_adapter = HPSTNObservationAdapter(
+            observation_radius=float(self.config["observation_radius"]),
+            max_obstacles=int(self.config["max_obstacles"]),
+            max_neighbors=int(self.config["max_neighbors"]),
+            lidar_display=getattr(args, "lidar_display", False),
+        )
+        return IRSimGymEnv(
             selected_world_path(world_name, args.path),
             render_mode="human" if args.render else None,
             render_interval=args.render_interval,
             max_episode_steps=args.max_steps,
             arrival_threshold=args.arrival_threshold,
-            observation_radius=self.config["observation_radius"],
-            max_obstacles=self.config["max_obstacles"],
-            max_neighbors=self.config["max_neighbors"],
-            action_scale=self.action_scale,
-            lidar_display=getattr(args, "lidar_display", False),
             seed=args.seed,
             reward_function=hpstn_reward_function,
+            observation_adapter=observation_adapter,
+        )
+
+    def native_actions(self, sim: Any, actions: np.ndarray) -> np.ndarray:
+        return HPSTNObservationAdapter.to_native_actions(
+            sim,
+            actions,
+            self.action_scale,
         )
 
     def act(self, observation: dict[str, np.ndarray]) -> np.ndarray:
@@ -318,9 +332,6 @@ def checkpoint_weights_path(checkpoint_dir: Path) -> Path:
     return checkpoint_dir / "best_model.pt"
 
 
-HPSTNCheckpoint = HPSTNPolicy
-
-
 def run_trained_policy(args: argparse.Namespace) -> None:
     checkpoint = HPSTNPolicy(args.checkpoint)
     environment_path = selected_world_path(args.world, args.path)
@@ -329,9 +340,9 @@ def run_trained_policy(args: argparse.Namespace) -> None:
         observation, _ = env.reset()
         steps = 0
         for steps in range(1, args.max_steps + 1):
-            observation, _, terminated, truncated, info = env.step(
-                checkpoint.act(observation)
-            )
+            policy_actions = checkpoint.act(observation)
+            actions = checkpoint.native_actions(env.sim, policy_actions)
+            observation, _, terminated, truncated, info = env.step(actions)
             if terminated or truncated:
                 break
         print(

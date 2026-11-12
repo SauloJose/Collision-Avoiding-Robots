@@ -17,12 +17,15 @@ class PyAVOCADO:
         self,
         dt: float = 0.1,
         v_max: float = 1.0,
-        neighbor_dist: float = 6.0,
+        neighbor_dist: float = 16.0,
         max_neighbors: int = 10,
-        time_horizon: float = 1.5,
-        time_horizon_obst: float = 1.5,
+        time_horizon: float = 5.0,
+        time_horizon_obst: float = 5.0,
         default_radius: float = 0.3,
         arrival_threshold: float = 0.2,
+        base_bias: float = 0.25,
+        noise_scale: float = 0.02,
+        seed: int = 0,
     ) -> None:
         self.dt = float(dt)
         self.v_max = float(v_max)
@@ -32,6 +35,10 @@ class PyAVOCADO:
         self.time_horizon_obst = float(time_horizon_obst)
         self.default_radius = float(default_radius)
         self.arrival_threshold = float(arrival_threshold)
+        self.base_bias = float(base_bias)
+        self.noise_scale = float(noise_scale)
+        self._seed = int(seed)
+        self._rng = np.random.default_rng(self._seed)
 
         self._sim: Any = None
         self._robot_agent_ids: list[int] = []
@@ -42,6 +49,7 @@ class PyAVOCADO:
         self._sim = None
         self._robot_agent_ids = []
         self._dyn_obs_agent_ids = []
+        self._rng = np.random.default_rng(self._seed)
 
     @staticmethod
     def _ensure_ccw(vertices: np.ndarray) -> list[tuple[float, float]]:
@@ -91,7 +99,7 @@ class PyAVOCADO:
             float(np.max(max_speeds)) if num_robots > 0 else self.v_max,
         )
 
-        # 1. Obstáculos estáticos (polígonos e círculos)
+        # 1. Obstáculos estáticos
         for poly in static_polygons or []:
             if len(poly) >= 3:
                 sim.addObstacle(self._ensure_ccw(poly))
@@ -114,7 +122,7 @@ class PyAVOCADO:
             )
             robot_ids.append(aid)
 
-        # 3. Obstáculos dinâmicos como agentes externos (AVOCADO adapta a opinião a eles)
+        # 3. Obstáculos dinâmicos
         dyn_ids = []
         for pos, vel, rad in dynamic_obstacles or []:
             obs_speed = max(float(np.linalg.norm(vel)), self.v_max)
@@ -134,6 +142,12 @@ class PyAVOCADO:
         self._robot_agent_ids = robot_ids
         self._dyn_obs_agent_ids = dyn_ids
 
+    def get_alphas(self) -> np.ndarray:
+        """Retorna o parâmetro adaptativo alpha de cada robô calculado pelo AVOCADO."""
+        if self._sim is None:
+            return np.empty(0, dtype=np.float64)
+        return np.array([self._sim.getAlpha(aid) for aid in self._robot_agent_ids], dtype=np.float64)
+
     def step(
         self,
         positions: np.ndarray,
@@ -150,7 +164,13 @@ class PyAVOCADO:
         if max_speeds is None:
             max_speeds = np.full(num_robots, self.v_max, dtype=np.float64)
 
-        # Atualiza estado real dos robôs e define v_pref direto para o alvo (sem viés artificial)
+        # Mesmo escalonamento de viés por densidade usado no PyORCA para desempatar círculos
+        angle_bias = (
+            float(np.clip(self.base_bias / np.sqrt(max(num_robots, 1) / 10.0), 0.03, self.base_bias))
+            if self.base_bias > 0.0
+            else 0.0
+        )
+
         for i, aid in enumerate(self._robot_agent_ids):
             pos = positions[i]
             vel = velocities[i]
@@ -165,13 +185,23 @@ class PyAVOCADO:
                 v_pref = (0.0, 0.0)
             else:
                 speed = min(float(max_speeds[i]), dist / self.dt)
+                vx_raw = (to_goal[0] / dist) * speed
+                vy_raw = (to_goal[1] / dist) * speed
+
+                angle_noise = (
+                    float(self._rng.uniform(-self.noise_scale, self.noise_scale))
+                    if self.noise_scale > 0.0
+                    else 0.0
+                )
+                total_angle = angle_bias + angle_noise
+                cos_a, sin_a = np.cos(total_angle), np.sin(total_angle)
+
                 v_pref = (
-                    float((to_goal[0] / dist) * speed),
-                    float((to_goal[1] / dist) * speed),
+                    float(vx_raw * cos_a - vy_raw * sin_a),
+                    float(vx_raw * sin_a + vy_raw * cos_a),
                 )
             self._sim.setAgentPrefVelocity(aid, v_pref)
 
-        # Atualiza posição/velocidade de obstáculos dinâmicos, se houver
         for aid, (pos, vel, _) in zip(self._dyn_obs_agent_ids, dynamic_obstacles or []):
             self._sim.setAgentPosition(aid, (float(pos[0]), float(pos[1])))
             self._sim.setAgentVelocity(aid, (float(vel[0]), float(vel[1])))

@@ -8,23 +8,13 @@ if str(ROOT_DIR) not in sys.path:
     sys.path.append(str(ROOT_DIR))
 
 # --- ENVIRONMENT AND EXECUTION ---
-NUM_ROBOTS         = 10
+NUM_ROBOTS         = 100
 ENVIRONMENT_FORMAT = "circular"
 ROBOT_GROUP        = "homo"
 ROBOT_KINEMATICS   = "holonomic"
 OBJECT_TYPE        = "none"
 ENVIRONMENT_FILE   = f"{ROBOT_GROUP}_env_{NUM_ROBOTS}.yaml"
 
-# Opção 1: Cenário holonômico do benchmark (H_env2..H_env5)
-# ENV_NAME = str(
-#     ROOT_DIR
-#     / "environments"
-#     / "benchmark"
-#     / "cenario4"
-#     / "H_env4.yaml"
-# )
-
-# Opção 2: Cenários parametrizados de environments/teste/
 ENV_NAME = str(
     ROOT_DIR
     / "environments"
@@ -37,20 +27,28 @@ ENV_NAME = str(
     / ENVIRONMENT_FILE
 )
 
+ENV_NAME = str(
+    ROOT_DIR
+    / "environments"
+    / "benchmark"
+    / "cenario4"
+    / f"env4.yaml"
+)
+
 MAX_STEPS         = 8000                      # Maximum number of simulation iterations
 RENDER_TIME       = 0.1                       # Renderer update interval (s)
 
-# --- AVOCADO NAVIGATION PARAMETERS ---
-T_H               = 1.5                       # Agent collision-avoidance time horizon (s)
-T_H_OBST          = 1.5                       # Obstacle collision-avoidance time horizon (s)
-D_MAX             = 6.0                       # Spatial neighbor search radius (m)
-MAX_NEIGHBORS     = 14                        # Maximum number of nearest neighbors evaluated
-BASE_BIAS         = 0.05                      # Angular offset (rad) to break circular symmetry
+# --- AVOCADO NAVIGATION PARAMETERS (alinhados com ORCA/entry.py) ---
+T_H               = 2.0                       # Agent collision-avoidance time horizon (s)
+T_H_OBST          = 2.0                       # Obstacle collision-avoidance time horizon (s)
+D_MAX             = 10.0                      # Spatial neighbor search radius (m)
+MAX_NEIGHBORS     = 10                        # Maximum number of nearest neighbors evaluated
+BASE_BIAS         = 0.25                      # Angular offset (rad) to break circular symmetry
 NOISE_SCALE       = 0.02                      # Stochastic perturbation scale in v_pref
 
 # --- GEOMETRY AND SUCCESS CRITERIA ---
-SAFETY_MARGIN     = 0.05                      # Radius inflation for an additional safety margin (m)
-ARRIVAL_THRESHOLD = 0.15                      # Goal-distance tolerance for stopping (m)
+SAFETY_MARGIN     = 0.1                       # Radius inflation for an additional safety margin (m)
+ARRIVAL_THRESHOLD = 0.1                       # Goal-distance tolerance for stopping (m)
 
 from src.bench.controllers import AVOCADOController
 from src.gymnasium_env import IRSimGymEnv

@@ -225,12 +225,14 @@ class AVOCADOController:
         self.planner = PyAVOCADO(
             dt=float(env.sim.step_time),
             v_max=max_speed,
-            neighbor_dist=float(options.get("neighbor_dist", 6.0)),
+            neighbor_dist=float(options.get("neighbor_dist", 16.0)),
             max_neighbors=int(options.get("max_neighbors", 10)),
-            time_horizon=float(options.get("time_horizon", 1.5)),
-            time_horizon_obst=float(options.get("time_horizon_obst", 1.5)),
+            time_horizon=float(options.get("time_horizon", 5.0)),
+            time_horizon_obst=float(options.get("time_horizon_obst", 5.0)),
             default_radius=default_radius,
             arrival_threshold=float(options.get("arrival_threshold", 0.2)),
+            base_bias=float(options.get("base_bias", 0.25)),
+            noise_scale=float(options.get("noise_scale", 0.02)),
         )
         self._initialized = False
 

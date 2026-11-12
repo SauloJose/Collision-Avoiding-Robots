@@ -14,13 +14,7 @@ ROBOT_GROUP        = "homo"
 ROBOT_KINEMATICS   = "holonomic"
 OBJECT_TYPE        = "none"
 ENVIRONMENT_FILE   = f"{ROBOT_GROUP}_env_{NUM_ROBOTS}.yaml"
-ENV_NAME = str(
-    ROOT_DIR
-    / "environments"
-    / "benchmark"
-    / "cenario5"
-    / f"env5.yaml"
-)
+
 
 ENV_NAME = str(
     ROOT_DIR
@@ -33,6 +27,14 @@ ENV_NAME = str(
      / OBJECT_TYPE
      / ENVIRONMENT_FILE
  )
+
+ENV_NAME = str(
+    ROOT_DIR
+    / "environments"
+    / "benchmark"
+    / "cenario4"
+    / f"env4.yaml"
+)
 
 MAX_STEPS         = 8000                      # Maximum number of simulation iterations
 RENDER_TIME       = 0.1                       # Renderer update interval (s)

@@ -28,6 +28,16 @@ ENV_NAME           = str(
     / OBJECT_TYPE
     / ENVIRONMENT_FILE
 )
+
+
+ENV_NAME = str(
+    ROOT_DIR
+    / "environments"
+    / "benchmark"
+    / "cenario2"
+    / f"env2NO.yaml"
+)
+
 MAX_STEPS         = 1500
 RENDER_TIME       = 0.05
 

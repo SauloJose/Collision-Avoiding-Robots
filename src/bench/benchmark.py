@@ -164,9 +164,7 @@ def default_scenarios_for_method(method: str) -> tuple[str, ...]:
     normalized = method.strip().lower()
     if normalized in HOLONOMIC_METHODS:
         return ("NO_env2", "H_env2", "H_env3", "H_env4", "H_env5")
-    if normalized == "hpstn":
-        return ("NO_NH_env2", "NH_env2", "NH_env3", "NH_env4", "NH_env5")
-    if normalized == "dwa":
+    if normalized == "hpstn" or normalized == "dwa" or  normalized == "nhorca":
         return ("NO_NH_env2", "NH_env2", "NH_env3", "NH_env4", "NH_env5")
     if normalized in NON_HOLONOMIC_METHODS:
         return ("env1", "NO_NH_env2", "NH_env2", "NH_env3", "NH_env4", "NH_env5", "env6")

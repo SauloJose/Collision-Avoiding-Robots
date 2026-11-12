@@ -4,6 +4,14 @@
 
     made by: Saulo José (UFCG)
     corrected: 11/09/2026
+
+    Changelog:
+      - compute_orca_segment_jit now distinguishes VERTEX (point obstacle)
+        from EDGE-INTERIOR (wall half-plane). The previous version modeled
+        every segment as a point obstacle at the closest projection, which
+        allowed tangential collisions against long walls.
+      - select_velocity_jit now culls static line segments by distance
+        (O(N * M_local) instead of O(N * M)).
 """
 
 import numpy as np
@@ -14,25 +22,83 @@ from scipy.spatial import cKDTree
 @njit(fastmath=True)
 def compute_orca_segment_jit(pos_a, v_opt_a, r_a, p1, p2, tau, dt):
     """
-    Computes the ORCA line for a line segment P1-P2.
+    Computes the ORCA line for a static segment P1-P2.
     The robot assumes 100% of the avoidance responsibility (w_factor = 1.0).
+
+    Two distinct cases:
+
+      * Closest point is a VERTEX (t <= 0 or t >= 1):
+            Treat the vertex as a point obstacle and build the RVO cone.
+            (Delegates to compute_orca_line_jit with is_obstacle=True.)
+
+      * Closest point is EDGE INTERIOR (0 < t < 1):
+            Treat the segment as an infinite wall and produce a half-plane
+            perpendicular to the segment:
+
+                v · n  >=  (r_a - dist) / tau
+
+            where n points from the wall toward the robot and `dist` is the
+            perpendicular distance from the robot to the wall.
+
+    The wall case is essential: modeling the segment only as a point obstacle
+    at the closest projection does NOT prevent tangential collisions against
+    another part of the same edge.
     """
     seg = p2 - p1
-    seg_len_sq = seg[0]*seg[0] + seg[1]*seg[1]
-    
+    seg_len_sq = seg[0] * seg[0] + seg[1] * seg[1]
+
+    # Degenerate segment -> single point obstacle
     if seg_len_sq < 1e-9:
         return compute_orca_line_jit(
-            pos_a, v_opt_a, r_a, p1, np.zeros(2, dtype=pos_a.dtype), 0.0, tau, dt, True
+            pos_a, v_opt_a, r_a, p1,
+            np.zeros(2, dtype=pos_a.dtype), 0.0, tau, dt, True
         )
 
-    # Scalar projection of robot position onto the segment line bounded to [0, 1]
-    t = max(0.0, min(1.0, ((pos_a[0] - p1[0]) * seg[0] + (pos_a[1] - p1[1]) * seg[1]) / seg_len_sq))
-    p_near = p1 + t * seg
+    # Scalar projection of robot position onto the segment (unbounded)
+    t = ((pos_a[0] - p1[0]) * seg[0] +
+         (pos_a[1] - p1[1]) * seg[1]) / seg_len_sq
 
-    # Treat the nearest point on the segment as a static obstacle with radius 0 (w_factor = 1.0)
-    return compute_orca_line_jit(
-        pos_a, v_opt_a, r_a, p_near, np.zeros(2, dtype=pos_a.dtype), 0.0, tau, dt, True
-    )
+    # ---- Case 1: closest feature is a vertex -> point obstacle ----
+    if t <= 0.0:
+        return compute_orca_line_jit(
+            pos_a, v_opt_a, r_a, p1,
+            np.zeros(2, dtype=pos_a.dtype), 0.0, tau, dt, True
+        )
+    if t >= 1.0:
+        return compute_orca_line_jit(
+            pos_a, v_opt_a, r_a, p2,
+            np.zeros(2, dtype=pos_a.dtype), 0.0, tau, dt, True
+        )
+
+    # ---- Case 2: closest feature is the edge interior -> wall half-plane ----
+    p_near_x = p1[0] + t * seg[0]
+    p_near_y = p1[1] + t * seg[1]
+
+    rel_x = p_near_x - pos_a[0]    # (wall - robot)
+    rel_y = p_near_y - pos_a[1]
+    dist_sq = rel_x * rel_x + rel_y * rel_y
+
+    if dist_sq > 1e-18:
+        dist = np.sqrt(dist_sq)
+        # Outward normal: from the wall toward the robot
+        n_x = -rel_x / dist
+        n_y = -rel_y / dist
+    else:
+        # Robot exactly on the wall: pick either perpendicular direction
+        seg_len = np.sqrt(seg_len_sq)
+        n_x = -seg[1] / seg_len
+        n_y =  seg[0] / seg_len
+        dist = 0.0
+
+    # Constraint:  v · n >= (r_a - dist) / tau
+    #   p0 = v_opt + u * n,  u = (r_a - dist)/tau - v_opt · n
+    vn = v_opt_a[0] * n_x + v_opt_a[1] * n_y
+    u_scalar = (r_a - dist) / tau - vn
+
+    p0_x = v_opt_a[0] + u_scalar * n_x
+    p0_y = v_opt_a[1] + u_scalar * n_y
+
+    return p0_x, p0_y, n_x, n_y
 
 
 # ============================================================================
@@ -66,9 +132,6 @@ def compute_orca_line_jit(pos_a, v_opt_a, r_a, pos_b, v_opt_b, r_b, tau, dt, is_
 
     if dist_sq <= r*r:
         # --- Immediate collision or overlap ---
-        # w = rel_vel - rel_pos/dt
-        # u = (r/dt - |w|) * w/|w|
-        # n = w/|w|
         inv_dt = 1.0 / dt
         w_x = rel_vel[0] - rel_pos[0] * inv_dt
         w_y = rel_vel[1] - rel_pos[1] * inv_dt
@@ -82,15 +145,12 @@ def compute_orca_line_jit(pos_a, v_opt_a, r_a, pos_b, v_opt_b, r_b, tau, dt, is_
 
     else:
         # --- No immediate collision: analyze the RVO cone truncated at tau ---
-        # c = rel_pos/tau ; w = rel_vel - c
         c_x, c_y = rel_pos[0] / tau, rel_pos[1] / tau
         w_x, w_y = rel_vel[0] - c_x, rel_vel[1] - c_y
         w_sq = w_x*w_x + w_y*w_y
         dot_w_pos = w_x * rel_pos[0] + w_y * rel_pos[1]
 
-        # Projection onto the "cut-off circle" (head-on collision):
-        #   dot_w_pos < 0 and dot_w_pos^2 > r^2 |w|^2 (equiv) dot_pos_w^ > (r_a+r_b)
-        # u = (r/tau - |w|) * w/|w| ;  n = w/|w|
+        # Projection onto the "cut-off circle" (head-on collision)
         if dot_w_pos < 0.0 and dot_w_pos*dot_w_pos > r*r*w_sq:
             w_len = np.sqrt(w_sq)
             if w_len > 1e-9:
@@ -102,9 +162,8 @@ def compute_orca_line_jit(pos_a, v_opt_a, r_a, pos_b, v_opt_b, r_b, tau, dt, is_
 
         else:
             # Projection onto the cone legs: tangential collision.
-            # leg = sqrt(|rel_pos|^2 - r^2)
             leg = np.sqrt(dist_sq - r*r)
-            det = rel_pos[0] * w_y - rel_pos[1] * w_x   # det(rel_pos, w)
+            det = rel_pos[0] * w_y - rel_pos[1] * w_x
 
             if det > 0.0:
                 # Left leg
@@ -115,15 +174,12 @@ def compute_orca_line_jit(pos_a, v_opt_a, r_a, pos_b, v_opt_b, r_b, tau, dt, is_
                 d_x = -(rel_pos[0] * leg + rel_pos[1] * r) / dist_sq
                 d_y = -(-rel_pos[0] * r  + rel_pos[1] * leg) / dist_sq
 
-            # u = (rel_vel · d) * d - rel_vel   (remove the component along the leg)
             dot_rel_d = rel_vel[0] * d_x + rel_vel[1] * d_y
             u_x = dot_rel_d * d_x - rel_vel[0]
             u_y = dot_rel_d * d_y - rel_vel[1]
 
-            # Normal perpendicular to d, pointing outside the cone.
             n_x, n_y = -d_y, d_x
 
-    # Point on the half-plane boundary: p0 = v_opt_a + w_factor * u
     p0_x = v_opt_a[0] + w_factor * u_x
     p0_y = v_opt_a[1] + w_factor * u_y
     return p0_x, p0_y, n_x, n_y
@@ -135,14 +191,11 @@ def linear_program_1d_jit(lines, line_no, v_max, v_pref, result_v):
     """
     Solves the one-dimensional LP on line 'line_no'.
     The line is parameterized as v = p0 + t*d, with d = (-n_y, n_x).
-    Previous constraints: (v - p0_i) · n_i >= 0.
     """
     p0_x, p0_y = lines[line_no, 0], lines[line_no, 1]
     n_x,  n_y  = lines[line_no, 2], lines[line_no, 3]
     d_x,  d_y  = -n_y, n_x
 
-    # Intersection of the line with the disk |v| <= v_max:
-    #   |p0 + t*d|^2 = v_max^2  ->  t = -(p0·d) ± sqrt(v_max^2 - (p0·n)^2)
     dot_p0_d = p0_x * d_x + p0_y * d_y
     dot_p0_n = p0_x * n_x + p0_y * n_y
     disc = v_max*v_max - dot_p0_n*dot_p0_n
@@ -152,9 +205,6 @@ def linear_program_1d_jit(lines, line_no, v_max, v_pref, result_v):
     t_min = -dot_p0_d - sqrt_disc
     t_max = -dot_p0_d + sqrt_disc
 
-    # Previous constraints: A + t*B >= 0, where
-    #   A = (p0 - p0_i) · n_i     (scalar)
-    #   B = d · n_i               (scalar)
     for i in range(line_no):
         p0_i_x, p0_i_y = lines[i, 0], lines[i, 1]
         n_i_x,  n_i_y  = lines[i, 2], lines[i, 3]
@@ -162,7 +212,6 @@ def linear_program_1d_jit(lines, line_no, v_max, v_pref, result_v):
         B = d_x * n_i_x + d_y * n_i_y
 
         if abs(B) < 1e-9:
-            # Parallel line: requires A >= 0.
             if A < 0.0:
                 return False
         elif B > 0.0:
@@ -173,7 +222,6 @@ def linear_program_1d_jit(lines, line_no, v_max, v_pref, result_v):
         if t_min > t_max:
             return False
 
-    # t closest to the preferred velocity within [t_min, t_max]
     t_pref = (v_pref[0] - p0_x) * d_x + (v_pref[1] - p0_y) * d_y
     t_opt = max(t_min, min(t_max, t_pref))
     result_v[0] = p0_x + t_opt * d_x
@@ -185,11 +233,9 @@ def linear_program_1d_jit(lines, line_no, v_max, v_pref, result_v):
 @njit(fastmath=True)
 def linear_program_2d_jit(lines, num_lines, v_max, v_pref, result_v):
     """
-    Solves the 2D LP: finds v inside the disk |v| <= v_max that
-    satisfies (v - p0_i) · n_i >= 0 for every i, closest to v_pref.
+    Solves the 2D LP inside the disk |v| <= v_max.
     Returns the index of the first violated line (or num_lines on success).
     """
-    # Start with v_pref clipped to the disk of radius v_max.
     v_pref_sq = v_pref[0]*v_pref[0] + v_pref[1]*v_pref[1]
     if v_pref_sq > v_max * v_max:
         scale = v_max / np.sqrt(v_pref_sq)
@@ -202,7 +248,6 @@ def linear_program_2d_jit(lines, num_lines, v_max, v_pref, result_v):
     for i in range(num_lines):
         p0_x, p0_y = lines[i, 0], lines[i, 1]
         n_x,  n_y  = lines[i, 2], lines[i, 3]
-        # (result - p0) · n >= 0 ?
         if (result_v[0] - p0_x) * n_x + (result_v[1] - p0_y) * n_y < 0.0:
             if not linear_program_1d_jit(lines, i, v_max, v_pref, result_v):
                 return i
@@ -213,9 +258,8 @@ def linear_program_2d_jit(lines, num_lines, v_max, v_pref, result_v):
 @njit(fastmath=True)
 def linear_program_3d_jit(lines, num_lines, v_max, v_pref, result_v, begin_line=0):
     """
-    Fallback: when the 2D LP fails, solves the LP by projecting onto the
-    violated line (RVO2). Each previous line is intersected with line i,
-    generating a 1D subspace where a reduced 2D LP is attempted.
+    Fallback: when the 2D LP fails, minimize the maximum violation by
+    projecting onto violated lines (RVO2 strategy).
     """
     distance = 0.0
     proj_lines = np.empty((num_lines, 4), dtype=lines.dtype)
@@ -225,35 +269,29 @@ def linear_program_3d_jit(lines, num_lines, v_max, v_pref, result_v, begin_line=
         p0_i_x, p0_i_y = lines[i, 0], lines[i, 1]
         n_i_x,  n_i_y  = lines[i, 2], lines[i, 3]
 
-        # viol = (result_v - p0_i) · n_i   (positive = violated)
         viol = (p0_i_x - result_v[0]) * n_i_x + (p0_i_y - result_v[1]) * n_i_y
 
         if viol > distance:
             count = 0
-            # Direction of line i: d_i = (-n_i.y, n_i.x)
             d_i_x, d_i_y = -n_i_y, n_i_x
 
             for j in range(i):
                 p0_j_x, p0_j_y = lines[j, 0], lines[j, 1]
                 n_j_x,  n_j_y  = lines[j, 2], lines[j, 3]
 
-                # det = n_i × n_j
                 det = n_i_x * n_j_y - n_i_y * n_j_x
 
                 if abs(det) <= 1e-9:
-                    # Parallel lines
                     if n_i_x * n_j_x + n_i_y * n_j_y > 0.0:
-                        continue            # same orientation: redundant
+                        continue
                     proj_p0_x = 0.5 * (p0_i_x + p0_j_x)
                     proj_p0_y = 0.5 * (p0_i_y + p0_j_y)
                 else:
-                    # Intersection: t = ((p0_j - p0_i) · n_j) / (n_i × n_j)
                     t = ((p0_j_x - p0_i_x) * n_j_x +
                          (p0_j_y - p0_i_y) * n_j_y) / det
                     proj_p0_x = p0_i_x + t * d_i_x
                     proj_p0_y = p0_i_y + t * d_i_y
 
-                # Projected normal: normalize(n_j - n_i)
                 nd_x = n_j_x - n_i_x
                 nd_y = n_j_y - n_i_y
                 len_n = np.sqrt(nd_x*nd_x + nd_y*nd_y)
@@ -269,16 +307,12 @@ def linear_program_3d_jit(lines, num_lines, v_max, v_pref, result_v, begin_line=
                 count += 1
 
             temp_x, temp_y = result_v[0], result_v[1]
-
-            # Optimal direction for satisfying line i: n_i * v_max
             opt_dir[0] = n_i_x * v_max
             opt_dir[1] = n_i_y * v_max
 
-            # Try the 2D LP in the projected subspace (including count == 0).
             if linear_program_2d_jit(proj_lines, count, v_max, opt_dir, result_v) < count:
                 result_v[0], result_v[1] = temp_x, temp_y
 
-            # Update distance (residual violation).
             distance = (result_v[0] - p0_i_x) * n_i_x + (result_v[1] - p0_i_y) * n_i_y
 
 
@@ -293,10 +327,6 @@ def select_velocity_jit(
 ):
     """
     Selects the optimal velocity for an agent using ORCA.
-
-    obs_is_obstacle: boolean array (n_obs,) indicating which neighbors are
-                     static obstacles (full responsibility) versus
-                     reciprocal agents (shared responsibility).
     """
     # Preferred velocity: points toward the goal with magnitude v_max.
     goal_dir_x = pos_goal[0] - pos_a[0]
@@ -313,7 +343,7 @@ def select_velocity_jit(
         total_angle = angle_bias + angle_noise
 
         cos_n, sin_n = np.cos(total_angle), np.sin(total_angle)
-        v_pref[0] = vx_raw * cos_n - vy_raw * sin_n 
+        v_pref[0] = vx_raw * cos_n - vy_raw * sin_n
         v_pref[1] = vx_raw * sin_n + vy_raw * cos_n
 
     num_obs = obs_pos.shape[0]
@@ -321,11 +351,28 @@ def select_velocity_jit(
     lines = np.empty((num_obs + num_lines, 4), dtype=pos_a.dtype)
     line_count = 0
     d_max_sq = d_max * d_max
+    d_max_line_sq = (d_max + radius_a) * (d_max + radius_a)
 
-    # 1. Static Line Segments (ORCA line with 100% robot responsibility)
+    # 1. Static line segments (with cheap distance culling)
     for i in range(num_lines):
         p1 = static_lines[i, 0]
         p2 = static_lines[i, 1]
+
+        # Culling: skip if the closest point on the segment is too far.
+        seg_i = p2 - p1
+        seg_i_sq = seg_i[0]*seg_i[0] + seg_i[1]*seg_i[1]
+        if seg_i_sq > 1e-9:
+            t_i = ((pos_a[0] - p1[0]) * seg_i[0] +
+                   (pos_a[1] - p1[1]) * seg_i[1]) / seg_i_sq
+            if t_i < 0.0:
+                t_i = 0.0
+            elif t_i > 1.0:
+                t_i = 1.0
+            cx = p1[0] + t_i * seg_i[0] - pos_a[0]
+            cy = p1[1] + t_i * seg_i[1] - pos_a[1]
+            if cx*cx + cy*cy > d_max_line_sq:
+                continue
+
         p0_x, p0_y, n_x, n_y = compute_orca_segment_jit(
             pos_a, v_a, radius_a, p1, p2, t_h, dt
         )
@@ -357,7 +404,7 @@ def select_velocity_jit(
     if fail_line < line_count:
         linear_program_3d_jit(lines, line_count, v_max, v_pref, result_v, fail_line)
 
-    # Limit the velocity change to a_max * dt.
+    # Limit velocity change to a_max * dt.
     dv_x = result_v[0] - v_a[0]
     dv_y = result_v[1] - v_a[1]
     dv_sq = dv_x*dv_x + dv_y*dv_y
@@ -407,12 +454,12 @@ class PyORCA:
         """
         num_robots = len(positions)
 
-        # 1. Adjust the angle bias dynamically based on density.
+        # 1. Angle bias scaled by density.
         angle_bias = float(
             np.clip(self.base_bias / np.sqrt(num_robots / 10.0), 0.03, self.base_bias)
         )
 
-        # 2. Combine robots with static obstacles, if any.
+        # 2. Combine robots with static point obstacles.
         if static_pos is not None and len(static_pos) > 0:
             num_obs = len(static_pos)
             all_pos = np.vstack([positions, static_pos])
@@ -428,7 +475,7 @@ class PyORCA:
 
         lines_arr = static_lines if static_lines is not None else np.empty((0, 2, 2), dtype=np.float64)
 
-        # 3. Find neighbors using KDTree and perform the JIT computation.
+        # 3. Neighbor search + JIT kernel.
         tree = cKDTree(all_pos)
         new_velocities = np.empty((num_robots, 2), dtype=np.float64)
 

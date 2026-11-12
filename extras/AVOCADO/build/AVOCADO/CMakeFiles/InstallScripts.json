@@ -1,0 +1,8 @@
+{
+	"InstallScripts" : 
+	[
+		"C:/Users/saulo/Desktop/Mestrado/metodologia_mestrado/extras/AVOCADO/build/AVOCADO/cmake_install.cmake",
+		"C:/Users/saulo/Desktop/Mestrado/metodologia_mestrado/extras/AVOCADO/build/AVOCADO/src/cmake_install.cmake"
+	],
+	"Parallel" : false
+}

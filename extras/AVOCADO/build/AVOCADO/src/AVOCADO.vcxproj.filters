@@ -1,0 +1,51 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="17.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <ClCompile Include="C:\Users\saulo\Desktop\Mestrado\metodologia_mestrado\extras\AVOCADO\src\Agent.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\saulo\Desktop\Mestrado\metodologia_mestrado\extras\AVOCADO\src\KdTree.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\saulo\Desktop\Mestrado\metodologia_mestrado\extras\AVOCADO\src\Obstacle.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="C:\Users\saulo\Desktop\Mestrado\metodologia_mestrado\extras\AVOCADO\src\RVOSimulator.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="C:\Users\saulo\Desktop\Mestrado\metodologia_mestrado\extras\AVOCADO\src\RVO.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="C:\Users\saulo\Desktop\Mestrado\metodologia_mestrado\extras\AVOCADO\src\RVOSimulator.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="C:\Users\saulo\Desktop\Mestrado\metodologia_mestrado\extras\AVOCADO\src\Vector2.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="C:\Users\saulo\Desktop\Mestrado\metodologia_mestrado\extras\AVOCADO\src\Agent.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="C:\Users\saulo\Desktop\Mestrado\metodologia_mestrado\extras\AVOCADO\src\Definitions.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="C:\Users\saulo\Desktop\Mestrado\metodologia_mestrado\extras\AVOCADO\src\KdTree.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="C:\Users\saulo\Desktop\Mestrado\metodologia_mestrado\extras\AVOCADO\src\Obstacle.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+  </ItemGroup>
+  <ItemGroup>
+    <CustomBuild Include="C:\Users\saulo\Desktop\Mestrado\metodologia_mestrado\extras\AVOCADO\src\CMakeLists.txt" />
+  </ItemGroup>
+  <ItemGroup>
+    <Filter Include="Header Files">
+      <UniqueIdentifier>{8A1FBF03-8DDF-32F8-86B1-AE8654D2C04B}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Source Files">
+      <UniqueIdentifier>{1E13A06A-B03E-3F0C-BC56-88D784A2DD87}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+</Project>

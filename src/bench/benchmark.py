@@ -53,7 +53,7 @@ DEFAULT_SCENARIOS = (
     "NH_env5",
     "env6",
 )
-HOLONOMIC_METHODS = {"orca", "rvo", "vo"}
+HOLONOMIC_METHODS = {"orca", "rvo", "vo", "avocado"}
 NON_HOLONOMIC_METHODS = {"sorca", "nhorca", "dwa"}
 
 
@@ -74,7 +74,7 @@ class BenchmarkConfig:
     checkpoint: str | None = None
     controller_options: dict[str, Any] = field(default_factory=dict)
     output_path: Path | None = None
-    stop_on_collision: bool = False 
+    stop_on_collision: bool = False
 
     def __post_init__(self) -> None:
         self.method = self.method.strip().lower()
@@ -139,9 +139,6 @@ class _ProgressBar:
     def _render(self, status: str) -> None:
         ratio = self.completed / self.total
         filled = int(self.width * ratio)
-        bar = "=" * filled + "-" * (self.width - filled)
-        
-        # Barra Colorida
         colored_bar = f"{CLR_GREEN}{'=' * filled}{CLR_RESET}{'-' * (self.width - filled)}"
         
         self.stream.write(
@@ -160,7 +157,7 @@ class _ProgressBar:
 def default_scenarios_for_method(method: str) -> tuple[str, ...]:
     normalized = method.strip().lower()
     if normalized in HOLONOMIC_METHODS:
-        return ( "H_env2", "H_env3", "H_env4", "H_env5")
+        return ("H_env2", "H_env3", "H_env4", "H_env5")
     if normalized == "hpstn":
         return ("NH_env2", "NH_env3", "NH_env4", "NH_env5")
     if normalized == "dwa":
@@ -170,29 +167,36 @@ def default_scenarios_for_method(method: str) -> tuple[str, ...]:
     return DEFAULT_SCENARIOS
 
 
+def _calc_stats(episodes: list[dict[str, Any]], fn: Any) -> tuple[float, float]:
+    """Calcula média e desvio-padrão amostral de forma segura a partir dos episódios."""
+    vals = [float(v) for ep in episodes if (v := fn(ep)) is not None and np.isfinite(v)]
+    if not vals:
+        return 0.0, 0.0
+    m = float(np.mean(vals))
+    s = float(np.std(vals, ddof=1)) if len(vals) > 1 else 0.0
+    return m, s
+
 def format_summary_table(summary: BenchmarkSummary) -> str:
-    """Gera o resumo em tabela e o detalhamento completo com média ± desvio-padrão."""
+    """Gera a tabela resumida e o detalhamento completo com média ± desvio-padrão."""
     
-    # ---------------------------------------------------------
-    # 1. TABELA COMPACTA DE RESUMO
-    # ---------------------------------------------------------
     columns = (
         ("Sucesso (%)", lambda ep: float(ep["success"]) * 100.0, False),
-        ("Col./Robô", lambda ep: sum(r["collisions_total"] for r in ep["robots"]) / len(ep["robots"]), True),
+        ("Col./Robô", lambda ep: sum(r["collisions_total"] for r in ep["robots"]) / len(ep["robots"]) if ep["robots"] else 0.0, True),
         ("Tempo Médio (s)", lambda ep: ep["mean_arrival_time"], True),
         ("Dist. Robôs (m)", lambda ep: ep["min_clearance"], True),
         ("Vel. Robô (m/s)", lambda ep: ep["mean_speed"], True),
     )
-    headers = ("Cenário", "N", *(col[0] for col in columns))
+    headers = ("Cenário", "Robôs", "Episódios", *(col[0] for col in columns))
     rows = []
 
     for scenario, metrics in summary.scenarios.items():
         episodes = metrics["episode_results"]
+        robot_count = str(metrics.get("robot_count", len(episodes[0]["robots"]) if episodes else "N/D"))
         n_count = str(metrics.get("episodes", len(episodes)))
-        values = [n_count]
+        values = [robot_count, n_count]
 
         for _, value_fn, show_std in columns:
-            vals = [float(v) for ep in episodes if (v := value_fn(ep)) is not None]
+            vals = [float(v) for ep in episodes if (v := value_fn(ep)) is not None and np.isfinite(v)]
             if not vals:
                 values.append("N/D")
                 continue
@@ -223,48 +227,43 @@ def format_summary_table(summary: BenchmarkSummary) -> str:
         separator,
     ]
 
-    # ---------------------------------------------------------
-    # 2. LISTA DETALHADA COM MÉDIA ± DESVIO-PADRÃO POR CENÁRIO
-    # ---------------------------------------------------------
     output_lines.append(f"\n{CLR_BOLD}{CLR_YELLOW}=== DETALHAMENTO COMPLETO POR CENÁRIO (média ± desvio-padrão) ==={CLR_RESET}")
 
-    def _fmt(stat_data: Any, unit: str = "") -> str:
-        if isinstance(stat_data, dict):
-            m = stat_data.get("mean", 0.0)
-            s = stat_data.get("std", 0.0)
-            u = f" {unit}" if unit else ""
-            return f"{m:.2f} ± {s:.2f}{u}"
-        val = float(stat_data) if stat_data is not None else 0.0
+    def _fmt(m: float, s: float, unit: str = "") -> str:
         u = f" {unit}" if unit else ""
-        return f"{val:.2f}{u}"
+        return f"{m:.2f} ± {s:.2f}{u}"
 
     for scenario, data in summary.scenarios.items():
+        episodes = data["episode_results"]
+        robot_count = data["robot_count"]
+
+        col_p_r_m, col_p_r_s = _calc_stats(episodes, lambda ep: sum(r["collisions_total"] for r in ep["robots"]) / robot_count if robot_count else 0.0)
+        col_tot_m, col_tot_s = _calc_stats(episodes, lambda ep: ep["collisions_total"])
+        arr_m, arr_s = _calc_stats(episodes, lambda ep: ep["mean_arrival_time"])
+        ttc_m, ttc_s = _calc_stats(episodes, lambda ep: ep["time_to_completion"])
+        dst_m, dst_s = _calc_stats(episodes, lambda ep: ep["mean_distance_travelled"])
+        spd_m, spd_s = _calc_stats(episodes, lambda ep: ep["mean_speed"])
+        clr_m, clr_s = _calc_stats(episodes, lambda ep: ep["min_clearance"])
+        frz_m, frz_s = _calc_stats(episodes, lambda ep: ep["mean_freeze_time_per_robot"])
+
         output_lines.append(
             f"\n{CLR_BOLD}{CLR_CYAN}▶ Cenário: {scenario}{CLR_RESET} "
-            f"(Robôs: {data['robot_count']} | Repetições N: {data['episodes']})"
+            f"(Robôs: {robot_count} | Repetições N: {data['episodes']})"
         )
-        
-        # Sucesso e Falhas (Taxas em %)
         output_lines.append(f"  • Taxa de Sucesso:            {data['success_rate']*100:.2f}%")
         output_lines.append(f"  • Incidentes de Congelamento: {data['freeze_incident_rate']*100:.2f}%")
-        
-        # Colisões
-        output_lines.append(f"  • Colisões por Robô:          {_fmt(data.get('collisions_per_robot'))}")
+        output_lines.append(f"  • Colisões por Robô:          {_fmt(col_p_r_m, col_p_r_s)}")
         output_lines.append(
-            f"  • Colisões Totais (Episódio):  {_fmt(data.get('collisions_total'))} "
-            f"(Entre Robôs: {data['mean_collisions_robot']:.2f} | Estáticas: {data['mean_collisions_static']:.2f} | Dinâmicas: {data['mean_collisions_dynamic']:.2f})"
+            f"  • Colisões Totais (Episódio):  {_fmt(col_tot_m, col_tot_s)} "
+            f"(Entre Robôs: {data.get('mean_collisions_robot', 0.0):.2f} | Estáticas: {data.get('mean_collisions_static', 0.0):.2f} | Dinâmicas: {data.get('mean_collisions_dynamic', 0.0):.2f})"
         )
-        
-        # Desempenho Espaço-Temporal (Com Média ± Desvio-Padrão)
-        output_lines.append(f"  • Tempo Médio de Chegada:     {_fmt(data.get('arrival_time'), 's')}")
-        output_lines.append(f"  • Tempo de Conclusão (Make):  {_fmt(data.get('time_to_completion'), 's')}")
-        output_lines.append(f"  • Distância Média por Robô:   {_fmt(data.get('distance_per_robot'), 'm')}")
-        output_lines.append(f"  • Velocidade Média do Robô:   {_fmt(data.get('speed'), 'm/s')}")
-        output_lines.append(f"  • Clearance Mínimo Sistema:   {_fmt(data.get('min_clearance_system'), 'm')}")
-        
-        # Métricas Computacionais e Cinemáticas
-        output_lines.append(f"  • Tempo Congelamento/Robô:    {_fmt(data.get('freeze_time_per_robot'), 's')}")
-        output_lines.append(f"  • Taxa Violação Cinemática:   {data['kinematic_violation_rate']*100:.2f}%")
+        output_lines.append(f"  • Tempo Médio de Chegada:     {_fmt(arr_m, arr_s, 's')}")
+        output_lines.append(f"  • Tempo de Conclusão (Make):  {_fmt(ttc_m, ttc_s, 's')}")
+        output_lines.append(f"  • Distância Média por Robô:   {_fmt(dst_m, dst_s, 'm')}")
+        output_lines.append(f"  • Velocidade Média do Robô:   {_fmt(spd_m, spd_s, 'm/s')}")
+        output_lines.append(f"  • Clearance Mínimo Sistema:   {_fmt(clr_m, clr_s, 'm')}")
+        output_lines.append(f"  • Tempo Congelamento/Robô:    {_fmt(frz_m, frz_s, 's')}")
+        output_lines.append(f"  • Taxa Violação Cinemática:   {data.get('kinematic_violation_rate', 0.0)*100:.2f}%")
         output_lines.append(
             f"  • Tempo de Decisão (CPU):     Mediana = {data['decision_time_ms']['median']:.2f} ms | "
             f"P95 = {data['decision_time_ms']['p95']:.2f} ms"
@@ -274,16 +273,9 @@ def format_summary_table(summary: BenchmarkSummary) -> str:
 
 
 def export_to_csv(summary: BenchmarkSummary, output_json_path: Path) -> None:
-    """Gera arquivos CSV detalhados incluindo as colunas de Média e Desvio-Padrão."""
+    """Gera arquivos CSV detalhados de forma segura a partir dos dados do sumário."""
     base_path = output_json_path.parent / output_json_path.stem
 
-    def _get_stat(data_dict: dict[str, Any], key: str) -> tuple[float, float]:
-        val = data_dict.get(key, {})
-        if isinstance(val, dict):
-            return float(val.get("mean", 0.0)), float(val.get("std", 0.0))
-        return float(val) if val is not None else 0.0, 0.0
-
-    # 1. CSV Agregado por Cenário
     scenario_csv = base_path.with_name(f"{base_path.name}_scenarios.csv")
     scen_fields = [
         "scenario", "episodes", "robot_count", "success_rate",
@@ -301,26 +293,29 @@ def export_to_csv(summary: BenchmarkSummary, output_json_path: Path) -> None:
         writer = csv.DictWriter(f, fieldnames=scen_fields)
         writer.writeheader()
         for scenario_name, data in summary.scenarios.items():
-            c_p_r_m, c_p_r_s = _get_stat(data, "collisions_per_robot")
-            c_t_m, c_t_s = _get_stat(data, "collisions_total")
-            arr_m, arr_s = _get_stat(data, "arrival_time")
-            ttc_m, ttc_s = _get_stat(data, "time_to_completion")
-            clr_m, clr_s = _get_stat(data, "min_clearance_system")
-            dst_m, dst_s = _get_stat(data, "distance_per_robot")
-            spd_m, spd_s = _get_stat(data, "speed")
+            episodes = data.get("episode_results", [])
+            robot_count = data.get("robot_count", 1)
+
+            c_p_r_m, c_p_r_s = _calc_stats(episodes, lambda ep: sum(r["collisions_total"] for r in ep["robots"]) / robot_count if robot_count else 0.0)
+            c_t_m, c_t_s = _calc_stats(episodes, lambda ep: ep["collisions_total"])
+            arr_m, arr_s = _calc_stats(episodes, lambda ep: ep["mean_arrival_time"])
+            ttc_m, ttc_s = _calc_stats(episodes, lambda ep: ep["time_to_completion"])
+            clr_m, clr_s = _calc_stats(episodes, lambda ep: ep["min_clearance"])
+            dst_m, dst_s = _calc_stats(episodes, lambda ep: ep["mean_distance_travelled"])
+            spd_m, spd_s = _calc_stats(episodes, lambda ep: ep["mean_speed"])
 
             writer.writerow({
                 "scenario": scenario_name,
-                "episodes": data["episodes"],
-                "robot_count": data["robot_count"],
-                "success_rate": data["success_rate"],
+                "episodes": data.get("episodes", 0),
+                "robot_count": robot_count,
+                "success_rate": data.get("success_rate", 0.0),
                 "collisions_per_robot_mean": c_p_r_m,
                 "collisions_per_robot_std": c_p_r_s,
                 "collisions_total_mean": c_t_m,
                 "collisions_total_std": c_t_s,
-                "mean_collisions_robot": data["mean_collisions_robot"],
-                "mean_collisions_static": data["mean_collisions_static"],
-                "mean_collisions_dynamic": data["mean_collisions_dynamic"],
+                "mean_collisions_robot": data.get("mean_collisions_robot", 0.0),
+                "mean_collisions_static": data.get("mean_collisions_static", 0.0),
+                "mean_collisions_dynamic": data.get("mean_collisions_dynamic", 0.0),
                 "arrival_time_mean": arr_m,
                 "arrival_time_std": arr_s,
                 "time_to_completion_mean": ttc_m,
@@ -331,12 +326,11 @@ def export_to_csv(summary: BenchmarkSummary, output_json_path: Path) -> None:
                 "distance_per_robot_std": dst_s,
                 "speed_mean": spd_m,
                 "speed_std": spd_s,
-                "kinematic_violation_rate": data["kinematic_violation_rate"],
-                "decision_median_ms": data["decision_time_ms"]["median"],
-                "decision_p95_ms": data["decision_time_ms"]["p95"],
+                "kinematic_violation_rate": data.get("kinematic_violation_rate", 0.0),
+                "decision_median_ms": data.get("decision_time_ms", {}).get("median", 0.0),
+                "decision_p95_ms": data.get("decision_time_ms", {}).get("p95", 0.0),
             })
 
-    # 2. CSV Detalhado por Episódio
     episodes_csv = base_path.with_name(f"{base_path.name}_episodes.csv")
     ep_fields = [
         "scenario", "seed", "steps", "duration", "success", "freeze_incident",
@@ -349,101 +343,26 @@ def export_to_csv(summary: BenchmarkSummary, output_json_path: Path) -> None:
         writer = csv.DictWriter(f, fieldnames=ep_fields)
         writer.writeheader()
         for scenario_name, data in summary.scenarios.items():
-            for ep in data["episode_results"]:
+            for ep in data.get("episode_results", []):
                 writer.writerow({
                     "scenario": scenario_name,
-                    "seed": ep["seed"],
-                    "steps": ep["steps"],
-                    "duration": ep["duration"],
-                    "success": ep["success"],
-                    "freeze_incident": ep["freeze_incident"],
-                    "collisions_total": ep["collisions_total"],
-                    "collisions_robot": sum(r["collisions_robot"] for r in ep["robots"]),
-                    "collisions_static": sum(r["collisions_static"] for r in ep["robots"]),
-                    "collisions_dynamic": ep["collisions_dynamic"],
-                    "kinematic_violations": ep["kinematic_violations"],
-                    "min_clearance": ep["min_clearance"],
-                    "mean_arrival_time": ep["mean_arrival_time"],
-                    "time_to_completion": ep["time_to_completion"],
-                    "mean_distance_travelled": ep["mean_distance_travelled"],
+                    "seed": ep.get("seed", 0),
+                    "steps": ep.get("steps", 0),
+                    "duration": ep.get("duration", 0.0),
+                    "success": ep.get("success", False),
+                    "freeze_incident": ep.get("freeze_incident", False),
+                    "collisions_total": ep.get("collisions_total", 0),
+                    "collisions_robot": sum(r.get("collisions_robot", 0) for r in ep.get("robots", [])),
+                    "collisions_static": sum(r.get("collisions_static", 0) for r in ep.get("robots", [])),
+                    "collisions_dynamic": ep.get("collisions_dynamic", 0),
+                    "kinematic_violations": ep.get("kinematic_violations", 0),
+                    "min_clearance": ep.get("min_clearance", 0.0),
+                    "mean_arrival_time": ep.get("mean_arrival_time", 0.0),
+                    "time_to_completion": ep.get("time_to_completion", 0.0),
+                    "mean_distance_travelled": ep.get("mean_distance_travelled", 0.0),
                     "mean_speed": ep.get("mean_speed", 0.0),
-                    "decision_median_ms": ep["decision_times_ms"]["median"],
-                    "decision_p95_ms": ep["decision_times_ms"]["p95"],
-                })
-
-def export_to_csv(summary: BenchmarkSummary, output_json_path: Path) -> None:
-    """Gera arquivos CSV detalhados a partir da estrutura de sumário."""
-    base_path = output_json_path.parent / output_json_path.stem
-
-    # 1. CSV Agregado por Cenário
-    scenario_csv = base_path.with_name(f"{base_path.name}_scenarios.csv")
-    scen_fields = [
-        "scenario", "episodes", "robot_count", "success_rate",
-        "mean_collisions_total", "collisions_per_robot_mean", "collisions_per_robot_std",
-        "mean_collisions_robot", "mean_collisions_static", "mean_collisions_dynamic",
-        "mean_arrival_time", "mean_time_to_completion", "mean_min_clearance_system",
-        "mean_distance_per_robot", "mean_speed", "kinematic_violation_rate",
-        "decision_median_ms", "decision_p95_ms"
-    ]
-    with open(scenario_csv, "w", newline="", encoding="utf-8") as f:
-        writer = csv.DictWriter(f, fieldnames=scen_fields)
-        writer.writeheader()
-        for scenario_name, data in summary.scenarios.items():
-            col_p_robot = data.get("collisions_per_robot", {})
-            writer.writerow({
-                "scenario": scenario_name,
-                "episodes": data["episodes"],
-                "robot_count": data["robot_count"],
-                "success_rate": data["success_rate"],
-                "mean_collisions_total": data["mean_collisions_total"],
-                "collisions_per_robot_mean": col_p_robot.get("mean", 0.0),
-                "collisions_per_robot_std": col_p_robot.get("std", 0.0),
-                "mean_collisions_robot": data["mean_collisions_robot"],
-                "mean_collisions_static": data["mean_collisions_static"],
-                "mean_collisions_dynamic": data["mean_collisions_dynamic"],
-                "mean_arrival_time": data["mean_arrival_time"],
-                "mean_time_to_completion": data["mean_time_to_completion"],
-                "mean_min_clearance_system": data["mean_min_clearance_system"],
-                "mean_distance_per_robot": data["mean_distance_per_robot"],
-                "mean_speed": data.get("mean_speed", 0.0),
-                "kinematic_violation_rate": data["kinematic_violation_rate"],
-                "decision_median_ms": data["decision_time_ms"]["median"],
-                "decision_p95_ms": data["decision_time_ms"]["p95"],
-            })
-
-    # 2. CSV Detalhado por Episódio
-    episodes_csv = base_path.with_name(f"{base_path.name}_episodes.csv")
-    ep_fields = [
-        "scenario", "seed", "steps", "duration", "success", "freeze_incident",
-        "collisions_total", "collisions_robot", "collisions_static", "collisions_dynamic",
-        "kinematic_violations", "min_clearance", "mean_arrival_time",
-        "time_to_completion", "mean_distance_travelled", "mean_speed",
-        "decision_median_ms", "decision_p95_ms"
-    ]
-    with open(episodes_csv, "w", newline="", encoding="utf-8") as f:
-        writer = csv.DictWriter(f, fieldnames=ep_fields)
-        writer.writeheader()
-        for scenario_name, data in summary.scenarios.items():
-            for ep in data["episode_results"]:
-                writer.writerow({
-                    "scenario": scenario_name,
-                    "seed": ep["seed"],
-                    "steps": ep["steps"],
-                    "duration": ep["duration"],
-                    "success": ep["success"],
-                    "freeze_incident": ep["freeze_incident"],
-                    "collisions_total": ep["collisions_total"],
-                    "collisions_robot": sum(r["collisions_robot"] for r in ep["robots"]),
-                    "collisions_static": sum(r["collisions_static"] for r in ep["robots"]),
-                    "collisions_dynamic": ep["collisions_dynamic"],
-                    "kinematic_violations": ep["kinematic_violations"],
-                    "min_clearance": ep["min_clearance"],
-                    "mean_arrival_time": ep["mean_arrival_time"],
-                    "time_to_completion": ep["time_to_completion"],
-                    "mean_distance_travelled": ep["mean_distance_travelled"],
-                    "mean_speed": ep.get("mean_speed", 0.0),
-                    "decision_median_ms": ep["decision_times_ms"]["median"],
-                    "decision_p95_ms": ep["decision_times_ms"]["p95"],
+                    "decision_median_ms": ep.get("decision_times_ms", {}).get("median", 0.0),
+                    "decision_p95_ms": ep.get("decision_times_ms", {}).get("p95", 0.0),
                 })
 
 
@@ -505,7 +424,7 @@ class BenchmarkRunner:
                         if not output_path.is_absolute():
                             output_path = ROOT_DIR / output_path
                         output_path.parent.mkdir(parents=True, exist_ok=True)
-                        
+
                         output_path.write_text(summary.to_json() + "\n", encoding="utf-8")
                         export_to_csv(summary, output_path)
 
@@ -547,7 +466,7 @@ class BenchmarkRunner:
             seed=first_seed,
             reward_function=reward_function or default_reward_function,
             observation_adapter=hpstn_observation_adapter,
-            stop_on_collision=self.config.stop_on_collision
+            stop_on_collision=self.config.stop_on_collision,
         )
         controller = None
         try:
@@ -595,7 +514,7 @@ class BenchmarkRunner:
                     collector.record_step((step + 1) * float(env.sim.step_time))
 
                     if terminated or truncated:
-                        break 
+                        break
 
                 episodes.append(collector.finish(scenario, seed))
                 progress.advance(scenario, episode_index + 1)
@@ -654,9 +573,11 @@ def _parse_args() -> BenchmarkConfig:
     parser.add_argument("--render", action="store_true")
     parser.add_argument("--checkpoint")
     parser.add_argument("--output", type=Path, default=None, help="Caminho personalizado para os arquivos de saída.")
-    parser.add_argument("--stop-on-collision",
-                        action="store_true",
-                        help="Encerra o episódio na primeira colisão. Se omitido roda até a conclusão ou steps>maximo")
+    parser.add_argument(
+        "--stop-on-collision",
+        action="store_true",
+        help="Encerra o episódio na primeira colisão. Se omitido roda até a conclusão ou steps>maximo",
+    )
     args = parser.parse_args()
     try:
         return BenchmarkConfig(
@@ -676,7 +597,7 @@ def _parse_args() -> BenchmarkConfig:
             render=args.render,
             checkpoint=args.checkpoint,
             output_path=args.output,
-            stop_on_collision=args.stop_on_collision
+            stop_on_collision=args.stop_on_collision,
         )
     except ValueError as exc:
         parser.error(str(exc))

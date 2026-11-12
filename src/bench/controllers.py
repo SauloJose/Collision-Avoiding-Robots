@@ -198,6 +198,130 @@ class HPSTNController:
     def reset(self) -> None:
         pass
 
+class AVOCADOController:
+    """Run the compiled AVOCADO planner for omnidirectional robot teams."""
+
+    def __init__(self, env: Any, options: dict[str, Any]) -> None:
+        from src.adapter import IRSimAdapter
+        from src.avocado import PyAVOCADO
+
+        robots = env.sim.robot_list
+        kinematics = {robot.kinematics for robot in robots}
+        if kinematics != {"omni"}:
+            raise ValueError(
+                f"AVOCADO supports only 'omni' robots in this benchmark adapter; "
+                f"scenario has {sorted(kinematics)}."
+            )
+
+        self.safety_margin = float(options.get("safety_margin", 0.1))
+        self._geometry = IRSimAdapter(planner=None, safety_margin=self.safety_margin)
+
+        max_speed = max(
+            float(np.max(np.abs(np.asarray(robot.vel_max, dtype=np.float64))))
+            for robot in robots
+        )
+        default_radius = float(self._geometry._extract_radius(robots[0]) + self.safety_margin)
+
+        self.planner = PyAVOCADO(
+            dt=float(env.sim.step_time),
+            v_max=max_speed,
+            neighbor_dist=float(options.get("neighbor_dist", 6.0)),
+            max_neighbors=int(options.get("max_neighbors", 10)),
+            time_horizon=float(options.get("time_horizon", 1.5)),
+            time_horizon_obst=float(options.get("time_horizon_obst", 1.5)),
+            default_radius=default_radius,
+            arrival_threshold=float(options.get("arrival_threshold", 0.2)),
+        )
+        self._initialized = False
+
+    def reset(self) -> None:
+        self.planner.reset()
+        self._initialized = False
+
+    def _split_obstacles(
+        self, sim: Any
+    ) -> tuple[
+        list[np.ndarray],
+        list[tuple[np.ndarray, float]],
+        list[tuple[np.ndarray, np.ndarray, float]],
+    ]:
+        static_polygons: list[np.ndarray] = []
+        static_circles: list[tuple[np.ndarray, float]] = []
+        dynamic_obstacles: list[tuple[np.ndarray, np.ndarray, float]] = []
+
+        for obs in sim.obstacle_list:
+            vel = self._geometry._extract_world_velocity(obs)
+            kinematics = getattr(obs, "kinematics", None)
+            is_dynamic = (kinematics not in (None, "static")) or (np.linalg.norm(vel) > 1e-6)
+
+            if is_dynamic:
+                center = self._geometry._extract_center(obs)
+                radius = self._geometry._extract_radius(obs) + self.safety_margin
+                dynamic_obstacles.append((center, vel, radius))
+            else:
+                verts_xy = self._geometry._get_polygon_xy(obs)
+                if verts_xy is not None and len(verts_xy) >= 3:
+                    static_polygons.append(verts_xy)
+                else:
+                    center = self._geometry._extract_center(obs)
+                    radius = self._geometry._extract_radius(obs) + self.safety_margin
+                    static_circles.append((center, radius))
+
+        return static_polygons, static_circles, dynamic_obstacles
+
+    def act(self, sim: Any, observation: dict[str, np.ndarray]) -> np.ndarray:
+        del observation
+        robots = sim.robot_list
+        positions = np.array(
+            [self._geometry._extract_vec2(r, "state") for r in robots],
+            dtype=np.float64,
+        )
+        velocities = np.array(
+            [self._geometry._extract_world_velocity(r) for r in robots],
+            dtype=np.float64,
+        )
+        radii = np.array(
+            [self._geometry._extract_radius(r) + self.safety_margin for r in robots],
+            dtype=np.float64,
+        )
+        max_speeds = np.array(
+            [float(np.max(np.abs(np.asarray(r.vel_max, dtype=np.float64)))) for r in robots],
+            dtype=np.float64,
+        )
+        goals = np.array(
+            [
+                self._geometry._extract_vec2(r, "goal") if r.goal is not None else positions[i]
+                for i, r in enumerate(robots)
+            ],
+            dtype=np.float64,
+        )
+
+        static_polygons, static_circles, dynamic_obstacles = self._split_obstacles(sim)
+
+        if not self._initialized:
+            self.planner.init_episode(
+                positions=positions,
+                velocities=velocities,
+                radii=radii,
+                max_speeds=max_speeds,
+                static_polygons=static_polygons,
+                static_circles=static_circles,
+                dynamic_obstacles=dynamic_obstacles,
+            )
+            self._initialized = True
+
+        world_velocities = self.planner.step(
+            positions=positions,
+            velocities=velocities,
+            goals=goals,
+            max_speeds=max_speeds,
+            dynamic_obstacles=dynamic_obstacles,
+        )
+
+        commands = np.zeros((len(robots), 2), dtype=np.float64)
+        for i, (robot, world_vel) in enumerate(zip(robots, world_velocities)):
+            commands[i] = self._geometry._world_velocity_to_command(robot, world_vel)
+        return commands
 
 def _adapter_controller(
     env: Any,
@@ -305,6 +429,7 @@ def _register_builtin_methods() -> None:
     register_method("dwa", DWAController)
     register_method("rlrvo", _rlrvo_controller)
     register_method("hpstn", HPSTNController)
+    register_method("avocado", AVOCADOController)
 
 
 _register_builtin_methods()

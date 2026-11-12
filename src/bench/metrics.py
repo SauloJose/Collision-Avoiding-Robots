@@ -387,7 +387,6 @@ def summarize_episodes(episodes: list[EpisodeMetrics]) -> dict[str, Any]:
         for value in episode.decision_times_ms
     ]
 
-    # Função auxiliar para calcular Média e Desvio-Padrão
     def _stats(values: Any) -> dict[str, float]:
         items = [float(v) for v in values if v is not None and np.isfinite(v)]
         if not items:
@@ -431,13 +430,33 @@ def summarize_episodes(episodes: list[EpisodeMetrics]) -> dict[str, Any]:
             }
         )
 
+    col_tot_stats = _stats([ep["collisions_total"] for ep in episode_data])
+    col_p_r_stats = _stats(collisions_per_robot_by_episode)
+    arr_stats = _stats([ep["mean_arrival_time"] for ep in episode_data])
+    ttc_stats = _stats([ep["time_to_completion"] for ep in episode_data])
+    dst_stats = _stats([ep["mean_distance_travelled"] for ep in episode_data])
+    spd_stats = _stats([ep["mean_speed"] for ep in episode_data])
+    clr_stats = _stats([ep["min_clearance"] for ep in episode_data if ep["min_clearance"] is not None])
+    frz_stats = _stats([ep["mean_freeze_time_per_robot"] for ep in episode_data])
+
     return {
         "scenario": episodes[0].scenario,
         "episodes": len(episodes),
         "robot_count": robot_count,
         "success_rate": _mean(float(episode.success) for episode in episodes),
-        "collisions_total": _stats([ep["collisions_total"] for ep in episode_data]),
-        "collisions_per_robot": _stats(collisions_per_robot_by_episode),
+        
+        # Estruturas com Média e Desvio-Padrão
+        "collisions_total": col_tot_stats,
+        "collisions_per_robot": col_p_r_stats,
+        "arrival_time": arr_stats,
+        "time_to_completion": ttc_stats,
+        "distance_per_robot": dst_stats,
+        "speed": spd_stats,
+        "min_clearance_system": clr_stats,
+        "freeze_time_per_robot": frz_stats,
+        
+        # Chaves Legadas para Compatibilidade
+        "mean_collisions_total": col_tot_stats["mean"],
         "mean_collisions_robot": _mean(
             sum(metric["collisions_robot"] for metric in episode["robots"])
             for episode in episode_data
@@ -449,20 +468,23 @@ def summarize_episodes(episodes: list[EpisodeMetrics]) -> dict[str, Any]:
         "mean_collisions_dynamic": _mean(
             episode["collisions_dynamic"] for episode in episode_data
         ),
+        "mean_freeze_time_per_robot": frz_stats["mean"],
+        "mean_min_clearance_system": clr_stats["mean"],
+        "mean_arrival_time": arr_stats["mean"],
+        "mean_time_to_completion": ttc_stats["mean"],
+        "mean_distance_per_robot": dst_stats["mean"],
+        "mean_speed": spd_stats["mean"],
+        
+        # Taxas e Métricas Computacionais
         "kinematic_violation_rate": (
             violation_count / decision_count if decision_count else 0.0
         ),
-        "freeze_time_per_robot": _stats([ep["mean_freeze_time_per_robot"] for ep in episode_data]),
         "freeze_incident_rate": _mean(
             float(episode["freeze_incident"]) for episode in episode_data
         ),
-        "min_clearance_system": _stats(
-            [ep["min_clearance"] for ep in episode_data if ep["min_clearance"] is not None]
+        "mean_min_clearance_per_robot": _mean(
+            metric["min_clearance"] for metric in robot_means
         ),
-        "arrival_time": _stats([ep["mean_arrival_time"] for ep in episode_data]),
-        "time_to_completion": _stats([ep["time_to_completion"] for ep in episode_data]),
-        "distance_per_robot": _stats([ep["mean_distance_travelled"] for ep in episode_data]),
-        "speed": _stats([ep["mean_speed"] for ep in episode_data]),
         "decision_time_ms": {
             "median": _percentile(decision_times, 50),
             "p95": _percentile(decision_times, 95),

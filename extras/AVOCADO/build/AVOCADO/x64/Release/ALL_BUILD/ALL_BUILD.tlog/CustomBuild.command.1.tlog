@@ -1,0 +1,10 @@
+^C:\USERS\SAULO\DESKTOP\MESTRADO\METODOLOGIA_MESTRADO\EXTRAS\AVOCADO\CMAKELISTS.TXT
+setlocal
+C:\Users\saulo\Desktop\Mestrado\metodologia_mestrado\venv\Lib\site-packages\cmake\data\bin\cmake.exe -SC:/Users/saulo/Desktop/Mestrado/metodologia_mestrado/extras/AVOCADO -BC:/Users/saulo/Desktop/Mestrado/metodologia_mestrado/extras/AVOCADO/build/AVOCADO --check-stamp-file C:/Users/saulo/Desktop/Mestrado/metodologia_mestrado/extras/AVOCADO/build/AVOCADO/CMakeFiles/generate.stamp
+if %errorlevel% neq 0 goto :cmEnd
+:cmEnd
+endlocal & call :cmErrorLevel %errorlevel% & goto :cmDone
+:cmErrorLevel
+exit /b %1
+:cmDone
+if %errorlevel% neq 0 goto :VCEnd

@@ -1,0 +1,13 @@
+C:/Users/saulo/Desktop/Mestrado/metodologia_mestrado/extras/AVOCADO/build/AVOCADO/CMakeFiles/Experimental.dir
+C:/Users/saulo/Desktop/Mestrado/metodologia_mestrado/extras/AVOCADO/build/AVOCADO/CMakeFiles/Nightly.dir
+C:/Users/saulo/Desktop/Mestrado/metodologia_mestrado/extras/AVOCADO/build/AVOCADO/CMakeFiles/Continuous.dir
+C:/Users/saulo/Desktop/Mestrado/metodologia_mestrado/extras/AVOCADO/build/AVOCADO/CMakeFiles/NightlyMemoryCheck.dir
+C:/Users/saulo/Desktop/Mestrado/metodologia_mestrado/extras/AVOCADO/build/AVOCADO/CMakeFiles/PACKAGE.dir
+C:/Users/saulo/Desktop/Mestrado/metodologia_mestrado/extras/AVOCADO/build/AVOCADO/CMakeFiles/RUN_TESTS.dir
+C:/Users/saulo/Desktop/Mestrado/metodologia_mestrado/extras/AVOCADO/build/AVOCADO/CMakeFiles/INSTALL.dir
+C:/Users/saulo/Desktop/Mestrado/metodologia_mestrado/extras/AVOCADO/build/AVOCADO/CMakeFiles/ALL_BUILD.dir
+C:/Users/saulo/Desktop/Mestrado/metodologia_mestrado/extras/AVOCADO/build/AVOCADO/CMakeFiles/ZERO_CHECK.dir
+C:/Users/saulo/Desktop/Mestrado/metodologia_mestrado/extras/AVOCADO/build/AVOCADO/src/CMakeFiles/AVOCADO.dir
+C:/Users/saulo/Desktop/Mestrado/metodologia_mestrado/extras/AVOCADO/build/AVOCADO/src/CMakeFiles/PACKAGE.dir
+C:/Users/saulo/Desktop/Mestrado/metodologia_mestrado/extras/AVOCADO/build/AVOCADO/src/CMakeFiles/RUN_TESTS.dir
+C:/Users/saulo/Desktop/Mestrado/metodologia_mestrado/extras/AVOCADO/build/AVOCADO/src/CMakeFiles/INSTALL.dir

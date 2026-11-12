@@ -1,0 +1,13 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="17.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <CustomBuild Include="C:\Users\saulo\Desktop\Mestrado\metodologia_mestrado\extras\AVOCADO\build\AVOCADO\CMakeFiles\f0cfa2f35887afb642a86a1b7e046d7d\INSTALL_force.rule">
+      <Filter>CMake Rules</Filter>
+    </CustomBuild>
+  </ItemGroup>
+  <ItemGroup>
+    <Filter Include="CMake Rules">
+      <UniqueIdentifier>{A90B73F6-1F1C-3D34-AD4E-CEB0149B460F}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+</Project>

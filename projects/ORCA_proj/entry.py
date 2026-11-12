@@ -8,7 +8,7 @@ if str(ROOT_DIR) not in sys.path:
     sys.path.append(str(ROOT_DIR))
 
 # --- ENVIRONMENT AND EXECUTION ---
-NUM_ROBOTS        = 10
+NUM_ROBOTS        = 20
 ENVIRONMENT_FORMAT = "circular"
 ROBOT_GROUP        = "homo"
 ROBOT_KINEMATICS   = "holonomic"
@@ -18,9 +18,21 @@ ENV_NAME = str(
     ROOT_DIR
     / "environments"
     / "benchmark"
-    / "cenario4"
-    / f"env4.yaml"
+    / "cenario5"
+    / f"env5.yaml"
 )
+
+ENV_NAME = str(
+    ROOT_DIR
+    / "environments"
+    / "teste"
+     / ROBOT_GROUP
+     / ENVIRONMENT_FORMAT
+     / ROBOT_KINEMATICS
+     / "objects"
+     / OBJECT_TYPE
+     / ENVIRONMENT_FILE
+ )
 
 MAX_STEPS         = 8000                      # Maximum number of simulation iterations
 RENDER_TIME       = 0.1                       # Renderer update interval (s)

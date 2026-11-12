@@ -37,7 +37,7 @@ BENCHMARK_NAMES = (
     "env1",
     *(f"{variant}_env{index}" for index in range(2, 6) for variant in ("H", "NH")),
     "env6",
-    *(f"env{index}" for index in range(2, 6)),
+    *(f"env{index}" for index in range(2, 6)),"NO_NH_env2"
 )
 CHECKPOINT_NAMES = ("R_HPSTN", "O_HPSTN", "C_HPSTN")
 
@@ -211,7 +211,7 @@ def make_argument_parser(
         "--benchmark",
         dest="world",
         choices=BENCHMARK_NAMES,
-        help="Benchmark shortcut (env1, H_env2..H_env5, NH_env2..NH_env5, or env6).",
+        help="Benchmark shortcut (env1, H_env2..H_env5, NH_env2..NH_env5, NO_NH_env2, or env6).",
     )
     world_group.add_argument(
         "--path",
@@ -276,7 +276,7 @@ def world_path(world_name: str) -> Path:
         )
     elif world_name in BENCHMARK_NAMES:
         scenario_number = (
-            world_name.removeprefix("NH_")
+            world_name.removeprefix("NO_").removeprefix("NH_")
             .removeprefix("H_")
             .removeprefix("env")
         )
@@ -335,6 +335,7 @@ def checkpoint_weights_path(checkpoint_dir: Path) -> Path:
 def run_trained_policy(args: argparse.Namespace) -> None:
     checkpoint = HPSTNPolicy(args.checkpoint)
     environment_path = selected_world_path(args.world, args.path)
+    print(environment_path)
     env = checkpoint.make_env(args.world, args)
     try:
         observation, _ = env.reset()

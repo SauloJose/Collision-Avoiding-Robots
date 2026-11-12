@@ -57,8 +57,6 @@ class HPSTNObservationAdapter:
     def reset(self, sim: Any) -> None:
         self._robot_count = len(sim.robot_list)
         for robot in sim.robot_list:
-            if getattr(robot, "shape", None) != "circle":
-                raise ValueError("The pretrained HPSTN adapter requires circular robots.")
             if getattr(robot, "kinematics", None) != "diff":
                 raise ValueError(
                     "The pretrained HPSTN adapter currently requires "

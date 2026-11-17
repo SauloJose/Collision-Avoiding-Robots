@@ -80,25 +80,47 @@ class EpisodeMetrics:
     robots: list[RobotMetrics]
     decision_times_ms: list[float]
     freeze_incident: bool
+    successful_robots: int | None = None
+
+    def __post_init__(self) -> None:
+        if self.successful_robots is None:
+            self.successful_robots = sum(
+                1
+                for metric in self.robots
+                if metric.arrival_time is not None
+                and metric.arrival_time <= self.horizon
+                and (
+                    metric.collisions_robot
+                    + metric.collisions_static
+                    + metric.collisions_dynamic
+                )
+                == 0
+            )
 
     def to_dict(self) -> dict[str, Any]:
         robot_data = []
         for robot_id, metric in enumerate(self.robots):
-
             active_time = metric.arrival_time if metric.arrival_time is not None else self.duration
             mean_speed = (metric.distance_travelled / active_time) if active_time > 0.0 else 0.0
+            collisions_total = (
+                metric.collisions_robot
+                + metric.collisions_static
+                + metric.collisions_dynamic
+            )
+            robot_success = bool(
+                metric.arrival_time is not None
+                and metric.arrival_time <= self.horizon
+                and collisions_total == 0
+            )
 
             robot_data.append(
                 {
                     "robot_id": robot_id,
+                    "success": robot_success,
                     "collisions_robot": metric.collisions_robot,
                     "collisions_static": metric.collisions_static,
                     "collisions_dynamic": metric.collisions_dynamic,
-                    "collisions_total": (
-                        metric.collisions_robot
-                        + metric.collisions_static
-                        + metric.collisions_dynamic
-                    ),
+                    "collisions_total": collisions_total,
                     "freeze_time": metric.freeze_time,
                     "min_clearance": (
                         None if not np.isfinite(metric.min_clearance) else metric.min_clearance
@@ -110,12 +132,20 @@ class EpisodeMetrics:
                     "decision_count": metric.decision_count,
                 }
             )
+
+        successful_count = int(self.successful_robots or 0)
+        individual_success_rate = (
+            float(successful_count / len(robot_data)) if robot_data else 0.0
+        )
+
         return {
             "scenario": self.scenario,
             "seed": self.seed,
             "steps": self.steps,
             "duration": self.duration,
             "success": self.success,
+            "successful_robots": successful_count,
+            "individual_success_rate": individual_success_rate,
             "freeze_incident": self.freeze_incident,
             "collisions_total": sum(item["collisions_total"] for item in robot_data),
             "collisions_dynamic": sum(item["collisions_dynamic"] for item in robot_data),
@@ -341,7 +371,7 @@ class MetricCollector:
 
         self._update_arrivals(elapsed_time)
         self._sample_clearances_and_contacts()
-        
+
     def _update_arrivals(self, elapsed_time: float) -> None:
         for robot, goal, metric in zip(self.sim.robot_list, self.goals, self.robots):
             if metric.arrival_time is not None:
@@ -351,24 +381,28 @@ class MetricCollector:
 
     def finish(self, scenario: str, seed: int) -> EpisodeMetrics:
         duration = self._steps * self.dt
-        success = all(
-            metric.arrival_time is not None
-            and metric.arrival_time <= self.max_steps * self.dt
+        horizon = self.max_steps * self.dt
+        successful_robots = sum(
+            1
+            for metric in self.robots
+            if metric.arrival_time is not None
+            and metric.arrival_time <= horizon
             and (
                 metric.collisions_robot
                 + metric.collisions_static
                 + metric.collisions_dynamic
             )
             == 0
-            for metric in self.robots
         )
+        success = len(self.robots) > 0 and successful_robots == len(self.robots)
         return EpisodeMetrics(
             scenario=scenario,
             seed=seed,
             steps=self._steps,
             duration=duration,
-            horizon=self.max_steps * self.dt,
+            horizon=horizon,
             success=success,
+            successful_robots=successful_robots,
             robots=self.robots,
             decision_times_ms=self.decision_times_ms,
             freeze_incident=self._freeze_incident,
@@ -414,6 +448,7 @@ def summarize_episodes(episodes: list[EpisodeMetrics]) -> dict[str, Any]:
         robot_means.append(
             {
                 "robot_id": robot_id,
+                "success_rate": _mean(float(metric["success"]) for metric in data),
                 "collisions_robot": _mean(metric["collisions_robot"] for metric in data),
                 "collisions_static": _mean(metric["collisions_static"] for metric in data),
                 "collisions_dynamic": _mean(metric["collisions_dynamic"] for metric in data),
@@ -434,6 +469,8 @@ def summarize_episodes(episodes: list[EpisodeMetrics]) -> dict[str, Any]:
             }
         )
 
+    ind_succ_stats = _stats([ep["individual_success_rate"] for ep in episode_data])
+    succ_rob_stats = _stats([ep["successful_robots"] for ep in episode_data])
     col_tot_stats = _stats([ep["collisions_total"] for ep in episode_data])
     col_p_r_stats = _stats(collisions_per_robot_by_episode)
     arr_stats = _stats([ep["mean_arrival_time"] for ep in episode_data])
@@ -448,8 +485,10 @@ def summarize_episodes(episodes: list[EpisodeMetrics]) -> dict[str, Any]:
         "episodes": len(episodes),
         "robot_count": robot_count,
         "success_rate": _mean(float(episode.success) for episode in episodes),
-        
+
         # Estruturas com Média e Desvio-Padrão
+        "individual_success_rate": ind_succ_stats,
+        "successful_robots": succ_rob_stats,
         "collisions_total": col_tot_stats,
         "collisions_per_robot": col_p_r_stats,
         "arrival_time": arr_stats,
@@ -458,8 +497,10 @@ def summarize_episodes(episodes: list[EpisodeMetrics]) -> dict[str, Any]:
         "speed": spd_stats,
         "min_clearance_system": clr_stats,
         "freeze_time_per_robot": frz_stats,
-        
-        # Chaves Legadas para Compatibilidade
+
+        # Chaves Legadas / Escalares para Compatibilidade
+        "mean_individual_success_rate": ind_succ_stats["mean"],
+        "mean_successful_robots": succ_rob_stats["mean"],
         "mean_collisions_total": col_tot_stats["mean"],
         "mean_collisions_robot": _mean(
             sum(metric["collisions_robot"] for metric in episode["robots"])
@@ -478,7 +519,7 @@ def summarize_episodes(episodes: list[EpisodeMetrics]) -> dict[str, Any]:
         "mean_time_to_completion": ttc_stats["mean"],
         "mean_distance_per_robot": dst_stats["mean"],
         "mean_speed": spd_stats["mean"],
-        
+
         # Taxas e Métricas Computacionais
         "kinematic_violation_rate": (
             violation_count / decision_count if decision_count else 0.0
@@ -496,6 +537,7 @@ def summarize_episodes(episodes: list[EpisodeMetrics]) -> dict[str, Any]:
         "robots": robot_means,
         "episode_results": episode_data,
     }
+
 
 def _mean(values: Any) -> float | None:
     items = [value for value in values if value is not None]

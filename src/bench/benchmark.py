@@ -224,7 +224,12 @@ def format_summary_table(summary: BenchmarkSummary) -> str:
     """Gera a tabela resumida e o detalhamento completo com média ± desvio-padrão."""
 
     columns = (
-        ("Sucesso (%)", lambda ep: float(ep["success"]) * 100.0, False),
+        ("Sucesso Ep. (%)", lambda ep: float(ep["success"]) * 100.0, False),
+        (
+            "Sucesso Ind. (%)",
+            lambda ep: float(ep.get("individual_success_rate", 0.0)) * 100.0,
+            True,
+        ),
         (
             "Col./Robô",
             lambda ep: sum(r["collisions_total"] for r in ep["robots"]) / len(ep["robots"])
@@ -233,7 +238,7 @@ def format_summary_table(summary: BenchmarkSummary) -> str:
             True,
         ),
         ("Tempo Médio (s)", lambda ep: ep["mean_arrival_time"], True),
-        ("Clearance Mín. (m)", lambda ep: ep["min_clearance"], True),  # rótulo corrigido
+        ("Clearance Mín. (m)", lambda ep: ep["min_clearance"], True),
         ("Vel. Robô (m/s)", lambda ep: ep["mean_speed"], True),
     )
     headers = ("Cenário", "Robôs", "Episódios", *(col[0] for col in columns))
@@ -289,6 +294,12 @@ def format_summary_table(summary: BenchmarkSummary) -> str:
         episodes = data.get("episode_results", [])
         robot_count = _robot_count(data, episodes)
 
+        ind_succ_m, ind_succ_s = _calc_stats(
+            episodes, lambda ep: float(ep.get("individual_success_rate", 0.0)) * 100.0
+        )
+        succ_rob_m, succ_rob_s = _calc_stats(
+            episodes, lambda ep: float(ep.get("successful_robots", 0))
+        )
         col_p_r_m, col_p_r_s = _calc_stats(
             episodes,
             lambda ep: sum(r["collisions_total"] for r in ep["robots"]) / robot_count
@@ -314,7 +325,11 @@ def format_summary_table(summary: BenchmarkSummary) -> str:
             f"\n{CLR_BOLD}{CLR_CYAN}▶ Cenário: {scenario}{CLR_RESET} "
             f"(Robôs: {robot_count} | Repetições N: {data.get('episodes', len(episodes))})"
         )
-        output_lines.append(f"  • Taxa de Sucesso:            {success_rate:.2f}%")
+        output_lines.append(f"  • Taxa de Sucesso (Episódio): {success_rate:.2f}%")
+        output_lines.append(
+            f"  • Taxa de Sucesso Individual: {_fmt(ind_succ_m, ind_succ_s, '%')} "
+            f"({succ_rob_m:.2f} ± {succ_rob_s:.2f} de {robot_count} robôs)"
+        )
         output_lines.append(f"  • Incidentes de Congelamento: {freeze_rate:.2f}%")
         output_lines.append(f"  • Colisões por Robô:          {_fmt(col_p_r_m, col_p_r_s)}")
         output_lines.append(
@@ -348,6 +363,8 @@ def export_to_csv(summary: BenchmarkSummary, output_json_path: Path) -> None:
     scenario_csv = base_path.with_name(f"{base_path.name}_resumo.csv")
     scen_fields = [
         "scenario", "episodes", "robot_count", "success_rate",
+        "individual_success_rate_mean", "individual_success_rate_std",
+        "successful_robots_mean", "successful_robots_std",
         "collisions_per_robot_mean", "collisions_per_robot_std",
         "collisions_total_mean", "collisions_total_std",
         "mean_collisions_robot", "mean_collisions_static", "mean_collisions_dynamic",
@@ -365,6 +382,12 @@ def export_to_csv(summary: BenchmarkSummary, output_json_path: Path) -> None:
             episodes = data.get("episode_results", [])
             robot_count = _robot_count(data, episodes)
 
+            ind_m, ind_s = _calc_stats(
+                episodes, lambda ep: float(ep.get("individual_success_rate", 0.0))
+            )
+            srob_m, srob_s = _calc_stats(
+                episodes, lambda ep: float(ep.get("successful_robots", 0))
+            )
             c_p_r_m, c_p_r_s = _calc_stats(
                 episodes,
                 lambda ep: sum(r["collisions_total"] for r in ep["robots"]) / robot_count
@@ -384,6 +407,10 @@ def export_to_csv(summary: BenchmarkSummary, output_json_path: Path) -> None:
                 "episodes": data.get("episodes", 0),
                 "robot_count": robot_count,
                 "success_rate": data.get("success_rate", 0.0),
+                "individual_success_rate_mean": ind_m,
+                "individual_success_rate_std": ind_s,
+                "successful_robots_mean": srob_m,
+                "successful_robots_std": srob_s,
                 "collisions_per_robot_mean": c_p_r_m,
                 "collisions_per_robot_std": c_p_r_s,
                 "collisions_total_mean": c_t_m,
@@ -402,13 +429,14 @@ def export_to_csv(summary: BenchmarkSummary, output_json_path: Path) -> None:
                 "speed_mean": spd_m,
                 "speed_std": spd_s,
                 "kinematic_violation_rate": data.get("kinematic_violation_rate", 0.0),
-                "decision_median_ms": decision.get("median"),   # pode ser None
-                "decision_p95_ms": decision.get("p95"),         # pode ser None
+                "decision_median_ms": decision.get("median"),
+                "decision_p95_ms": decision.get("p95"),
             })
 
     episodes_csv = base_path.with_name(f"{base_path.name}_completo.csv")
     ep_fields = [
-        "scenario", "seed", "steps", "duration", "success", "freeze_incident",
+        "scenario", "seed", "steps", "duration", "success",
+        "successful_robots", "individual_success_rate", "freeze_incident",
         "collisions_total", "collisions_robot", "collisions_static", "collisions_dynamic",
         "kinematic_violations", "min_clearance", "mean_arrival_time",
         "time_to_completion", "mean_distance_travelled", "mean_speed",
@@ -426,6 +454,8 @@ def export_to_csv(summary: BenchmarkSummary, output_json_path: Path) -> None:
                     "steps": ep.get("steps", 0),
                     "duration": ep.get("duration", 0.0),
                     "success": ep.get("success", False),
+                    "successful_robots": ep.get("successful_robots", 0),
+                    "individual_success_rate": ep.get("individual_success_rate", 0.0),
                     "freeze_incident": ep.get("freeze_incident", False),
                     "collisions_total": ep.get("collisions_total", 0),
                     "collisions_robot": sum(
@@ -441,8 +471,8 @@ def export_to_csv(summary: BenchmarkSummary, output_json_path: Path) -> None:
                     "time_to_completion": ep.get("time_to_completion", 0.0),
                     "mean_distance_travelled": ep.get("mean_distance_travelled", 0.0),
                     "mean_speed": ep.get("mean_speed", 0.0),
-                    "decision_median_ms": decision.get("median"),   # pode ser None
-                    "decision_p95_ms": decision.get("p95"),         # pode ser None
+                    "decision_median_ms": decision.get("median"),
+                    "decision_p95_ms": decision.get("p95"),
                 })
 
 

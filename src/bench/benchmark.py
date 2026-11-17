@@ -109,7 +109,14 @@ class BenchmarkConfig:
             raise ValueError("acceleration_limits must contain two positive finite values.")
 
         if self.output_path is None:
-            self.output_path = Path(f"output_dir/BENCHMARK/{self.method}/results.json")
+            self.output_path = Path(f"output_dir/BENCHMARK/{self.method}/results_{self.method}.json")
+        else:
+            output_path = Path(self.output_path)
+            suffix = output_path.suffix or ".json"
+            stem = output_path.stem
+            if f"_{self.method}" not in f"_{stem.lower()}":
+                stem = f"{stem}_{self.method}"
+            self.output_path = output_path.with_name(f"{stem}{suffix}")
 
 
 @dataclass
@@ -164,7 +171,7 @@ def default_scenarios_for_method(method: str) -> tuple[str, ...]:
     normalized = method.strip().lower()
     if normalized in HOLONOMIC_METHODS:
         return ("NO_env2", "H_env2", "H_env3", "H_env4", "H_env5")
-    if normalized == "hpstn" or normalized == "dwa" or  normalized == "nhorca":
+    if normalized == "hpstn" or normalized == "dwa" or normalized == "nhorca":
         return ("NO_NH_env2", "NH_env2", "NH_env3", "NH_env4", "NH_env5")
     if normalized in NON_HOLONOMIC_METHODS:
         return ("env1", "NO_NH_env2", "NH_env2", "NH_env3", "NH_env4", "NH_env5", "env6")
@@ -333,9 +340,12 @@ def format_summary_table(summary: BenchmarkSummary) -> str:
 
 def export_to_csv(summary: BenchmarkSummary, output_json_path: Path) -> None:
     """Gera arquivos CSV detalhados de forma segura a partir dos dados do sumário."""
-    base_path = output_json_path.parent / output_json_path.stem
+    stem = output_json_path.stem
+    if f"_{summary.method}" not in f"_{stem.lower()}":
+        stem = f"{stem}_{summary.method}"
+    base_path = output_json_path.parent / stem
 
-    scenario_csv = base_path.with_name(f"{base_path.name}_scenarios.csv")
+    scenario_csv = base_path.with_name(f"{base_path.name}_resumo.csv")
     scen_fields = [
         "scenario", "episodes", "robot_count", "success_rate",
         "collisions_per_robot_mean", "collisions_per_robot_std",
@@ -396,7 +406,7 @@ def export_to_csv(summary: BenchmarkSummary, output_json_path: Path) -> None:
                 "decision_p95_ms": decision.get("p95"),         # pode ser None
             })
 
-    episodes_csv = base_path.with_name(f"{base_path.name}_episodes.csv")
+    episodes_csv = base_path.with_name(f"{base_path.name}_completo.csv")
     ep_fields = [
         "scenario", "seed", "steps", "duration", "success", "freeze_incident",
         "collisions_total", "collisions_robot", "collisions_static", "collisions_dynamic",

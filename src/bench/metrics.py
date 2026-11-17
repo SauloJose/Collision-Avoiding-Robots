@@ -285,16 +285,17 @@ class MetricCollector:
             raise ValueError("Controller commands must contain only finite values.")
 
         for robot, metric, command in zip(self.sim.robot_list, self.robots, values):
-            low = _vector(robot.vel_min, 2)
-            high = _vector(robot.vel_max, 2)
-            violation = bool(np.any(command < low) or np.any(command > high))
-            limits = self._robot_acceleration_limits(robot)
-            if metric._previous_command is not None and limits is not None:
-                violation |= bool(
-                    np.any(np.abs(command - metric._previous_command) > limits * self.dt)
-                )
-            metric.kinematic_violations += int(violation)
-            metric.decision_count += 1
+            if metric.arrival_time is None:
+                low = _vector(robot.vel_min, 2)
+                high = _vector(robot.vel_max, 2)
+                violation = bool(np.any(command < low) or np.any(command > high))
+                limits = self._robot_acceleration_limits(robot)
+                if metric._previous_command is not None and limits is not None:
+                    violation |= bool(
+                        np.any(np.abs(command - metric._previous_command) > limits * self.dt)
+                    )
+                metric.kinematic_violations += int(violation)
+                metric.decision_count += 1
             metric._previous_command = command.copy()
         self._steps += 1
 
@@ -322,22 +323,25 @@ class MetricCollector:
     def record_step(self, elapsed_time: float) -> None:
         for robot_id, (robot, metric) in enumerate(zip(self.sim.robot_list, self.robots)):
             position = _vector(robot.state, 2)
-            displacement = float(np.linalg.norm(position - self._previous_positions[robot_id]))
-            metric.distance_travelled += displacement
-            speed = displacement / self.dt
-            goal_distance = float(np.linalg.norm(position - self.goals[robot_id]))
-            if speed < self.velocity_epsilon and goal_distance > self.goal_tolerance:
-                metric.freeze_time += self.dt
-                metric._freeze_run += self.dt
-                if metric._freeze_run > self.deadlock_time:
-                    self._freeze_incident = True
-            else:
-                metric._freeze_run = 0.0
+            if metric.arrival_time is None:
+                displacement = float(
+                    np.linalg.norm(position - self._previous_positions[robot_id])
+                )
+                metric.distance_travelled += displacement
+                speed = displacement / self.dt
+                goal_distance = float(np.linalg.norm(position - self.goals[robot_id]))
+                if speed < self.velocity_epsilon and goal_distance > self.goal_tolerance:
+                    metric.freeze_time += self.dt
+                    metric._freeze_run += self.dt
+                    if metric._freeze_run > self.deadlock_time:
+                        self._freeze_incident = True
+                else:
+                    metric._freeze_run = 0.0
             self._previous_positions[robot_id] = position.copy()
 
         self._update_arrivals(elapsed_time)
         self._sample_clearances_and_contacts()
-
+        
     def _update_arrivals(self, elapsed_time: float) -> None:
         for robot, goal, metric in zip(self.sim.robot_list, self.goals, self.robots):
             if metric.arrival_time is not None:

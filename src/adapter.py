@@ -397,10 +397,17 @@ class IRSimAdapter:
                 static_lines=self.static_lines,
             )
             self.current_velocities = new_velocities.copy()
-            actions = [
-                self._world_velocity_to_command(robot, velocity).reshape(2, 1)
-                for robot, velocity in zip(robot_list, new_velocities)
-            ]
+            actions = []
+            for robot, velocity in zip(robot_list, new_velocities):
+                cmd = self._world_velocity_to_command(robot, velocity)
+                vmin = getattr(robot, "vel_min", None)
+                vmax = getattr(robot, "vel_max", None)
+                if vmin is not None and vmax is not None:
+                    vmin_arr = np.asarray(vmin, dtype=np.float64).reshape(-1)[:2]
+                    vmax_arr = np.asarray(vmax, dtype=np.float64).reshape(-1)[:2]
+                    if vmin_arr.size == 2 and vmax_arr.size == 2:
+                        cmd = np.clip(cmd, vmin_arr, vmax_arr)
+                actions.append(cmd.reshape(2, 1))
             return actions, all_arrived
 
         else:
@@ -427,5 +434,23 @@ class IRSimAdapter:
             v = 0.5 * (v_l + v_r)
             omega = (v_r - v_l) / L
 
-            actions = [np.array([[vi], [wi]]) for vi, wi in zip(v, omega)]
+            actions = []
+            for robot, vi, wi in zip(robot_list, v, omega):
+                vmin = np.asarray(
+                    getattr(robot, "vel_min", [-np.inf, -np.inf]), dtype=np.float64
+                ).reshape(-1)
+                vmax = np.asarray(
+                    getattr(robot, "vel_max", [np.inf, np.inf]), dtype=np.float64
+                ).reshape(-1)
+                vi_clipped = (
+                    float(np.clip(vi, vmin[0], vmax[0]))
+                    if vmin.size >= 1 and vmax.size >= 1
+                    else float(vi)
+                )
+                wi_clipped = (
+                    float(np.clip(wi, vmin[1], vmax[1]))
+                    if vmin.size >= 2 and vmax.size >= 2
+                    else float(wi)
+                )
+                actions.append(np.array([[vi_clipped], [wi_clipped]], dtype=np.float64))
             return actions, all_arrived

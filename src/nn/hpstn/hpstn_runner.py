@@ -37,16 +37,62 @@ BENCHMARK_NAMES = (
     "env1",
     *(f"{variant}_env{index}" for index in range(2, 6) for variant in ("H", "NH")),
     "env6",
-    *(f"env{index}" for index in range(2, 6)),"NO_NH_env2"
+    *(f"env{index}" for index in range(2, 6)),
+    "NO_NH_env2",
 )
 CHECKPOINT_NAMES = ("R_HPSTN", "O_HPSTN", "C_HPSTN")
+
+
+def resolve_device(device: str | torch.device = "cpu") -> torch.device:
+    """Validate a device request ('cpu', 'cuda' or 'cuda:N').
+
+    There is no silent fallback: asking for CUDA when it is unavailable (or
+    for a GPU index that does not exist) raises, so a benchmark never reports
+    CPU timings as if they were GPU timings.
+    """
+    if isinstance(device, torch.device):
+        resolved = device
+    else:
+        text = str(device).strip().lower()
+        if text not in ("cpu", "cuda") and not (
+            text.startswith("cuda:") and text[5:].isdigit()
+        ):
+            raise ValueError("device must be 'cpu', 'cuda' or 'cuda:N'.")
+        resolved = torch.device(text)
+
+    if resolved.type == "cuda":
+        if not torch.cuda.is_available():
+            raise ValueError(f"--device {resolved} requested, but CUDA is not available.")
+        if resolved.index is not None and resolved.index >= torch.cuda.device_count():
+            raise ValueError(
+                f"{resolved} does not exist: {torch.cuda.device_count()} GPU(s) visible."
+            )
+    elif resolved.type != "cpu":
+        raise ValueError("device must be 'cpu', 'cuda' or 'cuda:N'.")
+    return resolved
+
+
+def _to_numpy(output: Any) -> np.ndarray:
+    """Convert a policy output (tensor, list of tensors or array) to float32 numpy."""
+    if isinstance(output, torch.Tensor):
+        output = output.detach().cpu().numpy()
+    elif isinstance(output, (list, tuple)):
+        output = [
+            item.detach().cpu().numpy() if isinstance(item, torch.Tensor) else item
+            for item in output
+        ]
+    return np.asarray(output, dtype=np.float32)
 
 
 class HPSTNPolicy:
     """Load an HPSTN checkpoint and adapt observations for policy inference."""
 
-    def __init__(self, checkpoint_name: str | Path) -> None:
-        self.device = torch.device("cpu")
+    def __init__(
+        self,
+        checkpoint_name: str | Path,
+        device: str | torch.device = "cpu",
+    ) -> None:
+        self.device = resolve_device(device)
         checkpoint_dir = checkpoint_directory(checkpoint_name)
         config_path = checkpoint_dir / "config.yaml"
         checkpoint_path = checkpoint_weights_path(checkpoint_dir)
@@ -113,7 +159,9 @@ class HPSTNPolicy:
             weights_only=True,
         )
         self.policy.load_state_dict(checkpoint["model"])
+        self.policy.to(self.device)
         self.policy.eval()
+        # action_scale stays a numpy array on CPU: native_actions() is numpy-only.
         self.action_scale = action_scale
         self.checkpoint_dir = checkpoint_dir
 
@@ -146,37 +194,35 @@ class HPSTNPolicy:
         ego = observation["ego"]
         obstacles = observation["obstacles"]
         neighbors = observation["neighbors"]
-        expected_shape = (ego.shape[0], HISTORY_LENGTH)
         if ego.ndim != 3 or ego.shape[1:] != (HISTORY_LENGTH, 6):
             raise ValueError(
                 f"Expected ego observation shape (robots, {HISTORY_LENGTH}, 6), "
                 f"got {ego.shape}."
             )
+        expected_shape = (ego.shape[0], HISTORY_LENGTH)
         if obstacles.shape[:2] != expected_shape or neighbors.shape[:2] != expected_shape:
             raise ValueError("HPSTN feature observations have inconsistent history shapes.")
 
-        robot_histories: list[list[list[torch.Tensor]]] = []
-        for robot_id in range(ego.shape[0]):
-            history = []
-            for time_id in range(HISTORY_LENGTH):
-                history.append(
-                    [
-                        torch.as_tensor(ego[robot_id, time_id], dtype=torch.float32),
-                        torch.as_tensor(
-                            obstacles[robot_id, time_id],
-                            dtype=torch.float32,
-                        ),
-                        torch.as_tensor(
-                            neighbors[robot_id, time_id],
-                            dtype=torch.float32,
-                        ),
-                    ]
-                )
-            robot_histories.append(history)
-        actions = np.asarray(
-            self.policy.act(robot_histories),
-            dtype=np.float32,
-        )
+        # One host->device transfer per observation block (instead of one per
+        # robot and per history step); indexing below yields views on-device.
+        ego_t = torch.as_tensor(ego, dtype=torch.float32, device=self.device)
+        obstacles_t = torch.as_tensor(obstacles, dtype=torch.float32, device=self.device)
+        neighbors_t = torch.as_tensor(neighbors, dtype=torch.float32, device=self.device)
+
+        robot_histories: list[list[list[torch.Tensor]]] = [
+            [
+                [
+                    ego_t[robot_id, time_id],
+                    obstacles_t[robot_id, time_id],
+                    neighbors_t[robot_id, time_id],
+                ]
+                for time_id in range(HISTORY_LENGTH)
+            ]
+            for robot_id in range(ego.shape[0])
+        ]
+        with torch.no_grad():
+            output = self.policy.act(robot_histories)
+        actions = _to_numpy(output)  # always back on CPU as numpy
         if actions.shape != (ego.shape[0], 2):
             raise RuntimeError(
                 f"HPSTN returned action shape {actions.shape}; "
@@ -198,6 +244,11 @@ def make_argument_parser(
             "Built-in checkpoint name or a checkpoint directory containing "
             "config.yaml and best_model.pt."
         ),
+    )
+    parser.add_argument(
+        "--device",
+        default="cpu",
+        help="Inference device: cpu, cuda or cuda:N (default: cpu).",
     )
     world_group = parser.add_mutually_exclusive_group()
     world_group.add_argument(
@@ -333,7 +384,7 @@ def checkpoint_weights_path(checkpoint_dir: Path) -> Path:
 
 
 def run_trained_policy(args: argparse.Namespace) -> None:
-    checkpoint = HPSTNPolicy(args.checkpoint)
+    checkpoint = HPSTNPolicy(args.checkpoint, device=getattr(args, "device", "cpu"))
     environment_path = selected_world_path(args.world, args.path)
     print(environment_path)
     env = checkpoint.make_env(args.world, args)
@@ -349,7 +400,8 @@ def run_trained_policy(args: argparse.Namespace) -> None:
         print(
             f"HPSTN {args.checkpoint} on {environment_path}: "
             f"{steps} steps, success={info['is_success']}, "
-            f"collision={info['collision']}, device=cpu, simulator=IR-Sim"
+            f"collision={info['collision']}, device={checkpoint.device}, "
+            f"simulator=IR-Sim"
         )
     finally:
         env.close()

@@ -51,6 +51,9 @@ def run_gymnasium_policy(
         if title is not None and hasattr(env.sim, "set_title"):
             env.sim.set_title(title)
 
+        low = np.asarray(env.action_space.low, dtype=np.float64)
+        high = np.asarray(env.action_space.high, dtype=np.float64)
+
         info = {}
         for steps in range(1, max_steps + 1):
             action = action_function(env.sim, observation)
@@ -59,9 +62,11 @@ def run_gymnasium_policy(
                 steps -= 1
                 break
 
-            observation, _, terminated, truncated, info = env.step(
-                np.asarray(action, dtype=np.float32)
-            )
+            clipped_action = np.clip(
+                np.asarray(action, dtype=np.float64), low, high
+            ).astype(np.float32)
+
+            observation, _, terminated, truncated, info = env.step(clipped_action)
             if after_step is not None:
                 after_step(env.sim, steps)
             if terminated or truncated:

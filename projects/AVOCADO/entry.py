@@ -1,90 +1,117 @@
-"""Entrypoint for the AVOCADO simulation."""
+"""Entrypoint and CLI runner for the AVOCADO navigation simulation."""
 
+from __future__ import annotations
+
+import argparse
 import sys
 from pathlib import Path
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
 if str(ROOT_DIR) not in sys.path:
-    sys.path.append(str(ROOT_DIR))
-
-# --- ENVIRONMENT AND EXECUTION ---
-NUM_ROBOTS         = 100
-ENVIRONMENT_FORMAT = "circular"
-ROBOT_GROUP        = "homo"
-ROBOT_KINEMATICS   = "holonomic"
-OBJECT_TYPE        = "none"
-ENVIRONMENT_FILE   = f"{ROBOT_GROUP}_env_{NUM_ROBOTS}.yaml"
-
-ENV_NAME = str(
-    ROOT_DIR
-    / "environments"
-    / "teste"
-    / ROBOT_GROUP
-    / ENVIRONMENT_FORMAT
-    / ROBOT_KINEMATICS
-    / "objects"
-    / OBJECT_TYPE
-    / ENVIRONMENT_FILE
-)
-
-ENV_NAME = str(
-    ROOT_DIR
-    / "environments"
-    / "benchmark"
-    / "cenario4"
-    / f"env4.yaml"
-)
-
-MAX_STEPS         = 8000                      # Maximum number of simulation iterations
-RENDER_TIME       = 0.1                       # Renderer update interval (s)
-
-# --- AVOCADO NAVIGATION PARAMETERS (alinhados com ORCA/entry.py) ---
-T_H               = 2.0                       # Agent collision-avoidance time horizon (s)
-T_H_OBST          = 2.0                       # Obstacle collision-avoidance time horizon (s)
-D_MAX             = 10.0                      # Spatial neighbor search radius (m)
-MAX_NEIGHBORS     = 10                        # Maximum number of nearest neighbors evaluated
-BASE_BIAS         = 0.25                      # Angular offset (rad) to break circular symmetry
-NOISE_SCALE       = 0.02                      # Stochastic perturbation scale in v_pref
-
-# --- GEOMETRY AND SUCCESS CRITERIA ---
-SAFETY_MARGIN     = 0.1                       # Radius inflation for an additional safety margin (m)
-ARRIVAL_THRESHOLD = 0.1                       # Goal-distance tolerance for stopping (m)
+    sys.path.insert(0, str(ROOT_DIR))
 
 from src.bench.controllers import AVOCADOController
 from src.gymnasium_env import IRSimGymEnv
 from src.gymnasium_runner import run_gymnasium_policy
+from src.world_utils import add_environment_arguments, selected_world_path
 
-# --- EXECUTION ---
-env = IRSimGymEnv(
-    ENV_NAME,
-    render_mode="human",
-    render_interval=RENDER_TIME,
-    max_episode_steps=MAX_STEPS,
-    arrival_threshold=ARRIVAL_THRESHOLD,
-)
 
-controller = AVOCADOController(
-    env,
-    options={
-        "neighbor_dist": D_MAX,
-        "max_neighbors": MAX_NEIGHBORS,
-        "time_horizon": T_H,
-        "time_horizon_obst": T_H_OBST,
-        "base_bias": BASE_BIAS,
-        "noise_scale": NOISE_SCALE,
-        "safety_margin": SAFETY_MARGIN,
-        "arrival_threshold": ARRIVAL_THRESHOLD,
-    },
-)
+def make_argument_parser(
+    description: str = "Run AVOCADO navigation simulation in IR-Sim.",
+    *,
+    render_default: bool = True,
+) -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description=description)
 
-robot_count = len(env.sim.robot_list)
-result = run_gymnasium_policy(
-    env,
-    controller.act,
-    max_steps=MAX_STEPS,
-    title=f"AVOCADO Simulation - {robot_count} ROBOTS",
-)
+    add_environment_arguments(
+        parser,
+        default_num_robots=100,
+        default_kinematics="holonomic",
+        default_wide=False,
+    )
 
-if result.info.get("is_success"):
-    print(f"All robots reached their goals in {result.steps} steps!")
-print("\nSimulation finished!")
+    # --- Parâmetros de Simulação ---
+    sim_group = parser.add_argument_group("Simulation settings")
+    sim_group.add_argument("--max-steps", type=int, default=8000)
+    sim_group.add_argument("--seed", type=int, default=0)
+    render_group = sim_group.add_mutually_exclusive_group()
+    render_group.add_argument("--render", dest="render", action="store_true")
+    render_group.add_argument("--no-render", dest="render", action="store_false")
+    parser.set_defaults(render=render_default)
+    sim_group.add_argument("--render-interval", type=float, default=0.1)
+    sim_group.add_argument("--arrival-threshold", type=float, default=0.1)
+
+    # --- Parâmetros Específicos do AVOCADO ---
+    avocado_group = parser.add_argument_group("AVOCADO navigation parameters")
+    avocado_group.add_argument("--time-horizon", "--t-h", dest="time_horizon", type=float, default=2.0)
+    avocado_group.add_argument("--time-horizon-obst", "--t-h-obst", dest="time_horizon_obst", type=float, default=2.0)
+    avocado_group.add_argument("--neighbor-dist", "--d-max", dest="neighbor_dist", type=float, default=10.0)
+    avocado_group.add_argument("--max-neighbors", type=int, default=10)
+    avocado_group.add_argument("--base-bias", type=float, default=0.25)
+    avocado_group.add_argument("--noise-scale", type=float, default=0.02)
+    avocado_group.add_argument("--safety-margin", type=float, default=0.1)
+
+    return parser
+
+
+def run_avocado(args: argparse.Namespace) -> None:
+    environment_path = selected_world_path(
+        args,
+        default_world="env2",
+        default_use_teste=False,
+        default_num_robots=100,
+        default_kinematics="holonomic",
+        default_wide=False,
+    )
+    print(f"Environment: {environment_path}")
+
+    env = IRSimGymEnv(
+        environment_path,
+        render_mode="human" if args.render else None,
+        render_interval=args.render_interval,
+        max_episode_steps=args.max_steps,
+        arrival_threshold=args.arrival_threshold,
+        seed=args.seed,
+    )
+
+    try:
+        controller = AVOCADOController(
+            env,
+            options={
+                "neighbor_dist": args.neighbor_dist,
+                "max_neighbors": args.max_neighbors,
+                "time_horizon": args.time_horizon,
+                "time_horizon_obst": args.time_horizon_obst,
+                "base_bias": args.base_bias,
+                "noise_scale": args.noise_scale,
+                "safety_margin": args.safety_margin,
+                "arrival_threshold": args.arrival_threshold,
+            },
+        )
+
+        robot_count = len(env.sim.robot_list)
+        result = run_gymnasium_policy(
+            env,
+            controller.act,
+            max_steps=args.max_steps,
+            title=f"AVOCADO Simulation - {robot_count} ROBOTS",
+        )
+        if result.info.get("is_success"):
+            print(f"All robots reached their goals in {result.steps} steps!")
+        print(
+            f"AVOCADO finished on {environment_path.name}: "
+            f"steps={result.steps}, success={result.info.get('is_success')}, "
+            f"collision={result.info.get('collision')}"
+        )
+    finally:
+        env.close()
+
+
+def main() -> None:
+    parser = make_argument_parser()
+    args = parser.parse_args()
+    run_avocado(args)
+
+
+if __name__ == "__main__":
+    main()

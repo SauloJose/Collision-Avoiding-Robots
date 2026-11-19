@@ -48,13 +48,21 @@ def create_controller(name: str, env: Any, options: dict[str, Any]) -> Controlle
 class AdapterController:
     """Use a planner supported by the repository's IRSimAdapter."""
 
-    def __init__(self, planner: Any, mode: int, *, safety_margin: float) -> None:
+    def __init__(
+        self,
+        planner: Any,
+        mode: int,
+        *,
+        safety_margin: float,
+        arrival_threshold: float = 0.1,
+    ) -> None:
         from src.adapter import IRSimAdapter
 
         self.adapter = IRSimAdapter(
             planner=planner,
             mode=mode,
             safety_margin=safety_margin,
+            arrival_threshold=arrival_threshold,
         )
 
     def act(self, sim: Any, observation: dict[str, np.ndarray]) -> np.ndarray:
@@ -62,7 +70,6 @@ class AdapterController:
 
     def reset(self) -> None:
         self.adapter.reset()
-
 
 class ObservationController:
     """Adapt policies whose act method accepts only a Gymnasium observation."""
@@ -225,13 +232,13 @@ class AVOCADOController:
         self.planner = PyAVOCADO(
             dt=float(env.sim.step_time),
             v_max=max_speed,
-            neighbor_dist=float(options.get("neighbor_dist", 16.0)),
+            neighbor_dist=float(options.get("neighbor_dist", 10.0)),
             max_neighbors=int(options.get("max_neighbors", 10)),
-            time_horizon=float(options.get("time_horizon", 5.0)),
-            time_horizon_obst=float(options.get("time_horizon_obst", 5.0)),
+            time_horizon=float(options.get("time_horizon", 2.0)),
+            time_horizon_obst=float(options.get("time_horizon_obst", 3.0)),
             default_radius=default_radius,
             arrival_threshold=float(options.get("arrival_threshold", 0.2)),
-            base_bias=float(options.get("base_bias", 0.25)),
+            base_bias=float(options.get("base_bias", 0.15)),
             noise_scale=float(options.get("noise_scale", 0.02)),
         )
         self._initialized = False
@@ -377,7 +384,24 @@ def _adapter_controller(
     elif algorithm == "nhorca":
         from src.nhorca import PyNHORCA
 
-        planner = PyNHORCA(**common)
+        w_limits = [
+            float(np.abs(np.asarray(robot.vel_max, dtype=np.float64).reshape(-1)[1]))
+            for robot in robots
+            if np.asarray(robot.vel_max).size >= 2
+        ]
+        nhorca_kwargs = {
+            **common,
+            "T_maneuver": float(options.get("T_maneuver", 0.35)),
+            "w_max": (
+                float(options["w_max"])
+                if options.get("w_max") is not None
+                else (max(w_limits) if w_limits else 1.5)
+            ),
+        }
+        for key in ("t_h", "d_max", "max_neighbors", "base_bias", "E", "n_rays", "p_ahv_mode", "wheel_base"):
+            if key in options and options[key] is not None:
+                nhorca_kwargs[key] = options[key]
+        planner = PyNHORCA(**nhorca_kwargs)
     else:
         raise ValueError(f"Unsupported adapter planner: {algorithm}")
 
@@ -385,6 +409,7 @@ def _adapter_controller(
         planner,
         getattr(Mode, mode_name),
         safety_margin=float(options.get("safety_margin", 0.1)),
+        arrival_threshold=float(options.get("arrival_threshold", 0.1)),
     )
 
 
@@ -392,13 +417,14 @@ def _rlrvo_controller(env: Any, options: dict[str, Any]) -> Controller:
     from src.nn.rlrvo.rl_rvo_policy import RLRVOConfig, RLRVOPolicy
 
     config = RLRVOConfig(
-        arrival_threshold=float(options.get("arrival_threshold", 0.2)),
+        arrival_threshold=float(options.get("arrival_threshold", 0.1)),
     )
+    device = options.get("device", "cpu")
     checkpoint = options.get("checkpoint")
     if checkpoint is None:
-        policy = RLRVOPolicy(env, config=config)
+        policy = RLRVOPolicy(env, config=config, device=device)
     else:
-        policy = RLRVOPolicy(env, checkpoint=checkpoint, config=config)
+        policy = RLRVOPolicy(env, checkpoint=checkpoint, config=config, device=device)
     return ObservationController(policy)
 
 

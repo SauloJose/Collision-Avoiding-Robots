@@ -37,7 +37,7 @@ def make_argument_parser(description, *, render_default=True):
     p.add_argument("--radius-margin", type=float, default=RLRVOConfig.radius_margin,
                    help="Inflation added to the robot's own radius (training used 0.2).")
     p.add_argument("--v-max", type=float, default=RLRVOConfig.v_max,
-                   help="Maximum linear speed in m/s (default: 1.0).")
+                   help="Maximum linear speed in m/s (default: 1.5).")
     p.add_argument("--stochastic", action="store_true",
                    help="Sample actions instead of using the Gaussian mean.")
     p.add_argument("--device", type=str, default="cpu", help="'cpu' or 'cuda'")

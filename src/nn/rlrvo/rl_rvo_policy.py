@@ -69,7 +69,7 @@ class RLRVOConfig:
     # neighbors enter with their physical radius.
     radius_margin: float = 0.2
     arrival_threshold: float = 0.2             # goal_threshold in policy_test.py
-    v_max: float | None = 1.0                   # Maximum linear speed in m/s
+    v_max: float | None = 1.5                   # Maximum linear speed in m/s
     mu: float = 1.0                            # acceler_vel: v_cmd = mu * a + v
     std_factor: float = 1e-5                   # policy_test.py
     deterministic: bool = True                 # use the Gaussian mean, skip sampling

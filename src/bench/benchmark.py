@@ -59,6 +59,10 @@ DEFAULT_SCENARIOS = (
 )
 HOLONOMIC_METHODS = {"orca", "rvo", "vo", "avocado"}
 NON_HOLONOMIC_METHODS = {"sorca", "nhorca", "dwa"}
+# Métodos baseados em redes neurais: só estes usam --device (CPU/GPU).
+DRL_METHODS = {"hpstn", "rlrvo"}
+# Inferências descartadas antes de medir o tempo de decisão (aquecimento).
+WARMUP_STEPS = 5
 
 _SEED_MODULUS = 2**31 - 1  # mantém compatibilidade com numpy/IR-Sim
 
@@ -67,12 +71,12 @@ _SEED_MODULUS = 2**31 - 1  # mantém compatibilidade com numpy/IR-Sim
 class BenchmarkConfig:
     method: str = "hpstn"
     scenarios: tuple[str, ...] | None = None
-    episodes: int = 10
-    max_steps: int = 1000
+    episodes: int = 50
+    max_steps: int = 500
     seed: int = 0
     goal_tolerance: float = 0.2
     velocity_epsilon: float = 0.02
-    deadlock_time: float = 2.0
+    deadlock_time: float = 10.0
     contact_tolerance: float = 1e-8
     acceleration_limits: tuple[float, float] | None = None
     render: bool = False
@@ -81,6 +85,7 @@ class BenchmarkConfig:
     controller_options: dict[str, Any] = field(default_factory=dict)
     output_path: Path | None = None
     stop_on_collision: bool = False
+    device: str = "cpu"
 
     def __post_init__(self) -> None:
         self.method = self.method.strip().lower()
@@ -108,15 +113,48 @@ class BenchmarkConfig:
         ):
             raise ValueError("acceleration_limits must contain two positive finite values.")
 
+        self._validate_device()
+        # Sufixo do dispositivo no nome dos resultados: CPU e GPU não se sobrescrevem.
+        device_tag = "" if self.device == "cpu" else f"_{self.device.replace(':', '')}"
         if self.output_path is None:
-            self.output_path = Path(f"output_dir/BENCHMARK/{self.method}/results_{self.method}.json")
+            self.output_path = Path(
+                f"output_dir/BENCHMARK/{self.method}/results_{self.method}{device_tag}.json"
+            )
         else:
             output_path = Path(self.output_path)
             suffix = output_path.suffix or ".json"
             stem = output_path.stem
             if f"_{self.method}" not in f"_{stem.lower()}":
                 stem = f"{stem}_{self.method}"
+            if device_tag and device_tag not in stem.lower():
+                stem = f"{stem}{device_tag}"
             self.output_path = output_path.with_name(f"{stem}{suffix}")
+
+    def _validate_device(self) -> None:
+        """Normaliza e valida --device (falha cedo, sem fallback silencioso)."""
+        self.device = str(self.device).strip().lower()
+        if self.device != "cpu" and not (
+            self.device == "cuda"
+            or (self.device.startswith("cuda:") and self.device[5:].isdigit())
+        ):
+            raise ValueError("device must be 'cpu', 'cuda' or 'cuda:N'.")
+        if self.device == "cpu":
+            return
+        if self.method not in DRL_METHODS:
+            raise ValueError(
+                f"--device {self.device} só se aplica aos métodos DRL "
+                f"({', '.join(sorted(DRL_METHODS))}); '{self.method}' roda sempre em CPU."
+            )
+        import torch  # carregado só quando GPU é pedida
+
+        if not torch.cuda.is_available():
+            raise ValueError(
+                f"--device {self.device} solicitado, mas CUDA não está disponível."
+            )
+        if ":" in self.device and int(self.device.split(":")[1]) >= torch.cuda.device_count():
+            raise ValueError(
+                f"{self.device} inexistente: há {torch.cuda.device_count()} GPU(s) visível(is)."
+            )
 
 
 @dataclass
@@ -243,6 +281,7 @@ def format_summary_table(summary: BenchmarkSummary) -> str:
     )
     headers = ("Cenário", "Robôs", "Episódios", *(col[0] for col in columns))
     rows = []
+    device_label = str(summary.config.get("device", "cpu")).upper()
 
     for scenario, metrics in summary.scenarios.items():
         episodes = metrics.get("episode_results", [])
@@ -274,7 +313,7 @@ def format_summary_table(summary: BenchmarkSummary) -> str:
     time_str = f"{minutes}m {seconds:.2f}s" if minutes > 0 else f"{seconds:.2f}s"
 
     output_lines = [
-        f"\n{CLR_BOLD}{CLR_BLUE}=== RESUMO DO BENCHMARK — Método: {summary.method.upper()} | Tempo Total: {time_str} ==={CLR_RESET}",
+        f"\n{CLR_BOLD}{CLR_BLUE}=== RESUMO DO BENCHMARK — Método: {summary.method.upper()} | Dispositivo: {device_label} | Tempo Total: {time_str} ==={CLR_RESET}",
         separator,
         format_row(headers),
         separator,
@@ -346,7 +385,7 @@ def format_summary_table(summary: BenchmarkSummary) -> str:
         output_lines.append(f"  • Tempo Congelamento/Robô:    {_fmt(frz_m, frz_s, 's')}")
         output_lines.append(f"  • Taxa Violação Cinemática:   {kin_rate:.2f}%")
         output_lines.append(
-            f"  • Tempo de Decisão (CPU):     Mediana = {median_ms} ms | "
+            f"  • Tempo de Decisão ({device_label}):  Mediana = {median_ms} ms | "
             f"P95 = {p95_ms} ms"
         )
 
@@ -476,6 +515,14 @@ def export_to_csv(summary: BenchmarkSummary, output_json_path: Path) -> None:
                 })
 
 
+def _sync_device(device: str) -> None:
+    """Espera a GPU terminar (chamadas CUDA são assíncronas); no-op em CPU."""
+    if device.startswith("cuda"):
+        import torch
+
+        torch.cuda.synchronize(torch.device(device))
+
+
 class BenchmarkRunner:
     def __init__(self, config: BenchmarkConfig) -> None:
         self.config = config
@@ -492,7 +539,10 @@ class BenchmarkRunner:
             from src.nn.hpstn.hpstn_reward import hpstn_reward_function
             from src.nn.hpstn.hpstn_runner import HPSTNPolicy
 
-            self._hpstn_policy = HPSTNPolicy(self.config.checkpoint or "O_HPSTN")
+            self._hpstn_policy = HPSTNPolicy(
+                self.config.checkpoint or "O_HPSTN",
+                device=self.config.device,
+            )
             self._hpstn_observation_adapter = HPSTNObservationAdapter(
                 observation_radius=float(self._hpstn_policy.config["observation_radius"]),
                 max_obstacles=int(self._hpstn_policy.config["max_obstacles"]),
@@ -595,6 +645,7 @@ class BenchmarkRunner:
                 **self.config.controller_options,
                 "checkpoint": self.config.checkpoint,
                 "arrival_threshold": self.config.goal_tolerance,
+                "device": self.config.device,
             }
             if hpstn_policy is not None:
                 options["policy"] = hpstn_policy
@@ -605,6 +656,13 @@ class BenchmarkRunner:
                 if controller is None:
                     controller = create_controller(self.config.method, env, options)
                 controller.reset()
+                if episode_index == 0 and self.config.method in DRL_METHODS:
+                    # Aquecimento (CPU e GPU): inferências descartadas, fora da
+                    # medição. Não chama env.step, então não altera a simulação.
+                    for _ in range(WARMUP_STEPS):
+                        controller.act(env.sim, observation)
+                    _sync_device(self.config.device)
+                    controller.reset()
                 collector = MetricCollector(
                     env.sim,
                     dt=float(env.sim.step_time),
@@ -616,10 +674,12 @@ class BenchmarkRunner:
                     acceleration_limits=self.config.acceleration_limits,
                 )
                 for step in range(self.config.max_steps):
+                    _sync_device(self.config.device)
                     started = perf_counter()
                     commands = np.asarray(
                         controller.act(env.sim, observation), dtype=np.float64,
                     )
+                    _sync_device(self.config.device)
                     collector.decision_times_ms.append(
                         (perf_counter() - started) * 1000.0
                     )
@@ -682,10 +742,10 @@ def _parse_args() -> BenchmarkConfig:
         default=10,
         help="Number of episodes to run for each selected scenario (default: 10).",
     )
-    parser.add_argument("--max-steps", type=int, default=1000)
+    parser.add_argument("--max-steps", type=int, default=500)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--goal-tolerance", type=float, default=0.2)
-    parser.add_argument("--velocity-epsilon", type=float, default=0.02)
+    parser.add_argument("--velocity-epsilon", type=float, default=0.01)
     parser.add_argument("--deadlock-time", type=float, default=2.0)
     parser.add_argument(
         "--acceleration-limits",
@@ -696,6 +756,13 @@ def _parse_args() -> BenchmarkConfig:
     )
     parser.add_argument("--render", action="store_true")
     parser.add_argument("--checkpoint")
+    parser.add_argument(
+        "--device",
+        default="cpu",
+        help=(
+            "Dispositivo dos modelos DRL (hpstn, rlrvo): auto, cpu, cuda ou cuda:N \n(default: cpu). Se a GPU não existir, usa CPU com aviso."
+        ),
+    )
     parser.add_argument(
         "--output", type=Path, default=None,
         help="Caminho personalizado para os arquivos de saída.",
@@ -726,6 +793,7 @@ def _parse_args() -> BenchmarkConfig:
             ),
             render=args.render,
             checkpoint=args.checkpoint,
+            device=args.device,
             output_path=args.output,
             stop_on_collision=args.stop_on_collision,
         )

@@ -6,7 +6,7 @@ import unittest
 import numpy as np
 import yaml
 
-from src.bench.benchmark import (
+from benchmark import (
     BenchmarkConfig,
     BenchmarkSummary,
     default_scenarios_for_method,
@@ -276,11 +276,11 @@ class BenchmarkMetricsTests(unittest.TestCase):
                 self.assertEqual(robot["shape"], original_robot["shape"])
                 self.assertEqual(
                     robot["vel_max"],
-                    [1.0, 1.0] if expected_kinematics == "omni" else [1.0, 3.1416],
+                    [1.5, 1.5] if expected_kinematics == "omni" else [1.0, 3.1416],
                 )
                 self.assertEqual(
                     robot["vel_min"],
-                    [-1.0, -1.0] if expected_kinematics == "omni" else [-1.0, -3.1416],
+                    [-1.5, -1.5] if expected_kinematics == "omni" else [-1.0, -3.1416],
                 )
         self.assertTrue(
             {

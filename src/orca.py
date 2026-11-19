@@ -423,12 +423,12 @@ class PyORCA:
     def __init__(
         self,
         dt=0.1,
-        v_max=1.0,
+        v_max=1.5,
         a_max=20.5,
-        t_h=1.5,
-        d_max=6.0,
+        t_h=1.0,
+        d_max=3.0,
         max_neighbors=10,
-        base_bias=0.25,
+        base_bias=0.10,
     ):
         self.dt = float(dt)
         self.v_max = float(v_max)

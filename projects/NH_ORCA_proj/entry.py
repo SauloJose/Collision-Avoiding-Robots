@@ -1,121 +1,137 @@
-"""
-Entrypoint for the NH-ORCA (differential-drive) simulation.
+"""Entrypoint and CLI runner for the NH-ORCA (differential-drive) simulation."""
 
-Reference:
-    Alonso-Mora et al. (2013), "Optimal Reciprocal Collision Avoidance for
-    Multiple Non-Holonomic Robots", ISRR 2011 / STAR v. 86.
-"""
+from __future__ import annotations
 
+import argparse
 import sys
 from pathlib import Path
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
 if str(ROOT_DIR) not in sys.path:
-    sys.path.append(str(ROOT_DIR))
+    sys.path.insert(0, str(ROOT_DIR))
 
-# --- ENVIRONMENT / EXECUTION ---
-NUM_ROBOTS        = 50
-ENVIRONMENT_FORMAT = "circular"
-ROBOT_GROUP        = "homo"
-ROBOT_KINEMATICS   = "non_holonomic"
-OBJECT_TYPE        = "none"
-ENVIRONMENT_FILE   = f"{ROBOT_GROUP}_env_{NUM_ROBOTS}.yaml"
-ENV_NAME           = str(
-    ROOT_DIR
-    / "environments"
-    / "teste"
-    / ROBOT_GROUP
-    / ENVIRONMENT_FORMAT
-    / ROBOT_KINEMATICS
-    / "objects"
-    / OBJECT_TYPE
-    / ENVIRONMENT_FILE
-)
-ENV_NAME = str(
-    ROOT_DIR
-    / "environments"
-    / "benchmark"
-    / "cenario4"
-    / f"NH_env4.yaml"
-)
-MAX_STEPS         = 1500
-RENDER_TIME       = 0.1
-
-# --- AGENT DYNAMICS ---
-DT                = 0.1
-V_MAX             = 1.0
-A_MAX             = 20.5
-
-# --- NAVIGATION PARAMETERS (NH-ORCA / ORCA core) ---
-T_H               = 1.0      # ORCA time horizon
-D_MAX             = 3.0      # neighbor search radius
-MAX_NEIGHBORS     = 8
-BASE_BIAS         = 0.25
-
-# --- NH-ORCA-SPECIFIC PARAMETERS ---
-E_TRACK           = 0.01     # maximum tracking error E (m)
-T_MANEUVER        = 0.35     # maneuver time T (s) to align heading
-N_RAYS            = 32       # rays used to sample S_AHV -> P_AHV
-P_AHV_MODE        = "A"      # "A" = sampled polygon, "B" = inscribed rectangle
-W_MAX             = None     # angular velocity limit; None => 2 * V_MAX
-WHEEL_BASE        = None     # L: wheelbase. None => L = 2r fallback
-
-# --- GEOMETRY / SUCCESS CRITERIA ---
-DEFAULT_RADIUS    = 0.3
-SAFETY_MARGIN     = 0.1
-ARRIVAL_THRESHOLD = 0.1
-
-from src.nhorca import PyNHORCA
 from src.adapter import IRSimAdapter, Mode
 from src.gymnasium_env import IRSimGymEnv
 from src.gymnasium_runner import run_gymnasium_policy
+from src.nhorca import PyNHORCA
+from src.world_utils import add_environment_arguments, selected_world_path
 
-# --- EXECUTION ---
-env = IRSimGymEnv(
-    ENV_NAME,
-    render_mode="human",
-    render_interval=RENDER_TIME,
-    max_episode_steps=MAX_STEPS,
-    arrival_threshold=ARRIVAL_THRESHOLD,
-)
 
-# 1. Instantiate the pure NH-ORCA planner (simulator-agnostic).
-#    NOTE: NH-ORCA does NOT displace the effective center; it only expands
-#    the collision radius by the tracking error E. There is therefore no
-#    `D_scale` parameter here (unlike S-ORCA).
-planner = PyNHORCA(
-    dt=DT,
-    v_max=V_MAX,
-    a_max=A_MAX,
-    t_h=T_H,
-    d_max=D_MAX,
-    max_neighbors=MAX_NEIGHBORS,
-    base_bias=BASE_BIAS,
-    # --- NH-ORCA-specific ---
-    E=E_TRACK,
-    T_maneuver=T_MANEUVER,
-    n_rays=N_RAYS,
-    p_ahv_mode=P_AHV_MODE,
-    w_max=W_MAX,
-    wheel_base=WHEEL_BASE,
-)
+def make_argument_parser(
+    description: str = "Run NH-ORCA non-holonomic navigation simulation in IR-Sim.",
+    *,
+    render_default: bool = True,
+) -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description=description)
 
-# 2. Adapter in NH mode: goals stay in the real frame; only the collision
-#    radius is expanded internally by E.
-adapter = IRSimAdapter(
-    planner=planner,
-    safety_margin=SAFETY_MARGIN,
-    arrival_threshold=ARRIVAL_THRESHOLD,
-    default_radius=DEFAULT_RADIUS,
-    mode=Mode.NH,             # <-- NH-ORCA, not S-ORCA
-)
+    add_environment_arguments(
+        parser,
+        default_num_robots=50,
+        default_kinematics="non_holonomic",
+        default_wide=False,
+    )
 
-result = run_gymnasium_policy(
-    env,
-    adapter.act,
-    max_steps=MAX_STEPS,
-    title=f"NH-ORCA Simulation - {NUM_ROBOTS} ROBOTS",
-)
-if result.info.get("is_success"):
-    print(f"All robots reached their goals in {result.steps} steps!")
-print("\nSimulation finished!")
+    # --- Parâmetros de Simulação ---
+    sim_group = parser.add_argument_group("Simulation settings")
+    sim_group.add_argument("--max-steps", type=int, default=1500)
+    sim_group.add_argument("--seed", type=int, default=0)
+    render_group = sim_group.add_mutually_exclusive_group()
+    render_group.add_argument("--render", dest="render", action="store_true")
+    render_group.add_argument("--no-render", dest="render", action="store_false")
+    parser.set_defaults(render=render_default)
+    sim_group.add_argument("--render-interval", type=float, default=0.1)
+    sim_group.add_argument("--arrival-threshold", type=float, default=0.1)
+    sim_group.add_argument("--safety-margin", type=float, default=0.1)
+    sim_group.add_argument("--default-radius", type=float, default=0.3)
+
+    # --- Dinâmica e ORCA Core ---
+    orca_group = parser.add_argument_group("ORCA core & dynamics parameters")
+    orca_group.add_argument("--v-max", type=float, default=1.5)
+    orca_group.add_argument("--a-max", type=float, default=20.5)
+    orca_group.add_argument("--t-h", type=float, default=1.0)
+    orca_group.add_argument("--d-max", type=float, default=4.0)
+    orca_group.add_argument("--max-neighbors", type=int, default=10)
+    orca_group.add_argument("--base-bias", type=float, default=0.05)
+
+    # --- Parâmetros Específicos do NH-ORCA ---
+    nhorca_group = parser.add_argument_group("NH-ORCA specific parameters")
+    nhorca_group.add_argument("--tracking-error", "--e-track", dest="E", type=float, default=0.01)
+    nhorca_group.add_argument("--t-maneuver", type=float, default=0.35)
+    nhorca_group.add_argument("--n-rays", type=int, default=64)
+    nhorca_group.add_argument("--p-ahv-mode", choices=("A", "B"), default="A")
+    nhorca_group.add_argument("--w-max", type=float, default=1.5)
+    nhorca_group.add_argument("--wheel-base", type=float, default=None)
+
+    return parser
+
+
+def run_nhorca(args: argparse.Namespace) -> None:
+    environment_path = selected_world_path(
+        args,
+        default_world="NO_NH_env2",
+        default_use_teste=False,
+        default_num_robots=50,
+        default_kinematics="non_holonomic",
+        default_wide=False,
+    )
+    print(f"Environment: {environment_path}")
+
+    env = IRSimGymEnv(
+        environment_path,
+        render_mode="human" if args.render else None,
+        render_interval=args.render_interval,
+        max_episode_steps=args.max_steps,
+        arrival_threshold=args.arrival_threshold,
+        seed=args.seed,
+    )
+
+    try:
+        planner = PyNHORCA(
+            dt=float(env.sim.step_time),
+            v_max=args.v_max,
+            a_max=args.a_max,
+            t_h=args.t_h,
+            d_max=args.d_max,
+            max_neighbors=args.max_neighbors,
+            base_bias=args.base_bias,
+            E=args.E,
+            T_maneuver=args.t_maneuver,
+            n_rays=args.n_rays,
+            p_ahv_mode=args.p_ahv_mode,
+            w_max=args.w_max,
+            wheel_base=args.wheel_base,
+        )
+        adapter = IRSimAdapter(
+            planner=planner,
+            safety_margin=args.safety_margin,
+            arrival_threshold=args.arrival_threshold,
+            default_radius=args.default_radius,
+            mode=Mode.NH,
+        )
+
+        robot_count = len(env.sim.robot_list)
+        result = run_gymnasium_policy(
+            env,
+            adapter.act,
+            max_steps=args.max_steps,
+            title=f"NH-ORCA Simulation - {robot_count} ROBOTS",
+        )
+        if result.info.get("is_success"):
+            print(f"All robots reached their goals in {result.steps} steps!")
+        print(
+            f"NH-ORCA finished on {environment_path.name}: "
+            f"steps={result.steps}, success={result.info.get('is_success')}, "
+            f"collision={result.info.get('collision')}"
+        )
+    finally:
+        env.close()
+
+
+def main() -> None:
+    parser = make_argument_parser()
+    args = parser.parse_args()
+    run_nhorca(args)
+
+
+if __name__ == "__main__":
+    main()

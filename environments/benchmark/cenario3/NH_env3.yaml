@@ -11,8 +11,8 @@ robot:
     shape: {name: circle, radius: 0.2}
     state: [1.4, 5.6, 0.0]
     goal: [6.6, 5.6, 0.0]
-    vel_max: [1.0, 3.1416]
-    vel_min: [-1.0, -3.1416]
+    vel_max: [1.5, 1.5]
+    vel_min: [0, -1.5]
     color: 'b'
     plot: {show_goal: true, show_arrow: true, show_text: true, goal_color: 'y', show_goal_text: true}
 
@@ -21,8 +21,8 @@ robot:
     shape: {name: circle, radius: 0.2}
     state: [1.4, 4.6, 0.0]
     goal: [6.6, 4.6, 0.0]
-    vel_max: [1.0, 3.1416]
-    vel_min: [-1.0, -3.1416]
+    vel_max: [1.5, 1.5]
+    vel_min: [0, -1.5]
     color: 'b'
     plot: {show_goal: true, show_arrow: true, show_text: true, goal_color: 'y', show_goal_text: true}
 
@@ -31,8 +31,8 @@ robot:
     shape: {name: circle, radius: 0.2}
     state: [1.4, 3.6, 0.0]
     goal: [6.6, 3.6, 0.0]
-    vel_max: [1.0, 3.1416]
-    vel_min: [-1.0, -3.1416]
+    vel_max: [1.5, 1.5]
+    vel_min: [0, -1.5]
     color: 'b'
     plot: {show_goal: true, show_arrow: true, show_text: true, goal_color: 'y', show_goal_text: true}
 
@@ -41,8 +41,8 @@ robot:
     shape: {name: circle, radius: 0.2}
     state: [1.4, 2.6, 0.0]
     goal: [6.6, 2.6, 0.0]
-    vel_max: [1.0, 3.1416]
-    vel_min: [-1.0, -3.1416]
+    vel_max: [1.5, 1.5]
+    vel_min: [0, -1.5]
     color: 'b'
     plot: {show_goal: true, show_arrow: true, show_text: true, goal_color: 'y', show_goal_text: true}
 
@@ -51,8 +51,8 @@ robot:
     shape: {name: circle, radius: 0.2}
     state: [6.6, 5.6, 3.1416]
     goal: [1.4, 5.6, 0.0]
-    vel_max: [1.0, 3.1416]
-    vel_min: [-1.0, -3.1416]
+    vel_max: [1.5, 1.5]
+    vel_min: [0, -1.5]
     color: 'b'
     plot: {show_goal: true, show_arrow: true, show_text: true, goal_color: 'y', show_goal_text: true}
 
@@ -61,8 +61,8 @@ robot:
     shape: {name: circle, radius: 0.2}
     state: [6.6, 4.6, 3.1416]
     goal: [1.4, 4.6, 0.0]
-    vel_max: [1.0, 3.1416]
-    vel_min: [-1.0, -3.1416]
+    vel_max: [1.5, 1.5]
+    vel_min: [0, -1.5]
     color: 'b'
     plot: {show_goal: true, show_arrow: true, show_text: true, goal_color: 'y', show_goal_text: true}
 
@@ -71,8 +71,8 @@ robot:
     shape: {name: circle, radius: 0.2}
     state: [6.6, 3.6, 3.1416]
     goal: [1.4, 3.6, 0.0]
-    vel_max: [1.0, 3.1416]
-    vel_min: [-1.0, -3.1416]
+    vel_max: [1.5, 1.5]
+    vel_min: [0, -1.5]
     color: 'b'
     plot: {show_goal: true, show_arrow: true, show_text: true, goal_color: 'y', show_goal_text: true}
 
@@ -81,8 +81,8 @@ robot:
     shape: {name: circle, radius: 0.2}
     state: [6.6, 2.6, 3.1416]
     goal: [1.4, 2.6, 0.0]
-    vel_max: [1.0, 3.1416]
-    vel_min: [-1.0, -3.1416]
+    vel_max: [1.5, 1.5]
+    vel_min: [0, -1.5]
     color: 'b'
     plot: {show_goal: true, show_arrow: true, show_text: true, goal_color: 'y', show_goal_text: true}
 
@@ -91,11 +91,11 @@ obstacle:
     shape:
       name: polygon
       vertices: [[-4.0, -0.02], [4.0, -0.02], [4.0, 0.02], [-4.0, 0.02]]
-    state: [4.0, 1.0, 0.0]
+    state: [4.0, 0.6, 0.0]
     color: 'k'
   - kinematics: {name: static}
     shape:
       name: polygon
       vertices: [[-4.0, -0.02], [4.0, -0.02], [4.0, 0.02], [-4.0, 0.02]]
-    state: [4.0, 7.0, 0.0]
+    state: [4.0, 7.6, 0.0]
     color: 'k'

@@ -11,8 +11,8 @@ robot:
     shape: {name: circle, radius: 0.2}
     state: [1.0, 7.0, 0.0]
     goal: [11.0, 7.0, 0.0]
-    vel_max: [1.0, 1.0]
-    vel_min: [-1.0, -1.0]
+    vel_max: [1.5, 1.5]
+    vel_min: [0, -1.5]
     color: 'g'
     plot: {show_goal: true, show_arrow: true, goal_color: 'y', show_text: true, show_goal_text: true}
 
@@ -21,8 +21,8 @@ robot:
     shape: {name: circle, radius: 0.2}
     state: [1.0, 6.0, 0.0]
     goal: [11.0, 6.0, 0.0]
-    vel_max: [1.0, 1.0]
-    vel_min: [-1.0, -1.0]
+    vel_max: [1.5, 1.5]
+    vel_min: [0, -1.5]
     color: 'g'
     plot: {show_goal: true, show_arrow: true, goal_color: 'y', show_text: true, show_goal_text: true}
 
@@ -31,8 +31,8 @@ robot:
     shape: {name: circle, radius: 0.2}
     state: [1.0, 5.0, 0.0]
     goal: [11.0, 5.0, 0.0]
-    vel_max: [1.0, 1.0]
-    vel_min: [-1.0, -1.0]
+    vel_max: [1.5, 1.5]
+    vel_min: [0, -1.5]
     color: 'g'
     plot: {show_goal: true, show_arrow: true, goal_color: 'y', show_text: true, show_goal_text: true}
 
@@ -41,8 +41,8 @@ robot:
     shape: {name: circle, radius: 0.2}
     state: [5.0, 11.2, -1.57]
     goal: [5.0, 0.8, -1.57]
-    vel_max: [1.0, 1.0]
-    vel_min: [-1.0, -1.0]
+    vel_max: [1.5, 1.5]
+    vel_min: [0, -1.5]
     color: 'g'
     plot: {show_goal: true, show_arrow: true, goal_color: 'y', show_text: true, show_goal_text: true}
 
@@ -51,8 +51,8 @@ robot:
     shape: {name: circle, radius: 0.2}
     state: [6.0, 11.2, -1.57]
     goal: [6.0, 0.8, -1.57]
-    vel_max: [1.0, 1.0]
-    vel_min: [-1.0, -1.0]
+    vel_max: [1.5, 1.5]
+    vel_min: [0, -1.5]
     color: 'g'
     plot: {show_goal: true, show_arrow: true, goal_color: 'y', show_text: true, show_goal_text: true}
 
@@ -61,8 +61,8 @@ robot:
     shape: {name: circle, radius: 0.2}
     state: [7.0, 11.2, -1.57]
     goal: [7.0, 0.8, -1.57]
-    vel_max: [1.0, 1.0]
-    vel_min: [-1.0, -1.0]
+    vel_max: [1.5, 1.5]
+    vel_min: [0, -1.5]
     color: 'g'
     plot: {show_goal: true, show_arrow: true, goal_color: 'y', show_text: true, show_goal_text: true}
     

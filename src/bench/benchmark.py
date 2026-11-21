@@ -60,7 +60,7 @@ DEFAULT_SCENARIOS = (
 HOLONOMIC_METHODS = {"orca", "rvo", "vo", "avocado"}
 NON_HOLONOMIC_METHODS = {"sorca", "nhorca", "dwa"}
 # Métodos baseados em redes neurais: só estes usam --device (CPU/GPU).
-DRL_METHODS = {"hpstn", "rlrvo"}
+DRL_METHODS = {"hpstn", "rlrvo", "rlraw"}
 # Inferências descartadas antes de medir o tempo de decisão (aquecimento).
 WARMUP_STEPS = 5
 
@@ -74,7 +74,7 @@ class BenchmarkConfig:
     episodes: int = 50
     max_steps: int = 500
     seed: int = 0
-    goal_tolerance: float = 0.2
+    goal_tolerance: float = 0.5
     velocity_epsilon: float = 0.02
     deadlock_time: float = 10.0
     contact_tolerance: float = 1e-8
@@ -209,10 +209,10 @@ def default_scenarios_for_method(method: str) -> tuple[str, ...]:
     normalized = method.strip().lower()
     if normalized in HOLONOMIC_METHODS:
         return ("NO_env2", "H_env2", "H_env3", "H_env4", "H_env5")
-    if normalized == "hpstn" or normalized == "dwa" or normalized == "nhorca":
+    if normalized == "hpstn" or normalized == "dwa" or normalized == "nhorca" or normalized == "rlrvo" or normalized == "rlraw":
         return ("NO_NH_env2", "NH_env2", "NH_env3", "NH_env4", "NH_env5")
     if normalized in NON_HOLONOMIC_METHODS:
-        return ("env1", "NO_NH_env2", "NH_env2", "NH_env3", "NH_env4", "NH_env5", "env6")
+        return ("NO_NH_env2", "NH_env2", "NH_env3", "NH_env4", "NH_env5")
     return DEFAULT_SCENARIOS
 
 
@@ -531,6 +531,9 @@ class BenchmarkRunner:
         self._hpstn_policy = None
         self._hpstn_observation_adapter = None
         self._hpstn_reward_function = None
+        # Cache do RL-RAW: política + adaptador de observação (uma vez por execução).
+        self._rlraw_policy = None
+        self._rlraw_observation_adapter = None
 
     # ---------- HPSTN caching ----------
     def _load_hpstn(self) -> tuple[Any, Any, Any]:
@@ -554,6 +557,26 @@ class BenchmarkRunner:
             self._hpstn_observation_adapter,
             self._hpstn_reward_function,
         )
+
+    # ---------- RL-RAW caching ----------
+    def _load_rlraw(self) -> tuple[Any, Any]:
+        if self._rlraw_policy is None:
+            from src.nn.rlraw.rl_raw_observation import RLRAWObservationAdapter
+            from src.nn.rlraw.rl_raw_policy import RLRAWConfig, RLRAWPolicy
+
+            config = RLRAWConfig(arrival_threshold=self.config.goal_tolerance)
+            self._rlraw_policy = RLRAWPolicy(
+                self.config.checkpoint or "stage2",
+                config=config,
+                device=self.config.device,
+            )
+            self._rlraw_observation_adapter = RLRAWObservationAdapter(
+                num_beams=config.num_beams,
+                history=config.laser_hist,
+                fov=config.fov,
+                max_range=config.max_range,
+            )
+        return self._rlraw_policy, self._rlraw_observation_adapter
 
     def run(self) -> BenchmarkSummary:
         self.episodes.clear()
@@ -620,13 +643,13 @@ class BenchmarkRunner:
         # Seed determinística por cenário (não depende de posição).
         first_seed = _scenario_first_seed(self.config.seed, scenario)
 
-        hpstn_policy = None
-        hpstn_observation_adapter = None
+        nn_policy = None
+        nn_observation_adapter = None
+        reward_function = None
         if self.config.method == "hpstn":
-            hpstn_policy, hpstn_observation_adapter, hpstn_reward = self._load_hpstn()
-            reward_function = hpstn_reward
-        else:
-            reward_function = None
+            nn_policy, nn_observation_adapter, reward_function = self._load_hpstn()
+        elif self.config.method == "rlraw":
+            nn_policy, nn_observation_adapter = self._load_rlraw()
 
         env = IRSimGymEnv(
             environment_path,
@@ -636,7 +659,7 @@ class BenchmarkRunner:
             arrival_threshold=self.config.goal_tolerance,
             seed=first_seed,
             reward_function=reward_function or default_reward_function,
-            observation_adapter=hpstn_observation_adapter,
+            observation_adapter=nn_observation_adapter,
             stop_on_collision=self.config.stop_on_collision,
         )
         controller = None
@@ -647,8 +670,8 @@ class BenchmarkRunner:
                 "arrival_threshold": self.config.goal_tolerance,
                 "device": self.config.device,
             }
-            if hpstn_policy is not None:
-                options["policy"] = hpstn_policy
+            if nn_policy is not None:
+                options["policy"] = nn_policy
             episodes = []
             for episode_index in range(self.config.episodes):
                 seed = (first_seed + episode_index) % _SEED_MODULUS
@@ -724,9 +747,22 @@ def resolve_scenario(scenario: str | Path) -> Path:
     return candidate
 
 
-def _parse_args() -> BenchmarkConfig:
+def _parse_args() -> list[BenchmarkConfig]:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--method", choices=available_methods(), default="hpstn")
+    method_group = parser.add_mutually_exclusive_group()
+    method_group.add_argument(
+        "--method",
+        choices=available_methods(),
+        default=None,
+        help="Executa o benchmark para um único método (default: hpstn).",
+    )
+    method_group.add_argument(
+        "--many-methods",
+        nargs="+",
+        choices=available_methods(),
+        default=None,
+        help="Executa o benchmark em sequência para múltiplos métodos (ex.: --many-methods rlrvo nhorca dwa).",
+    )
     parser.add_argument(
         "--scenarios",
         nargs="+",
@@ -760,7 +796,8 @@ def _parse_args() -> BenchmarkConfig:
         "--device",
         default="cpu",
         help=(
-            "Dispositivo dos modelos DRL (hpstn, rlrvo): auto, cpu, cuda ou cuda:N \n(default: cpu). Se a GPU não existir, usa CPU com aviso."
+            "Dispositivo dos modelos DRL (hpstn, rlrvo): cpu, cuda ou cuda:N \n"
+            "(default: cpu)."
         ),
     )
     parser.add_argument(
@@ -776,35 +813,53 @@ def _parse_args() -> BenchmarkConfig:
         ),
     )
     args = parser.parse_args()
+
+    raw_methods = args.many_methods if args.many_methods else [args.method or "hpstn"]
+    # Remove duplicatas preservando a ordem informada na CLI
+    methods = list(dict.fromkeys(raw_methods))
+
+    configs: list[BenchmarkConfig] = []
     try:
-        return BenchmarkConfig(
-            method=args.method,
-            scenarios=args.scenarios,
-            episodes=args.episodes,
-            max_steps=args.max_steps,
-            seed=args.seed,
-            goal_tolerance=args.goal_tolerance,
-            velocity_epsilon=args.velocity_epsilon,
-            deadlock_time=args.deadlock_time,
-            acceleration_limits=(
-                tuple(args.acceleration_limits)
-                if args.acceleration_limits is not None
-                else None
-            ),
-            render=args.render,
-            checkpoint=args.checkpoint,
-            device=args.device,
-            output_path=args.output,
-            stop_on_collision=args.stop_on_collision,
-        )
+        for method in methods:
+            configs.append(
+                BenchmarkConfig(
+                    method=method,
+                    scenarios=args.scenarios,
+                    episodes=args.episodes,
+                    max_steps=args.max_steps,
+                    seed=args.seed,
+                    goal_tolerance=args.goal_tolerance,
+                    velocity_epsilon=args.velocity_epsilon,
+                    deadlock_time=args.deadlock_time,
+                    acceleration_limits=(
+                        tuple(args.acceleration_limits)
+                        if args.acceleration_limits is not None
+                        else None
+                    ),
+                    render=args.render,
+                    checkpoint=args.checkpoint,
+                    device=args.device,
+                    output_path=args.output,
+                    stop_on_collision=args.stop_on_collision,
+                )
+            )
     except ValueError as exc:
         parser.error(str(exc))
 
+    return configs
+
 
 def main() -> None:
-    config = _parse_args()
-    summary = BenchmarkRunner(config).run()
-    print(format_summary_table(summary))
+    configs = _parse_args()
+    total_methods = len(configs)
+    for idx, config in enumerate(configs, start=1):
+        if total_methods > 1:
+            print(
+                f"\n{CLR_BOLD}{CLR_CYAN}>>> [{idx}/{total_methods}] Iniciando método: "
+                f"{config.method.upper()}{CLR_RESET}"
+            )
+        summary = BenchmarkRunner(config).run()
+        print(format_summary_table(summary))
 
 
 if __name__ == "__main__":

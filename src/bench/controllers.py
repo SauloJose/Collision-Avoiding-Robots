@@ -428,6 +428,14 @@ def _rlrvo_controller(env: Any, options: dict[str, Any]) -> Controller:
     return ObservationController(policy)
 
 
+def _rlraw_controller(env: Any, options: dict[str, Any]) -> Controller:
+    if any(robot.kinematics != "diff" for robot in env.sim.robot_list):
+        raise ValueError(
+            "RL-RAW requires a scenario containing only differential-drive robots."
+        )
+    return ObservationController(options["policy"])
+
+
 def _register_builtin_methods() -> None:
     register_method(
         "orca",
@@ -457,6 +465,7 @@ def _register_builtin_methods() -> None:
     register_method("dwa", DWAController)
     register_method("rlrvo", _rlrvo_controller)
     register_method("hpstn", HPSTNController)
+    register_method("rlraw", _rlraw_controller)
     register_method("avocado", AVOCADOController)
 
 

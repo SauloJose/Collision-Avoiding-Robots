@@ -1,4 +1,4 @@
-"""Observation and kinematics layer for the pretrained RL-RVO policy.
+"""Observation and kinematics layer for the pretrained RL-RVO policy (non-holonomic / diff-drive only).
 
 Torch-free on purpose: everything here is plain numpy so it can be unit-tested
 and compared against the original ``rl_rvo_nav`` code without a GPU stack.
@@ -39,10 +39,10 @@ def wrap_to_pi(theta: float) -> float:
 
 
 # ---------------------------------------------------------------------------
-# Robot kinematics (IR-Sim objects)
+# Robot kinematics (IR-Sim non-holonomic / differential-drive objects)
 # ---------------------------------------------------------------------------
 def get_robot_mode(robot) -> str:
-    """Return ``'diff'`` or ``'omni'``; refuse kinematics the policy can't drive."""
+    """Ensure the robot uses differential-drive ('diff') kinematics and return 'diff'."""
     for attr in ("kinematics", "robot_mode", "vel_type"):
         if hasattr(robot, attr):
             raw = getattr(robot, attr)
@@ -51,63 +51,53 @@ def get_robot_mode(robot) -> str:
             val = str(raw).lower()
             if "diff" in val:
                 return "diff"
-            if "omni" in val:
-                return "omni"
             if val not in ("", "none"):
                 raise NotImplementedError(
-                    f"RL-RVO only supports 'diff' and 'omni' robots, got {val!r}."
+                    f"RL-RVO only supports non-holonomic 'diff' robots, got {val!r}."
                 )
     warnings.warn("Could not detect robot kinematics; assuming 'diff'.", stacklevel=2)
     return "diff"
 
 
-def get_world_velocity(robot, mode: str):
-    """Velocity in the world frame (what ``vel_omni`` was in the original sim)."""
+def get_world_velocity(robot) -> tuple[float, float]:
+    """World-frame linear velocity (vx, vy) from a differential-drive robot."""
     vel = np.asarray(robot.velocity, dtype=np.float64).reshape(-1)
-    if mode == "diff":
-        if vel.size < 1:
-            raise ValueError("A differential-drive robot has no linear velocity.")
-        theta = float(np.asarray(robot.state).reshape(-1)[2])
-        return float(vel[0] * np.cos(theta)), float(vel[0] * np.sin(theta))
-    if vel.size < 2:
-        raise ValueError("A holonomic robot must expose two velocity components.")
+    if vel.size < 1:
+        raise ValueError("A differential-drive robot must expose linear velocity v.")
     theta = float(np.asarray(robot.state).reshape(-1)[2])
-    cosine, sine = np.cos(theta), np.sin(theta)
-    return (
-        float(cosine * vel[0] - sine * vel[1]),
-        float(sine * vel[0] + cosine * vel[1]),
-    )
-
-
-def world_velocity_to_omni_command(vx: float, vy: float, theta: float):
-    """Convert a world-frame velocity to IR-Sim's forward/lateral command."""
-    cosine, sine = np.cos(theta), np.sin(theta)
-    return (
-        float(cosine * vx + sine * vy),
-        float(-sine * vx + cosine * vy),
-    )
+    v_lin = float(vel[0])
+    return v_lin * math.cos(theta), v_lin * math.sin(theta)
 
 
 def omni_to_diff(
-    vx, vy, theta, *, v_max, w_max, guarantee_time=0.2, tolerance=0.1, mini_speed=0.02
-):
-    """Port of ``mobile_robot.omni2diff``: world velocity -> (v, omega)."""
+    vx: float,
+    vy: float,
+    theta: float,
+    *,
+    v_max: float,
+    w_max: float,
+    guarantee_time: float = 0.2,
+    tolerance: float = 0.1,
+    mini_speed: float = 0.02,
+) -> tuple[float, float]:
+    """Port of ``mobile_robot.omni2diff``: desired world velocity -> (v, omega)."""
     speed = min(math.hypot(vx, vy), v_max)
+    if speed <= mini_speed:
+        return 0.0, 0.0
+
     diff = wrap_to_pi(theta - math.atan2(vy, vx))
     if -tolerance < diff < tolerance:
         w = 0.0
     else:
-        w = min(-diff / guarantee_time, w_max)
+        w = float(np.clip(-diff / guarantee_time, -w_max, w_max))
     v = max(speed * math.cos(diff), 0.0)
-    if speed <= mini_speed:
-        v = w = 0.0
     return float(np.round(v, 2)), float(np.round(w, 2))
 
 
 # ---------------------------------------------------------------------------
 # Self state
 # ---------------------------------------------------------------------------
-def desired_velocity(position, goal, v_max, arrival_thresh):
+def desired_velocity(position, goal, v_max: float, arrival_thresh: float) -> tuple[float, float]:
     """``cal_des_vel_omni``: full speed straight to the goal, 0 once arrived."""
     dx, dy = goal[0] - position[0], goal[1] - position[1]
     d = math.hypot(dx, dy)
@@ -117,8 +107,17 @@ def desired_velocity(position, goal, v_max, arrival_thresh):
 
 
 def build_self_state(
-    vx, vy, theta, gx, gy, px, py, radius, v_max=1.0, arrival_thresh=0.2
-):
+    vx: float,
+    vy: float,
+    theta: float,
+    gx: float,
+    gy: float,
+    px: float,
+    py: float,
+    radius: float,
+    v_max: float = 1.5,
+    arrival_thresh: float = 0.2,
+) -> np.ndarray:
     """[vx, vy, vxd, vyd, theta, radius].
 
     NOTE the order: the checkpoint was trained with
@@ -133,7 +132,7 @@ def build_self_state(
 # ---------------------------------------------------------------------------
 # Neighbor features
 # ---------------------------------------------------------------------------
-def expected_collision_time(rel_x, rel_y, rel_vx, rel_vy, R):
+def expected_collision_time(rel_x: float, rel_y: float, rel_vx: float, rel_vy: float, R: float) -> float:
     """Port of ``reciprocal_vel_obs.cal_exp_tim`` (rel = self - other)."""
     a = rel_vx**2 + rel_vy**2
     b = 2 * rel_x * rel_vx + 2 * rel_y * rel_vy
@@ -153,20 +152,17 @@ def expected_collision_time(rel_x, rel_y, rel_vx, rel_vy, R):
 def neighbor_features(
     p_self,
     v_self,
-    r_self,
+    r_self: float,
     p_other,
     v_other,
-    r_other,
+    r_other: float,
     *,
     reciprocal: bool,
     action=(0.0, 0.0),
-    ctime_threshold=MAX_COLLISION_TIME,
-):
+    ctime_threshold: float = MAX_COLLISION_TIME,
+) -> np.ndarray:
     """One 8-D neighbor record, ported from ``rvo_inter.config_vo_circle2``.
 
-    ``action`` is the candidate velocity used for the risk term. The original
-    ``observation()`` calls ``config_vo_inf`` with its default ``action=0``, so
-    the checkpoint saw the risk of a *stopped* robot — keep the default.
     ``reciprocal=False`` selects plain VO (obstacles); a neighbor that is
     standing still is also treated as VO, exactly like the original.
     """
@@ -210,21 +206,21 @@ def neighbor_features(
             apex[0], apex[1],
             math.cos(left), math.sin(left),
             math.cos(right), math.sin(right),
-            real_dis - r_other,
+            max(real_dis - R, 0.0),
             1.0 / (exp_time + TE_OFFSET),
         ],
         dtype=np.float32,
     )
 
 
-def is_in_neighbor_region(p_self, p_other, region=NEIGHBOR_REGION):
+def is_in_neighbor_region(p_self, p_other, region: float = NEIGHBOR_REGION) -> bool:
     d = float(
         np.linalg.norm(np.asarray(p_other, np.float64) - np.asarray(p_self, np.float64))
     )
     return 0.0 < d <= region
 
 
-def select_neighbors(records, max_neighbors=MAX_NEIGHBORS):
+def select_neighbors(records, max_neighbors: int = MAX_NEIGHBORS) -> np.ndarray:
     """Order and cap the neighbor sequence exactly like ``config_vo_inf``.
 
     The original sorts by (risk ascending, distance descending) and keeps the

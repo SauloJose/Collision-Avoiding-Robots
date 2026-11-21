@@ -19,8 +19,8 @@ LIDAR_RANGE = 5.0
 LIDAR_ANGLE_RANGE = math.pi
 LIDAR_RANGE_COUNT = 180
 OBSERVATION_RADIUS = 5.0
-MAX_OBSTACLES = 5
-MAX_NEIGHBORS = 5
+MAX_OBSTACLES = 10
+MAX_NEIGHBORS = 6
 GOAL_TOLERANCE = 0.1
 OBSERVATION_LIMIT = np.finfo(np.float32).max
 
@@ -52,6 +52,10 @@ class HPSTNObservationAdapter:
         self._history: deque[dict[str, np.ndarray]] = deque(maxlen=HISTORY_LENGTH)
         self._previous_positions: np.ndarray | None = None
         self._robot_count = 0
+        # Per-robot values of the latest frame, exposed to the reward hook
+        # through the (mutable) base observation dictionary in observe().
+        self._last_clearances = np.zeros(0, dtype=np.float32)
+        self._last_collided = np.zeros(0, dtype=np.float32)
         self.observation_space: spaces.Space
 
     def reset(self, sim: Any) -> None:
@@ -111,8 +115,12 @@ class HPSTNObservationAdapter:
             )
 
     def observe(self, sim: Any, observation: Observation) -> Observation:
-        del observation
         self._history.append(self._make_frame(sim))
+        # The environment hands this same dict (copied) to the reward hook, so
+        # the lidar/RVO based clearance of the original HPSTN reward and the
+        # collision flags travel with it. Extra keys are ignored elsewhere.
+        observation["hpstn_clearance"] = self._last_clearances.copy()
+        observation["hpstn_collided"] = self._last_collided.copy()
         return {
             name: np.stack([frame[name] for frame in self._history], axis=1)
             for name in ("ego", "obstacles", "neighbors")
@@ -142,6 +150,12 @@ class HPSTNObservationAdapter:
         for robot_id, (robot, action) in enumerate(zip(sim.robot_list, values)):
             state = np.asarray(robot.state, dtype=np.float64).reshape(-1)
             goal = np.asarray(robot.goal, dtype=np.float64).reshape(-1)
+            # Original Robot.move_forward(stop=True): arrived or collided
+            # robots receive a zero command and stay where they are.
+            if bool(getattr(robot, "collision_flag", False)) or (
+                math.hypot(goal[0] - state[0], goal[1] - state[1]) < GOAL_TOLERANCE
+            ):
+                continue
             goal_rotation = math.atan2(goal[1] - state[1], goal[0] - state[0])
             local_velocity = action * scale[robot_id]
             world_velocity = np.asarray(
@@ -223,6 +237,13 @@ class HPSTNObservationAdapter:
             velocities = (positions - self._previous_positions) / float(sim.step_time)
         self._previous_positions = positions
         frames = self._observation_builder.observations(sim, velocities)
+        self._last_clearances = np.asarray(
+            self._observation_builder.last_clearances, dtype=np.float32
+        )
+        self._last_collided = np.asarray(
+            [bool(getattr(robot, "collision_flag", False)) for robot in sim.robot_list],
+            dtype=np.float32,
+        )
         ego = np.stack([frame[0] for frame in frames]).astype(np.float32)
         obstacles = np.zeros(
             (self._robot_count, self.max_obstacles, 7),
@@ -313,6 +334,7 @@ class _HPSTNObservationBuilder:
             observation_radius=observation_radius,
             max_neighbors=max_neighbors,
         )
+        self.last_clearances = np.zeros(0, dtype=np.float64)
 
     def observations(
         self,
@@ -333,9 +355,9 @@ class _HPSTNObservationBuilder:
             float(np.asarray(robot.vel_max).reshape(-1)[0]) for robot in robots
         ]
         observations: list[tuple[np.ndarray, np.ndarray, np.ndarray]] = []
-
-        for robot_id, robot in enumerate(robots):
-            self_proxy = _RobotObservation(
+        # The proxies do not depend on which robot is the ego, so build them once.
+        proxies = [
+            _RobotObservation(
                 robot_id,
                 states[robot_id],
                 goals[robot_id],
@@ -344,23 +366,19 @@ class _HPSTNObservationBuilder:
                 max_speeds[robot_id],
                 _LidarObservation(robot.lidar),
             )
-            neighbor_proxies = [
-                _RobotObservation(
-                    neighbor_id,
-                    states[neighbor_id],
-                    goals[neighbor_id],
-                    world_velocities[neighbor_id],
-                    radii[neighbor_id],
-                    max_speeds[neighbor_id],
-                    _LidarObservation(neighbor.lidar),
-                )
-                for neighbor_id, neighbor in enumerate(robots)
-            ]
-            obstacle_features, _, _, _ = self.lo.config_lo_info(self_proxy)
-            neighbor_features, _, _, _ = self.rvo.config_vo_info(
+            for robot_id, robot in enumerate(robots)
+        ]
+        clearances = np.full(len(robots), np.inf, dtype=np.float64)
+
+        for robot_id in range(len(robots)):
+            self_proxy = proxies[robot_id]
+            obstacle_features, lo_dist, _, _ = self.lo.config_lo_info(self_proxy)
+            neighbor_features, vo_dist, _, _ = self.rvo.config_vo_info(
                 self_proxy,
-                neighbor_proxies,
+                proxies,
             )
+            # Original env: min_dist = min(lo_dist, vo_dist) feeds the reward.
+            clearances[robot_id] = min(lo_dist, vo_dist)
             observations.append(
                 (
                     self._ego_state(self_proxy),
@@ -368,6 +386,7 @@ class _HPSTNObservationBuilder:
                     self._feature_array(neighbor_features),
                 )
             )
+        self.last_clearances = clearances
         return observations
 
     @staticmethod

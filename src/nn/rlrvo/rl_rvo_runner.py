@@ -1,4 +1,4 @@
-"""CLI and episode loop for the pretrained RL-RVO policy on IR-Sim."""
+"""CLI and episode loop for the pretrained RL-RVO policy (non-holonomic / diff-drive only)."""
 
 from __future__ import annotations
 
@@ -22,24 +22,42 @@ def make_argument_parser(description, *, render_default=True):
     p.add_argument(
         "--config",
         type=Path,
-        #default=_REPO / "environments" / "teste" / "homo" / "circular"
-        #/ "holonomic" / "objects" / "none" / "homo_env_10.yaml",
-        default=_REPO / "environments"/ "benchmark"/ "env6.yaml"
+        default=_REPO / "environments" / "benchmark" / "cenario2" / "NO_NH_env2.yaml",
     )
     p.add_argument("--checkpoint", type=Path, default=DEFAULT_CHECKPOINT)
     p.add_argument("--max-steps", type=int, default=1000)
     p.add_argument("--seed", type=int, default=0)
-    p.add_argument("--arrival-threshold", type=float, default=0.2)
+    p.add_argument(
+        "--arrival-threshold",
+        type=float,
+        default=RLRVOConfig.arrival_threshold,
+        help=f"Goal arrival threshold in meters (default: {RLRVOConfig.arrival_threshold}).",
+    )
     p.add_argument("--render-interval", type=float, default=0.05)
     p.add_argument("--mu", type=float, default=RLRVOConfig.mu)
-    p.add_argument("--tau", type=float, default=RLRVOConfig.guarantee_time,
-                   help="Heading-correction time for differential-drive robots.")
-    p.add_argument("--radius-margin", type=float, default=RLRVOConfig.radius_margin,
-                   help="Inflation added to the robot's own radius (training used 0.2).")
-    p.add_argument("--v-max", type=float, default=RLRVOConfig.v_max,
-                   help="Maximum linear speed in m/s (default: 1.5).")
-    p.add_argument("--stochastic", action="store_true",
-                   help="Sample actions instead of using the Gaussian mean.")
+    p.add_argument(
+        "--tau",
+        type=float,
+        default=RLRVOConfig.guarantee_time,
+        help="Heading-correction time for differential-drive robots.",
+    )
+    p.add_argument(
+        "--radius-margin",
+        type=float,
+        default=RLRVOConfig.radius_margin,
+        help="Inflation added to the robot's own radius (training used 0.2).",
+    )
+    p.add_argument(
+        "--v-max",
+        type=float,
+        default=RLRVOConfig.v_max,
+        help=f"Maximum linear speed in m/s (default: {RLRVOConfig.v_max}).",
+    )
+    p.add_argument(
+        "--stochastic",
+        action="store_true",
+        help="Sample actions instead of using the Gaussian mean.",
+    )
     p.add_argument("--device", type=str, default="cpu", help="'cpu' or 'cuda'")
     g = p.add_mutually_exclusive_group()
     g.add_argument("--render", dest="render", action="store_true")
@@ -85,10 +103,12 @@ def run_trained_policy(args):
             deterministic=not args.stochastic,
         )
         policy = RLRVOPolicy(env, args.checkpoint, device=args.device, config=cfg)
-        print(f"[info] {policy.n} robots | modes={sorted(set(policy.modes))} | device={policy.device}")
+        print(f"[info] {policy.n} robots | kinematics=diff | device={policy.device}")
         result = run_episode(env, policy, args.max_steps)
-        print(f"[fim] steps={result['steps']} success={result['success']} "
-              f"collision={result['collision']}")
+        print(
+            f"[fim] steps={result['steps']} success={result['success']} "
+            f"collision={result['collision']}"
+        )
         return result
     finally:
         env.close()

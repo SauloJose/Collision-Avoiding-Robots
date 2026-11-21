@@ -1,4 +1,4 @@
-"""Reusable RL-RVO (Han et al., RA-L 2022) policy for IR-Sim Gymnasium envs.
+"""Reusable RL-RVO (Han et al., RA-L 2022) policy for non-holonomic IR-Sim Gymnasium envs.
 
 Usage::
 
@@ -9,14 +9,7 @@ Usage::
     while True:
         obs, r, term, trunc, info = env.step(policy.act(obs))
 
-``act(obs) -> (n_robots, 2)`` array in the env's native command space
-(``[vx, vy]`` for holonomic robots, ``[v, omega]`` for differential drive).
-``reset()`` / ``act()`` is the minimal planner interface to share with the
-other benchmark methods.
-
-``pre_train.pt`` is a fully pickled, already trained ``rnn_ac`` module
-(``torch.save(model)``): no training is needed, only the class definition in
-``policy_rnn_ac.py`` must be importable under the path stored in the pickle.
+``act(obs) -> (n_robots, 2)`` array in the differential-drive command space ``[v, omega]``.
 """
 
 from __future__ import annotations
@@ -33,6 +26,7 @@ import torch
 
 from .project.drl_rvo_nav import policy_rnn_ac as policy_module
 from .rl_rvo_obs import (
+    MAX_COLLISION_TIME,
     MAX_NEIGHBORS,
     NEIGHBOR_REGION,
     build_self_state,
@@ -42,7 +36,6 @@ from .rl_rvo_obs import (
     neighbor_features,
     omni_to_diff,
     select_neighbors,
-    world_velocity_to_omni_command,
 )
 
 DEFAULT_CHECKPOINT = Path(__file__).resolve().parent / "checkpoints" / "pre_train.pt"
@@ -62,19 +55,19 @@ _ARCH = dict(
 class RLRVOConfig:
     """Everything that is not the network itself."""
 
-    neighbor_region: float = NEIGHBOR_REGION   # m, args.neighbors_region
-    max_neighbors: int = MAX_NEIGHBORS         # args.neighbors_num
+    neighbor_region: float = NEIGHBOR_REGION       # m, args.neighbors_region
+    max_neighbors: int = MAX_NEIGHBORS             # args.neighbors_num
+    ctime_threshold: float = MAX_COLLISION_TIME    # rvo_inter.ctime_threshold
     # The policy was trained/tested on a robot radius INFLATED by radius_exp
     # (0.2 m in policy_test_world.yaml): own radius = physical + margin, while
     # neighbors enter with their physical radius.
     radius_margin: float = 0.2
-    arrival_threshold: float = 0.2             # goal_threshold in policy_test.py
-    v_max: float | None = 1.5                   # Maximum linear speed in m/s
-    mu: float = 1.0                            # acceler_vel: v_cmd = mu * a + v
-    std_factor: float = 1e-5                   # policy_test.py
-    deterministic: bool = True                 # use the Gaussian mean, skip sampling
-    guarantee_time: float = 0.2                # omni2diff, diff robots only
-    heading: str = "auto"                      # 'state' | 'velocity' | 'auto'
+    arrival_threshold: float = 0.2                 # goal_threshold in policy_test.py
+    v_max: float | None = 1.5                      # Maximum linear speed in m/s
+    mu: float = 1.0                                # acceler_vel: v_cmd = mu * a + v
+    std_factor: float = 1e-5                       # policy_test.py
+    deterministic: bool = True                     # use the Gaussian mean, skip sampling
+    guarantee_time: float = 0.2                    # omni2diff heading-correction time
 
 
 # ---------------------------------------------------------------------------
@@ -165,12 +158,10 @@ def predict_action(model, state6, neigh_arr, device, *, std_factor=1e-5, determi
 # Policy
 # ---------------------------------------------------------------------------
 class RLRVOPolicy:
-    """Wraps checkpoint + observation building + kinematic conversion."""
+    """Wraps checkpoint + observation building + differential-drive conversion."""
 
     def __init__(self, env, checkpoint=DEFAULT_CHECKPOINT, *, device="cpu", config=None):
         self.cfg = config or RLRVOConfig()
-        if self.cfg.heading not in ("auto", "state", "velocity"):
-            raise ValueError("heading must be 'auto', 'state' or 'velocity'.")
         if torch.device(device).type == "cuda" and not torch.cuda.is_available():
             print("[rl-rvo] CUDA requested but unavailable; using CPU.")
             device = "cpu"
@@ -178,7 +169,9 @@ class RLRVOPolicy:
         self._env = getattr(env, "unwrapped", env)
         robots = self._env.sim.robot_list
         self.n = len(robots)
-        self.modes = [get_robot_mode(r) for r in robots]
+        for r in robots:
+            get_robot_mode(r)
+
         if self.cfg.v_max is not None and (
             not np.isfinite(self.cfg.v_max) or self.cfg.v_max <= 0
         ):
@@ -193,12 +186,10 @@ class RLRVOPolicy:
             self._v_max = np.maximum(np.abs(low[:, 0]), np.abs(high[:, 0])).astype(np.float64)
 
         self.model = load_rl_rvo_model(checkpoint, self.device)
-        self._last_heading = np.zeros(self.n)
-        self._heading_ready = False
 
     # -- planner interface -------------------------------------------------
     def reset(self):
-        self._heading_ready = False
+        pass
 
     def act(self, observation) -> np.ndarray:
         robots = np.asarray(observation["robots"], np.float64)
@@ -211,11 +202,8 @@ class RLRVOPolicy:
         # Never cache robot objects: IRSimGymEnv rebuilds the sim on reset.
         sim_robots = self._env.sim.robot_list
         world_v = np.array(
-            [get_world_velocity(r, m) for r, m in zip(sim_robots, self.modes)], np.float64
+            [get_world_velocity(r) for r in sim_robots], np.float64
         )
-        if not self._heading_ready:
-            self._last_heading = robots[:, 2].copy()
-            self._heading_ready = True
 
         actions = np.zeros((self.n, 2), np.float32)
         for i in range(self.n):
@@ -223,22 +211,12 @@ class RLRVOPolicy:
         return actions
 
     # -- internals ---------------------------------------------------------
-    def _heading(self, i, state_theta, v):
-        use_velocity = self.cfg.heading == "velocity" or (
-            self.cfg.heading == "auto" and self.modes[i] == "omni"
-        )
-        if not use_velocity:
-            return state_theta
-        if np.hypot(v[0], v[1]) > 0.05:      # holonomic robots have no meaningful yaw
-            self._last_heading[i] = np.arctan2(v[1], v[0])
-        return self._last_heading[i]
-
-    def _act_one(self, i, robots, world_v, obstacles):
+    def _act_one(self, i: int, robots: np.ndarray, world_v: np.ndarray, obstacles: np.ndarray) -> np.ndarray:
         cfg = self.cfg
         p, v = robots[i, :2], world_v[i]
+        theta = float(robots[i, 2])
         goal = robots[i, 3:5]
         r_self = robots[i, 7] + cfg.radius_margin
-        theta = self._heading(i, robots[i, 2], v)
 
         state6 = build_self_state(
             v[0], v[1], theta, goal[0], goal[1], p[0], p[1], r_self,
@@ -251,13 +229,20 @@ class RLRVOPolicy:
         for j in range(self.n):
             if j != i and is_in_neighbor_region(p, robots[j, :2], cfg.neighbor_region):
                 records.append(
-                    neighbor_features(p, v, r_self, robots[j, :2], world_v[j],
-                                      robots[j, 7], reciprocal=True)
+                    neighbor_features(
+                        p, v, r_self, robots[j, :2], world_v[j],
+                        robots[j, 7], reciprocal=True, action=v,
+                        ctime_threshold=cfg.ctime_threshold,
+                    )
                 )
         for ox, oy, ovx, ovy, orad in obstacles:
             if is_in_neighbor_region(p, (ox, oy), cfg.neighbor_region):
                 records.append(
-                    neighbor_features(p, v, r_self, (ox, oy), (ovx, ovy), orad, reciprocal=False)
+                    neighbor_features(
+                        p, v, r_self, (ox, oy), (ovx, ovy),
+                        orad, reciprocal=False, action=v,
+                        ctime_threshold=cfg.ctime_threshold,
+                    )
                 )
 
         a_inc = predict_action(
@@ -265,20 +250,12 @@ class RLRVOPolicy:
             std_factor=cfg.std_factor, deterministic=cfg.deterministic,
         )
         vn = cfg.mu * np.clip(a_inc, -1.0, 1.0) + v
-        max_speed = self._v_max[i]
-        if self.modes[i] == "diff":
-            cmd = omni_to_diff(
-                vn[0], vn[1], float(robots[i, 2]),
-                v_max=float(max_speed), w_max=float(self._high[i, 1]),
-                guarantee_time=cfg.guarantee_time,
-            )
-        else:
-            speed = float(np.linalg.norm(vn))
-            if speed > max_speed:
-                vn *= max_speed / speed
-            cmd = world_velocity_to_omni_command(
-                float(vn[0]),
-                float(vn[1]),
-                float(robots[i, 2]),
-            )
+        cmd = omni_to_diff(
+            float(vn[0]),
+            float(vn[1]),
+            theta,
+            v_max=float(self._v_max[i]),
+            w_max=float(self._high[i, 1]),
+            guarantee_time=cfg.guarantee_time,
+        )
         return np.clip(np.asarray(cmd, np.float32), self._low[i], self._high[i])

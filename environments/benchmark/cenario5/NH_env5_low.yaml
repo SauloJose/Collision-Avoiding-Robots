@@ -1,0 +1,263 @@
+# NH_env5_low: mesmo cenario de NH_env5.yaml + lidar 2D (180 feixes, 5 m, 180 graus) com ruido 'low'
+#   std = 0.01 m (distancia) | angle_std = 0.005 rad (angulo)
+world:
+  width: 12
+  height: 12
+  offset: [0, 0]
+  step_time: 0.1
+  control_mode: manual
+
+robot:
+  - name: r0
+    kinematics: {name: diff}
+    shape: {name: circle, radius: 0.2}
+    state: [7.5636, 1.1877, 1.8850]
+    goal: [4.4364, 10.8123, 0.0]
+    vel_max: [1.5, 1.5]
+    vel_min: [0, -1.5]
+    color: 'b'
+    sensors:
+      - name: lidar2d
+        range_min: 0.0
+        range_max: 5.0
+        angle_range: 3.141592653589793
+        number: 180
+        noise: true
+        std: 0.01
+        angle_std: 0.005
+        alpha: 0.15
+    plot: {show_goal: true, show_arrow: true, goal_color: 'y', show_text: true, show_goal_text: true}
+
+  - name: r1
+    kinematics: {name: diff}
+    shape: {name: circle, radius: 0.2}
+    state: [4.4364, 1.1877, 1.2566]
+    goal: [7.5636, 10.8123, 0.0]
+    vel_max: [1.5, 1.5]
+    vel_min: [0, -1.5]
+    color: 'b'
+    sensors:
+      - name: lidar2d
+        range_min: 0.0
+        range_max: 5.0
+        angle_range: 3.141592653589793
+        number: 180
+        noise: true
+        std: 0.01
+        angle_std: 0.005
+        alpha: 0.15
+    plot: {show_goal: true, show_arrow: true, goal_color: 'y', show_text: true, show_goal_text: true}
+
+  - name: r2
+    kinematics: {name: diff}
+    shape: {name: circle, radius: 0.2}
+    state: [1.9064, 3.0258, 0.6283]
+    goal: [10.0936, 8.9742, 0.0]
+    vel_max: [1.5, 1.5]
+    vel_min: [0, -1.5]
+    color: 'b'
+    sensors:
+      - name: lidar2d
+        range_min: 0.0
+        range_max: 5.0
+        angle_range: 3.141592653589793
+        number: 180
+        noise: true
+        std: 0.01
+        angle_std: 0.005
+        alpha: 0.15
+    plot: {show_goal: true, show_arrow: true, goal_color: 'y', show_text: true, show_goal_text: true}
+
+  - name: r3
+    kinematics: {name: diff}
+    shape: {name: circle, radius: 0.2}
+    state: [0.94, 6.0, 0.0]
+    goal: [11.06, 6.0, 0.0]
+    vel_max: [1.5, 1.5]
+    vel_min: [0, -1.5]
+    color: 'b'
+    sensors:
+      - name: lidar2d
+        range_min: 0.0
+        range_max: 5.0
+        angle_range: 3.141592653589793
+        number: 180
+        noise: true
+        std: 0.01
+        angle_std: 0.005
+        alpha: 0.15
+    plot: {show_goal: true, show_arrow: true, goal_color: 'y', show_text: true, show_goal_text: true}
+
+  - name: r4
+    kinematics: {name: diff}
+    shape: {name: circle, radius: 0.2}
+    state: [1.9064, 8.9742, -0.6283]
+    goal: [10.0936, 3.0258, 0.0]
+    vel_max: [1.5, 1.5]
+    vel_min: [0, -1.5]
+    color: 'b'
+    sensors:
+      - name: lidar2d
+        range_min: 0.0
+        range_max: 5.0
+        angle_range: 3.141592653589793
+        number: 180
+        noise: true
+        std: 0.01
+        angle_std: 0.005
+        alpha: 0.15
+    plot: {show_goal: true, show_arrow: true, goal_color: 'y', show_text: true, show_goal_text: true}
+
+  - name: r5
+    kinematics: {name: diff}
+    shape: {name: circle, radius: 0.2}
+    state: [4.4364, 10.8123, -1.2566]
+    goal: [7.5636, 1.1877, 0.0]
+    vel_max: [1.5, 1.5]
+    vel_min: [0, -1.5]
+    color: 'b'
+    sensors:
+      - name: lidar2d
+        range_min: 0.0
+        range_max: 5.0
+        angle_range: 3.141592653589793
+        number: 180
+        noise: true
+        std: 0.01
+        angle_std: 0.005
+        alpha: 0.15
+    plot: {show_goal: true, show_arrow: true, goal_color: 'y', show_text: true, show_goal_text: true}
+
+  - name: r6
+    kinematics: {name: diff}
+    shape: {name: circle, radius: 0.2}
+    state: [7.5636, 10.8123, -1.8850]
+    goal: [4.4364, 1.1877, 0.0]
+    vel_max: [1.5, 1.5]
+    vel_min: [0, -1.5]
+    color: 'b'
+    sensors:
+      - name: lidar2d
+        range_min: 0.0
+        range_max: 5.0
+        angle_range: 3.141592653589793
+        number: 180
+        noise: true
+        std: 0.01
+        angle_std: 0.005
+        alpha: 0.15
+    plot: {show_goal: true, show_arrow: true, goal_color: 'y', show_text: true, show_goal_text: true}
+
+  - name: r7
+    kinematics: {name: diff}
+    shape: {name: circle, radius: 0.2}
+    state: [10.0936, 8.9742, -2.5133]
+    goal: [1.9064, 3.0258, 0.0]
+    vel_max: [1.5, 1.5]
+    vel_min: [0, -1.5]
+    color: 'b'
+    sensors:
+      - name: lidar2d
+        range_min: 0.0
+        range_max: 5.0
+        angle_range: 3.141592653589793
+        number: 180
+        noise: true
+        std: 0.01
+        angle_std: 0.005
+        alpha: 0.15
+    plot: {show_goal: true, show_arrow: true, goal_color: 'y', show_text: true, show_goal_text: true}
+
+  - name: r8
+    kinematics: {name: diff}
+    shape: {name: circle, radius: 0.2}
+    state: [11.06, 6.0, -3.1416]
+    goal: [0.94, 6.0, 0.0]
+    vel_max: [1.5, 1.5]
+    vel_min: [0, -1.5]
+    color: 'b'
+    sensors:
+      - name: lidar2d
+        range_min: 0.0
+        range_max: 5.0
+        angle_range: 3.141592653589793
+        number: 180
+        noise: true
+        std: 0.01
+        angle_std: 0.005
+        alpha: 0.15
+    plot: {show_goal: true, show_arrow: true, goal_color: 'y', show_text: true, show_goal_text: true}
+
+  - name: r9
+    kinematics: {name: diff}
+    shape: {name: circle, radius: 0.2}
+    state: [10.0936, 3.0258, 2.5133]
+    goal: [1.9064, 8.9742, 0.0]
+    vel_max: [1.5, 1.5]
+    vel_min: [0, -1.5]
+    color: 'b'
+    sensors:
+      - name: lidar2d
+        range_min: 0.0
+        range_max: 5.0
+        angle_range: 3.141592653589793
+        number: 180
+        noise: true
+        std: 0.01
+        angle_std: 0.005
+        alpha: 0.15
+    plot: {show_goal: true, show_arrow: true, goal_color: 'y', show_text: true, show_goal_text: true}
+
+obstacle:
+  - kinematics: {name: static}
+    shape: {name: circle, radius: 0.32}
+    state: [6.0, 6.0, 0.0]
+    color: 'k'
+  - kinematics: {name: static}
+    shape: {name: circle, radius: 0.18}
+    state: [2.0, 6.0, 0.0]
+    color: 'k'
+  - kinematics: {name: static}
+    shape: {name: circle, radius: 0.18}
+    state: [6.0, 2.0, 0.0]
+    color: 'k'
+  - kinematics: {name: static}
+    shape: {name: circle, radius: 0.18}
+    state: [10.0, 6.0, 0.0]
+    color: 'k'
+  - kinematics: {name: static}
+    shape: {name: circle, radius: 0.18}
+    state: [6.0, 10.0, 0.0]
+    color: 'k'
+  - kinematics: {name: static}
+    shape: {name: circle, radius: 0.18}
+    state: [2.0, 2.0, 0.0]
+    color: 'k'
+  - kinematics: {name: static}
+    shape: {name: circle, radius: 0.18}
+    state: [10.0, 2.0, 0.0]
+    color: 'k'
+  - kinematics: {name: static}
+    shape: {name: circle, radius: 0.18}
+    state: [2.0, 10.0, 0.0]
+    color: 'k'
+  - kinematics: {name: static}
+    shape: {name: circle, radius: 0.18}
+    state: [10.0, 10.0, 0.0]
+    color: 'k'
+  - kinematics: {name: static}
+    shape: {name: rectangle, length: 0.5, width: 0.5}
+    state: [4.0, 8.0, 0.0]
+    color: 'k'
+  - kinematics: {name: static}
+    shape: {name: rectangle, length: 0.5, width: 0.5}
+    state: [8.0, 8.0, 0.0]
+    color: 'k'
+  - kinematics: {name: static}
+    shape: {name: rectangle, length: 0.5, width: 0.5}
+    state: [4.0, 4.0, 0.0]
+    color: 'k'
+  - kinematics: {name: static}
+    shape: {name: rectangle, length: 0.5, width: 0.5}
+    state: [8.0, 4.0, 0.0]
+    color: 'k'

@@ -1,6 +1,8 @@
+# Cenario "porta/corredor": 10 robos (r = 0.3 m) trocando de lado por uma abertura de 2.4 m
+# Arena 12 x 12 m (de 1 a 13 em x e y) dentro de um mundo 14 x 14 m, proporcional a imagem.
 world:
-  width: 40
-  height: 40
+  width: 14
+  height: 14
   offset: [0, 0]
   step_time: 0.1
   control_mode: manual
@@ -9,85 +11,285 @@ robot:
   - kinematics: {name: diff}
     name: r0
     shape: {name: circle, radius: 0.3}
-    state: [11.0, 33.0, -1.5708]
-    goal: [29.0, 7.0, 0.0]
+    state: [11, 13.0, -1.5708]
+    goal: [3, 1.0, -1.5708]
     vel_max: [1.5, 1.5]
     vel_min: [0, -1.5]
-    color: 'b'
-    plot: {show_goal: true, show_arrow: true, goal_color: 'y', show_text: true, show_goal_text: true}
+    color: 'tab:blue'
+    sensors:
+      - name: lidar2d
+        range_min: 0.0
+        range_max: 5.0
+        angle_range: 3.141592653589793
+        number: 180
+        noise: false
+        alpha: 0.15
+    plot:
+      show_goal: true
+      show_arrow: true
+      show_text: true          # mostra o nome do robô (r0..r9)
+      show_goal_text: true     # mostra o nome do goal (g0..g9)
+      goal_color: 'g'
+      show_trail: false
+      trail_alpha: 0.6
+      trail_linewidth: 1.0
 
   - kinematics: {name: diff}
     name: r1
     shape: {name: circle, radius: 0.3}
-    state: [14.6, 33.0, -1.5708]
-    goal: [25.4, 7.0, 0.0]
+    state: [9, 13.0, -1.5708]
+    goal: [5, 1.0, -1.5708]
     vel_max: [1.5, 1.5]
     vel_min: [0, -1.5]
-    color: 'b'
-    plot: {show_goal: true, show_arrow: true, goal_color: 'y', show_text: true, show_goal_text: true}
+    color: 'tab:orange'
+    sensors:
+      - name: lidar2d
+        range_min: 0.0
+        range_max: 5.0
+        angle_range: 3.141592653589793
+        number: 180
+        noise: false
+        alpha: 0.15
+    plot:
+      show_goal: true
+      show_arrow: true
+      show_text: true          # mostra o nome do robô (r0..r9)
+      show_goal_text: true     # mostra o nome do goal (g0..g9)
+      goal_color: 'g'
+      show_trail: false
+      trail_alpha: 0.6
+      trail_linewidth: 1.0
 
   - kinematics: {name: diff}
     name: r2
     shape: {name: circle, radius: 0.3}
-    state: [18.2, 33.0, -1.5708]
-    goal: [21.8, 7.0, 0.0]
+    state: [7, 13.0, -1.5708]
+    goal: [7, 1.0, -1.5708]
     vel_max: [1.5, 1.5]
     vel_min: [0, -1.5]
-    color: 'b'
-    plot: {show_goal: true, show_arrow: true, goal_color: 'y', show_text: true, show_goal_text: true}
+    color: 'tab:green'
+    sensors:
+      - name: lidar2d
+        range_min: 0.0
+        range_max: 5.0
+        angle_range: 3.141592653589793
+        number: 180
+        noise: false
+        alpha: 0.15
+    plot:
+      show_goal: true
+      show_arrow: true
+      show_text: true          # mostra o nome do robô (r0..r9)
+      show_goal_text: true     # mostra o nome do goal (g0..g9)
+      goal_color: 'g'
+      show_trail: false
+      trail_alpha: 0.6
+      trail_linewidth: 1.0
 
   - kinematics: {name: diff}
     name: r3
     shape: {name: circle, radius: 0.3}
-    state: [21.8, 33.0, -1.5708]
-    goal: [18.2, 7.0, 0.0]
+    state: [5, 13.0, -1.5708]
+    goal: [9, 1.0, -1.5708]
     vel_max: [1.5, 1.5]
     vel_min: [0, -1.5]
-    color: 'b'
-    plot: {show_goal: true, show_arrow: true, goal_color: 'y', show_text: true, show_goal_text: true}
+    color: 'tab:red'
+    sensors:
+      - name: lidar2d
+        range_min: 0.0
+        range_max: 5.0
+        angle_range: 3.141592653589793
+        number: 180
+        noise: false
+        alpha: 0.15
+    plot:
+      show_goal: true
+      show_arrow: true
+      show_text: true          # mostra o nome do robô (r0..r9)
+      show_goal_text: true     # mostra o nome do goal (g0..g9)
+      goal_color: 'g'
+      show_trail: false
+      trail_alpha: 0.6
+      trail_linewidth: 1.0
 
   - kinematics: {name: diff}
     name: r4
     shape: {name: circle, radius: 0.3}
-    state: [25.4, 33.0, -1.5708]
-    goal: [14.6, 7.0, 0.0]
+    state: [3, 13.0, -1.5708]
+    goal: [11, 1.0, -1.5708]
     vel_max: [1.5, 1.5]
     vel_min: [0, -1.5]
-    color: 'b'
-    plot: {show_goal: true, show_arrow: true, goal_color: 'y', show_text: true, show_goal_text: true}
+    color: 'tab:purple'
+    sensors:
+      - name: lidar2d
+        range_min: 0.0
+        range_max: 5.0
+        angle_range: 3.141592653589793
+        number: 180
+        noise: false
+        alpha: 0.15
+    plot:
+      show_goal: true
+      show_arrow: true
+      show_text: true          # mostra o nome do robô (r0..r9)
+      show_goal_text: true     # mostra o nome do goal (g0..g9)
+      goal_color: 'g'
+      show_trail: false
+      trail_alpha: 0.6
+      trail_linewidth: 1.0
 
   - kinematics: {name: diff}
     name: r5
     shape: {name: circle, radius: 0.3}
-    state: [29.0, 33.0, -1.5708]
-    goal: [11.0, 7.0, 0.0]
+    state: [3, 1.0, 1.5708]
+    goal: [11, 13.0, 1.5708]
     vel_max: [1.5, 1.5]
     vel_min: [0, -1.5]
-    color: 'b'
-    plot: {show_goal: true, show_arrow: true, goal_color: 'y', show_text: true, show_goal_text: true}
+    color: 'tab:brown'
+    sensors:
+      - name: lidar2d
+        range_min: 0.0
+        range_max: 5.0
+        angle_range: 3.141592653589793
+        number: 180
+        noise: false
+        alpha: 0.15
+    plot:
+      show_goal: true
+      show_arrow: true
+      show_text: true          # mostra o nome do robô (r0..r9)
+      show_goal_text: true     # mostra o nome do goal (g0..g9)
+      goal_color: 'g'
+      show_trail: false
+      trail_alpha: 0.6
+      trail_linewidth: 1.0
+
+  - kinematics: {name: diff}
+    name: r6
+    shape: {name: circle, radius: 0.3}
+    state: [5, 1.0, 1.5708]
+    goal: [9, 13.0, 1.5708]
+    vel_max: [1.5, 1.5]
+    vel_min: [0, -1.5]
+    color: 'tab:pink'
+    sensors:
+      - name: lidar2d
+        range_min: 0.0
+        range_max: 5.0
+        angle_range: 3.141592653589793
+        number: 180
+        noise: false
+        alpha: 0.15
+    plot:
+      show_goal: true
+      show_arrow: true
+      show_text: true          # mostra o nome do robô (r0..r9)
+      show_goal_text: true     # mostra o nome do goal (g0..g9)
+      goal_color: 'g'
+      show_trail: false
+      trail_alpha: 0.6
+      trail_linewidth: 1.0
+
+  - kinematics: {name: diff}
+    name: r7
+    shape: {name: circle, radius: 0.3}
+    state: [7, 1.0, 1.5708]
+    goal: [7, 13.0, 1.5708]
+    vel_max: [1.5, 1.5]
+    vel_min: [0, -1.5]
+    color: 'tab:gray'
+    sensors:
+      - name: lidar2d
+        range_min: 0.0
+        range_max: 5.0
+        angle_range: 3.141592653589793
+        number: 180
+        noise: false
+        alpha: 0.15
+    plot:
+      show_goal: true
+      show_arrow: true
+      show_text: true          # mostra o nome do robô (r0..r9)
+      show_goal_text: true     # mostra o nome do goal (g0..g9)
+      goal_color: 'g'
+      show_trail: false
+      trail_alpha: 0.6
+      trail_linewidth: 1.0
+
+  - kinematics: {name: diff}
+    name: r8
+    shape: {name: circle, radius: 0.3}
+    state: [9, 1.0, 1.5708]
+    goal: [5, 13.0, 1.5708]
+    vel_max: [1.5, 1.5]
+    vel_min: [0, -1.5]
+    color: 'tab:olive'
+    sensors:
+      - name: lidar2d
+        range_min: 0.0
+        range_max: 5.0
+        angle_range: 3.141592653589793
+        number: 180
+        noise: false
+        alpha: 0.15
+    plot:
+      show_goal: true
+      show_arrow: true
+      show_text: true          # mostra o nome do robô (r0..r9)
+      show_goal_text: true     # mostra o nome do goal (g0..g9)
+      goal_color: 'g'
+      show_trail: false
+      trail_alpha: 0.6
+      trail_linewidth: 1.0
+
+  - kinematics: {name: diff}
+    name: r9
+    shape: {name: circle, radius: 0.3}
+    state: [11, 1.0, 1.5708]
+    goal: [3, 13.0, 1.5708]
+    vel_max: [1.5, 1.5]
+    vel_min: [0, -1.5]
+    color: 'tab:cyan'
+    sensors:
+      - name: lidar2d
+        range_min: 0.0
+        range_max: 5.0
+        angle_range: 3.141592653589793
+        number: 180
+        noise: false
+        alpha: 0.15
+    plot:
+      show_goal: true
+      show_arrow: true
+      show_text: true          # mostra o nome do robô (r0..r9)
+      show_goal_text: true     # mostra o nome do goal (g0..g9)
+      goal_color: 'g'
+      show_trail: false
+      trail_alpha: 0.6
+      trail_linewidth: 1.0
 
 obstacle:
   - kinematics: {name: static}
     shape:
       name: polygon
-      vertices: [[-0.1, -15.0], [0.1, -15.0], [0.1, 15.0], [-0.1, 15.0]]
-    state: [4.5, 20.0, 0.0]
+      vertices: [[-0.04, -6.0], [0.04, -6.0], [0.04, 6.0], [-0.04, 6.0]]
+    state: [1.0, 7.0, 0.0]
     color: 'k'
   - kinematics: {name: static}
     shape:
       name: polygon
-      vertices: [[-0.1, -15.0], [0.1, -15.0], [0.1, 15.0], [-0.1, 15.0]]
-    state: [35.5, 20.0, 0.0]
+      vertices: [[-0.04, -6.0], [0.04, -6.0], [0.04, 6.0], [-0.04, 6.0]]
+    state: [13.0, 7.0, 0.0]
     color: 'k'
   - kinematics: {name: static}
     shape:
       name: polygon
-      vertices: [[-6.25, -0.1], [6.25, -0.1], [6.25, 0.1], [-6.25, 0.1]]
-    state: [10.75, 20.0, 0.0]
+      vertices: [[-2.4, -0.04], [2.4, -0.04], [2.4, 0.04], [-2.4, 0.04]]
+    state: [3.4, 7.0, 0.0]
     color: 'k'
   - kinematics: {name: static}
     shape:
       name: polygon
-      vertices: [[-6.25, -0.1], [6.25, -0.1], [6.25, 0.1], [-6.25, 0.1]]
-    state: [29.0, 20.0, 0.0]
+      vertices: [[-2.4, -0.04], [2.4, -0.04], [2.4, 0.04], [-2.4, 0.04]]
+    state: [10.6, 7.0, 0.0]
     color: 'k'

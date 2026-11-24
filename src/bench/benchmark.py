@@ -15,6 +15,7 @@ import sys
 from time import perf_counter
 import warnings
 from typing import Any, TextIO
+from datetime import datetime
 
 import numpy as np
 
@@ -504,9 +505,10 @@ def export_to_csv(summary: BenchmarkSummary, output_json_path: Path) -> None:
     stem = output_json_path.stem
     if f"_{summary.method}" not in f"_{stem.lower()}":
         stem = f"{stem}_{summary.method}"
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     base_path = output_json_path.parent / stem
 
-    scenario_csv = base_path.with_name(f"{base_path.name}_resumo.csv")
+    scenario_csv = base_path.with_name(f"{base_path.name}_resumo_{timestamp}.csv")
     scen_fields = [
         "scenario", "episodes", "robot_count",
         "success_rate_pct", "individual_success_rate_pct", "successful_robots_mean",
@@ -520,6 +522,7 @@ def export_to_csv(summary: BenchmarkSummary, output_json_path: Path) -> None:
         "speed_mean", "speed_std",
         "freeze_time_per_robot_mean", "freeze_time_per_robot_std",
         "kinematic_violation_rate_pct", "decision_median_ms", "decision_p95_ms",
+        "total_time",                      # <-- novo
     ]
     with open(scenario_csv, "w", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, fieldnames=scen_fields)
@@ -563,9 +566,10 @@ def export_to_csv(summary: BenchmarkSummary, output_json_path: Path) -> None:
                 "kinematic_violation_rate_pct": _pct(data.get("kinematic_violation_rate")),
                 "decision_median_ms": decision.get("median"),
                 "decision_p95_ms": decision.get("p95"),
+                "total_time": summary.total_time,   # <-- novo
             })
 
-    episodes_csv = base_path.with_name(f"{base_path.name}_completo.csv")
+    episodes_csv = base_path.with_name(f"{base_path.name}_completo_{timestamp}.csv")
     ep_fields = [
         "scenario", "seed", "steps", "duration", "success",
         "successful_robots", "individual_success_rate_pct", "freeze_incident",

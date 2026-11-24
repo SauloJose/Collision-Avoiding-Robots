@@ -3,6 +3,7 @@ from pathlib import Path
 import sys
 
 import irsim
+import matplotlib.pyplot as plt
 
 BENCHMARK_DIR = Path(__file__).resolve().parent
 ROOT_DIR = BENCHMARK_DIR.parents[1]
@@ -11,7 +12,7 @@ if str(ROOT_DIR) not in sys.path:
 
 from src.bench.labels import label_benchmark_robots
 
-DEFAULT_ENVIRONMENT = BENCHMARK_DIR / "cenario3" / "env3.yaml"
+DEFAULT_ENVIRONMENT = BENCHMARK_DIR / "cenario4" / "env4.yaml"
 
 
 def main() -> None:
@@ -25,10 +26,15 @@ def main() -> None:
     args = parser.parse_args()
     environment_path = args.environment.expanduser()
     if not environment_path.is_absolute():
-        environment_path = Path(__file__).resolve().parents[2] / environment_path
+        environment_path = ROOT_DIR / environment_path
     environment_path = environment_path.resolve()
     if not environment_path.is_file():
         raise FileNotFoundError(f"Environment file not found: {environment_path}")
+
+    scenario_name = environment_path.stem
+    output_dir = ROOT_DIR /"output_dir" / "print_scenearios" / scenario_name
+    output_dir.mkdir(parents=True, exist_ok=True)
+    screenshot_path = output_dir / f"{scenario_name}.png"
 
     env = irsim.make(str(environment_path))
     try:
@@ -37,6 +43,11 @@ def main() -> None:
             and environment_path.parent.parent == BENCHMARK_DIR
         ):
             label_benchmark_robots(env)
+
+        env.render(0.05)
+        fig = getattr(getattr(env, "_env_plot", None), "fig", None) or plt.gcf()
+        fig.savefig(screenshot_path, dpi=300, bbox_inches="tight")
+        print(f"Screenshot salva em: {screenshot_path}")
 
         for _ in range(1000):
             env.step()

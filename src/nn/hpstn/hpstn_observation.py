@@ -35,6 +35,7 @@ class HPSTNObservationAdapter:
         max_obstacles: int = MAX_OBSTACLES,
         max_neighbors: int = MAX_NEIGHBORS,
         lidar_display: bool = False,
+        perception: Any = None,
     ) -> None:
         if observation_radius <= 0:
             raise ValueError("observation_radius must be positive")
@@ -44,6 +45,7 @@ class HPSTNObservationAdapter:
         self.max_obstacles = max_obstacles
         self.max_neighbors = max_neighbors
         self.lidar_display = lidar_display
+        self.perception = perception
         self._observation_builder = _HPSTNObservationBuilder(
             observation_radius,
             max_obstacles,
@@ -236,7 +238,22 @@ class HPSTNObservationAdapter:
         else:
             velocities = (positions - self._previous_positions) / float(sim.step_time)
         self._previous_positions = positions
-        frames = self._observation_builder.observations(sim, velocities)
+
+        perceived_positions = None
+        perceived_velocities = None
+        if self._robot_count > 0 and self.perception is not None and self.perception.enabled:
+            perceived_positions, perceived_velocities = (
+                self.perception.observe_per_observer(
+                    positions, velocities, self._robot_count
+                )
+            )
+
+        frames = self._observation_builder.observations(
+            sim,
+            velocities,
+            perceived_positions=perceived_positions,
+            perceived_velocities=perceived_velocities,
+        )
         self._last_clearances = np.asarray(
             self._observation_builder.last_clearances, dtype=np.float32
         )
@@ -340,6 +357,8 @@ class _HPSTNObservationBuilder:
         self,
         sim: Any,
         world_velocities: np.ndarray,
+        perceived_positions: np.ndarray | None = None,
+        perceived_velocities: np.ndarray | None = None,
     ) -> list[tuple[np.ndarray, np.ndarray, np.ndarray]]:
         robots = sim.robot_list
         states = [
@@ -354,9 +373,10 @@ class _HPSTNObservationBuilder:
         max_speeds = [
             float(np.asarray(robot.vel_max).reshape(-1)[0]) for robot in robots
         ]
+        lidars = [_LidarObservation(robot.lidar) for robot in robots]
         observations: list[tuple[np.ndarray, np.ndarray, np.ndarray]] = []
-        # The proxies do not depend on which robot is the ego, so build them once.
-        proxies = [
+        # The self proxies do not depend on neighbor noise, so build them once.
+        self_proxies = [
             _RobotObservation(
                 robot_id,
                 states[robot_id],
@@ -364,18 +384,44 @@ class _HPSTNObservationBuilder:
                 world_velocities[robot_id],
                 radii[robot_id],
                 max_speeds[robot_id],
-                _LidarObservation(robot.lidar),
+                lidars[robot_id],
             )
-            for robot_id, robot in enumerate(robots)
+            for robot_id in range(len(robots))
         ]
         clearances = np.full(len(robots), np.inf, dtype=np.float64)
+        use_noisy_neighbors = (
+            perceived_positions is not None and perceived_velocities is not None
+        )
 
         for robot_id in range(len(robots)):
-            self_proxy = proxies[robot_id]
+            self_proxy = self_proxies[robot_id]
             obstacle_features, lo_dist, _, _ = self.lo.config_lo_info(self_proxy)
+
+            if use_noisy_neighbors:
+                neighbor_proxies = []
+                for other_id in range(len(robots)):
+                    if other_id == robot_id:
+                        neighbor_proxies.append(self_proxy)
+                        continue
+                    noisy_state = states[other_id].copy()
+                    noisy_state[:2] = perceived_positions[robot_id, other_id]
+                    neighbor_proxies.append(
+                        _RobotObservation(
+                            other_id,
+                            noisy_state,
+                            goals[other_id],
+                            perceived_velocities[robot_id, other_id],
+                            radii[other_id],
+                            max_speeds[other_id],
+                            lidars[other_id],
+                        )
+                    )
+            else:
+                neighbor_proxies = self_proxies
+
             neighbor_features, vo_dist, _, _ = self.rvo.config_vo_info(
                 self_proxy,
-                proxies,
+                neighbor_proxies,
             )
             # Original env: min_dist = min(lo_dist, vo_dist) feeds the reward.
             clearances[robot_id] = min(lo_dist, vo_dist)

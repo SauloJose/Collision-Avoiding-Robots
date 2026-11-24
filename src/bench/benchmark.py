@@ -13,6 +13,7 @@ from pathlib import Path
 import re
 import sys
 from time import perf_counter
+import warnings
 from typing import Any, TextIO
 
 import numpy as np
@@ -22,6 +23,7 @@ if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
 from src.bench.controllers import (
+    PERCEPTION_WIRED,
     available_methods,
     create_controller,
 )
@@ -29,6 +31,11 @@ from src.bench.metrics import (
     EpisodeMetrics,
     MetricCollector,
     summarize_episodes,
+)
+from src.bench.perception import (
+    DEFAULT_VEL_ALPHA,
+    PerceptionConfig,
+    PerceptionNoise,
 )
 from src.gymnasium_env import IRSimGymEnv, default_reward_function
 
@@ -103,9 +110,20 @@ class BenchmarkConfig:
     output_path: Path | None = None
     stop_on_collision: bool = False
     device: str = "cpu"
+    # --cenario N: usa os cenários do ambiente N adequados ao tipo do método.
+    cenarios: tuple[int, ...] | None = None
+    # Percepção ruidosa dos métodos de nível agente (não toca no env).
+    perception: bool = True
+    perception_pos_std: float | None = None  # None -> padrão do nível do cenário
+    perception_vel_alpha: float = DEFAULT_VEL_ALPHA
 
     def __post_init__(self) -> None:
         self.method = self.method.strip().lower()
+        if self.cenarios is not None:
+            if self.scenarios is not None:
+                raise ValueError("Use --cenario ou --scenarios, não os dois.")
+            self.cenarios = tuple(int(n) for n in self.cenarios)
+            self.scenarios = scenarios_for_cenarios(self.method, self.cenarios)
         if self.scenarios is None:
             self.scenarios = default_scenarios_for_method(self.method)
         elif isinstance(self.scenarios, (str, Path)):
@@ -130,12 +148,39 @@ class BenchmarkConfig:
         ):
             raise ValueError("acceleration_limits must contain two positive finite values.")
 
+        # Valida cedo os parâmetros de percepção (levanta ValueError se inválidos).
+        PerceptionConfig(
+            pos_std=self.perception_pos_std or 0.0, vel_alpha=self.perception_vel_alpha
+        )
+        if (
+            self.perception
+            and self.method not in PERCEPTION_WIRED
+            and self.method != "rlraw"  # único método puramente sensorial (só LiDAR)
+            and any(
+                PerceptionConfig.for_scenario(s, pos_std=self.perception_pos_std).enabled
+                for s in self.scenarios
+            )
+        ):
+            warnings.warn(
+                f"Percepção ruidosa ainda NÃO é aplicada ao método '{self.method}': "
+                "os resultados com ruído dele usam o estado verdadeiro.",
+                stacklevel=2,
+            )
+
         self._validate_device()
         # Sufixo do dispositivo no nome dos resultados: CPU e GPU não se sobrescrevem.
         device_tag = "" if self.device == "cpu" else f"_{self.device.replace(':', '')}"
+        # Rodadas parciais/alteradas não sobrescrevem a rodada completa padrão.
+        run_tag = device_tag
+        if self.cenarios:
+            run_tag += "_cenario" + "-".join(str(n) for n in self.cenarios)
+        if self.perception_pos_std is not None:
+            run_tag += f"_pstd{self.perception_pos_std:g}"
+        if not self.perception:
+            run_tag += "_semperc"
         if self.output_path is None:
             self.output_path = Path(
-                f"output_dir/BENCHMARK/{self.method}/results_{self.method}{device_tag}.json"
+                f"output_dir/BENCHMARK/{self.method}/results_{self.method}{run_tag}.json"
             )
         else:
             output_path = Path(self.output_path)
@@ -143,8 +188,8 @@ class BenchmarkConfig:
             stem = output_path.stem
             if f"_{self.method}" not in f"_{stem.lower()}":
                 stem = f"{stem}_{self.method}"
-            if device_tag and device_tag not in stem.lower():
-                stem = f"{stem}{device_tag}"
+            if run_tag and run_tag not in stem.lower():
+                stem = f"{stem}{run_tag}"
             self.output_path = output_path.with_name(f"{stem}{suffix}")
 
     def _validate_device(self) -> None:
@@ -243,6 +288,31 @@ def default_scenarios_for_method(method: str) -> tuple[str, ...]:
             *_noisy("NH_env5"),
         )
     return DEFAULT_SCENARIOS
+
+
+def scenarios_for_cenarios(method: str, cenarios: tuple[int, ...]) -> tuple[str, ...]:
+    """Cenários do(s) ambiente(s) N que valem para o tipo do método.
+
+    Parte da lista padrão do método (holonômico: NO_env2/H_envN...; diferencial e
+    DRL: NO_NH_env2/NH_envN...), então o tipo de cinemática é respeitado e as
+    variantes _low/_medium/_high entram juntas.
+    """
+    pool = default_scenarios_for_method(method)
+    selected: list[str] = []
+    for n in cenarios:
+        matches = [
+            s
+            for s in pool
+            if (m := SCENARIO_PATTERN.fullmatch(s)) is not None and int(m.group(1)) == n
+        ]
+        if not matches:
+            available = sorted({int(m.group(1)) for s in pool if (m := SCENARIO_PATTERN.fullmatch(s))})
+            raise ValueError(
+                f"O método '{method}' não tem cenários do ambiente {n} na lista padrão "
+                f"(disponíveis: {available}). Use --scenarios para escolher o YAML."
+            )
+        selected.extend(matches)
+    return tuple(dict.fromkeys(selected))
 
 
 def _scenario_first_seed(base_seed: int, scenario: str) -> int:
@@ -632,6 +702,16 @@ class BenchmarkRunner:
                                 else None
                             ),
                             "acceleration_limits": self.config.acceleration_limits,
+                            "perception_pos_std_by_scenario": {
+                                s: (
+                                    PerceptionConfig.for_scenario(
+                                        s, pos_std=self.config.perception_pos_std
+                                    ).pos_std
+                                    if self.config.perception
+                                    else 0.0
+                                )
+                                for s in scenarios
+                            },
                         },
                         scenarios={
                             scenario: summarize_episodes(episodes)
@@ -682,6 +762,18 @@ class BenchmarkRunner:
             observation_adapter=nn_observation_adapter,
             stop_on_collision=self.config.stop_on_collision,
         )
+        perception = None
+        if self.config.perception:
+            perception = PerceptionNoise(
+                PerceptionConfig.for_scenario(
+                    scenario,
+                    pos_std=self.config.perception_pos_std,
+                    vel_alpha=self.config.perception_vel_alpha,
+                ),
+                dt=float(env.sim.step_time),
+            )
+        if nn_observation_adapter is not None and hasattr(nn_observation_adapter, "perception"):
+            nn_observation_adapter.perception = perception
         controller = None
         try:
             options = {
@@ -689,15 +781,21 @@ class BenchmarkRunner:
                 "checkpoint": self.config.checkpoint,
                 "arrival_threshold": self.config.goal_tolerance,
                 "device": self.config.device,
+                "perception": perception,
             }
             if nn_policy is not None:
                 options["policy"] = nn_policy
             episodes = []
             for episode_index in range(self.config.episodes):
                 seed = (first_seed + episode_index) % _SEED_MODULUS
+                if perception is not None:
+                    perception.reset(seed)
                 observation, _ = env.reset(seed=seed)
                 if controller is None:
                     controller = create_controller(self.config.method, env, options)
+                set_episode_seed = getattr(controller, "set_episode_seed", None)
+                if callable(set_episode_seed):
+                    set_episode_seed(seed)
                 controller.reset()
                 if episode_index == 0 and self.config.method in DRL_METHODS:
                     # Aquecimento (CPU e GPU): inferências descartadas, fora da
@@ -834,6 +932,42 @@ def _parse_args() -> list[BenchmarkConfig]:
             "a conclusão ou steps>maximo."
         ),
     )
+    parser.add_argument(
+        "--cenario",
+        type=int,
+        nargs="+",
+        choices=range(1, 7),
+        metavar="N",
+        default=None,
+        help=(
+            "Roda só os cenários do ambiente N (1-6), escolhendo as variantes certas "
+            "para o tipo do método (holonômico/diferencial), incluindo _low/_medium/_high. "
+            "Exclusivo com --scenarios."
+        ),
+    )
+    parser.add_argument(
+        "--perception",
+        choices=("auto", "off"),
+        default="auto",
+        help=(
+            "Percepção ruidosa dos métodos de nível agente. 'auto' (default): o desvio "
+            "vem do nível do cenário (_low/_medium/_high; sem sufixo = sem ruído). "
+            "'off': estado verdadeiro."
+        ),
+    )
+    parser.add_argument(
+        "--perception-pos-std",
+        type=float,
+        default=None,
+        help="Desvio-padrão (m) da posição percebida; vale para TODOS os cenários e "
+        "substitui o padrão do nível.",
+    )
+    parser.add_argument(
+        "--perception-vel-alpha",
+        type=float,
+        default=DEFAULT_VEL_ALPHA,
+        help="Filtro exponencial da velocidade estimada (0<a<=1; 1 = sem filtro).",
+    )
     args = parser.parse_args()
 
     raw_methods = args.many_methods if args.many_methods else [args.method or "hpstn"]
@@ -863,6 +997,10 @@ def _parse_args() -> list[BenchmarkConfig]:
                     device=args.device,
                     output_path=args.output,
                     stop_on_collision=args.stop_on_collision,
+                    cenarios=tuple(args.cenario) if args.cenario else None,
+                    perception=args.perception == "auto",
+                    perception_pos_std=args.perception_pos_std,
+                    perception_vel_alpha=args.perception_vel_alpha,
                 )
             )
     except ValueError as exc:

@@ -44,8 +44,14 @@ class PyAVOCADO:
         self._robot_agent_ids: list[int] = []
         self._dyn_obs_agent_ids: list[int] = []
 
-    def reset(self) -> None:
-        """Descarta o simulador interno para que o próximo episódio reinicie as opiniões."""
+    def reset(self, seed: int | None = None) -> None:
+        """Descarta o simulador interno para que o próximo episódio reinicie as opiniões.
+
+        Se ``seed`` for dado, o RNG do desempate passa a seguir a seed do episódio
+        (antes ficava sempre na seed do construtor, repetindo o mesmo ruído).
+        """
+        if seed is not None:
+            self._seed = int(seed)
         self._sim = None
         self._robot_agent_ids = []
         self._dyn_obs_agent_ids = []

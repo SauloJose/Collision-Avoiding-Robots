@@ -4,34 +4,36 @@ This guide describes the recommended pattern for adding an algorithm or a new
 simulation under `projects/`, using the shared YAML scenarios and IR-Sim. The
 core rule is to avoid reimplementing the simulator: IR-Sim loads the world and
 updates the robots, while Gymnasium provides a standard episode interface for
-training.
+training and benchmarking.
 
 ## Responsibilities
 
 | Component | Responsibility |
 |---|---|
-| `environments/benchmark/cenarioN/` | Benchmark environment variants grouped by scenario; `worlds/` holds reusable paper worlds. |
+| `environments/benchmark/cenarioN/` | Benchmark environment variants grouped by scenario (including `_low`, `_medium`, and `_high` sensor-noise variants); `worlds/` holds reusable paper worlds. |
 | `environments/teste/` | Test YAMLs grouped by `homo` and `heter` robot teams. |
 | `src/gymnasium_env.py` (`IRSimGymEnv`) | Generic adapter translating an IR-Sim YAML world into the Gymnasium `reset()`/`step()` interface. |
 | `src/gymnasium_runner.py` (`run_gymnasium_policy`) | Shared episode loop that routes controller actions through `IRSimGymEnv`. |
 | `src/<planner>.py` or `src/nn/<policy>/` | Reusable algorithm implementation, organized around a planner/policy class. |
-| `src/adapter.py` (`IRSimAdapter`) | Adapts IR-Sim entities to existing ORCA-family/RVO planner APIs; distinct from the Gymnasium adapter. |
-| `src/nn/rlrvo/`, `src/nn/hpstn/` | Reusable RL policy classes, model support, runners, and tests. |
+| `src/adapter.py` (`IRSimAdapter`) | Adapts IR-Sim entities to existing ORCA-family/RVO planner APIs (with optional per-observer `PerceptionNoise` support); distinct from the Gymnasium adapter. |
+| `src/avocado.py` (`PyAVOCADO`) | Compiled multi-agent velocity-obstacle planner bindings for omnidirectional teams. |
+| `src/nn/rlrvo/`, `src/nn/hpstn/`, `src/nn/rlraw/` | Reusable RL policy classes, specialized observation adapters, model support, runners, and tests. |
 | `projects/<project>/` | Thin experiment entrypoints and a README; reusable planner/policy logic belongs in `src/`. |
-| `src/bench/` | Reusable benchmark runner, controller adapters, metrics, and tests; `projects/BENCHMARK/entry.py` is its CLI. |
+| `src/bench/` | Reusable benchmark runner (`benchmark.py`), controller adapters (`controllers.py`), metrics (`metrics.py`), perception noise model (`perception.py`), and tests; `projects/BENCHMARK/entry.py` is its CLI. |
 | `entryGym.py` | Orchestrate RL training: create the environment, policy, and trainer; run training; save checkpoints. |
-| `entry.py` | Load a trained solution and run/visualize it in IR-Sim; it does not train. |
+| `entry.py` | Load a trained solution or classical planner and run/visualize it in IR-Sim; it does not train. |
 
-Classical algorithms such as VO, RVO, ORCA, S-ORCA, NH-ORCA, and DWA use
-`entry.py` to run their planners. The RL-RVO project also keeps only its
-entrypoint under `projects/`; its reusable implementation is in
-`src/nn/rlrvo/`.
+Classical algorithms such as VO, RVO, ORCA, S-ORCA, NH-ORCA, AVOCADO, and DWA
+use `entry.py` to run their planners. Learned methods (`HPSTN`, `RL-RVO`, and
+`RL-RAW`) also keep their reusable implementations under `src/nn/`, leaving
+only thin entrypoints under `projects/`.
 
 The project folders include classical planners (VO, RVO, ORCA, S-ORCA,
-NH-ORCA, and DWA), learned methods (HPSTN and RL-RVO), environment
-preview/testing utilities, and a benchmark CLI. The benchmark runner and its
-method limitations are documented in `src/bench/README.md`. The root README
-indexes the runnable projects and links to the available guides.
+NH-ORCA, AVOCADO, and DWA), learned methods (HPSTN, RL-RVO, and RL-RAW),
+environment preview/testing utilities, and a benchmark CLI. The benchmark
+runner, error models, and method limitations are documented in
+`src/bench/README.md`. The root README indexes the runnable projects and links
+to the available guides.
 
 ## Add a Reusable Planner or Policy
 
@@ -48,8 +50,9 @@ For new Gymnasium-based projects, use `IRSimGymEnv` from
 existing ORCA-family and RVO planner APIs. Supply an observation adapter to
 `IRSimGymEnv` when a method requires custom observations or temporal history;
 convert policy actions before passing them to its shared native action space.
-HPSTN's specialized observer is `src/nn/hpstn/hpstn_observation.py`
-(`HPSTNObservationAdapter`).
+Examples of specialized observers include `src/nn/hpstn/hpstn_observation.py`
+(`HPSTNObservationAdapter`) and `src/nn/rlraw/rl_raw_observation.py`
+(`RLRAWObservationAdapter`).
 
 Recommended layout:
 
@@ -63,6 +66,7 @@ projects/MyMethod_proj/
     README.md
     entry.py            # run/visualize the policy
     entryGym.py         # only when training is implemented
+
 ```
 
 Keep the entrypoint responsible for wiring the reusable pieces together:
@@ -89,6 +93,7 @@ try:
             break
 finally:
     env.close()
+
 ```
 
 This illustrates the ownership boundary, not a complete CLI. Real entrypoints
@@ -105,6 +110,7 @@ Install the project dependencies, including Gymnasium:
 
 ```powershell
 pip install -r requirements.txt
+
 ```
 
 Create an `IRSimGymEnv` by passing the path to the YAML world to simulate:
@@ -133,6 +139,7 @@ try:
     observation, reward, terminated, truncated, info = env.step(action)
 finally:
     env.close()
+
 ```
 
 Pass the seed either to the constructor or to the first `reset()`, not both:
@@ -141,33 +148,34 @@ reinitializes the IR-Sim simulation to apply the seed.
 
 The generic adapter's current contract is:
 
-- `reset(*, seed: int | None = None, options: dict | None = None)` returns
-  `(observation, info)`.
-- `step(action)` accepts a NumPy array with shape `(N, 2)` and returns
-  `(observation, reward, terminated, truncated, info)`.
-- `render()` updates the visualization when `render_mode="human"`; `close()`
-  shuts down IR-Sim. Always call `close()`, preferably in a `finally` block.
-- The observation is a dictionary: `robots` has shape `(N, 8)` with position,
-  heading, goal, velocity, and radius; `obstacles` has shape `(M, 5)` with
-  center, velocity, and radius.
-- The two action columns are `(vx, vy)` for holonomic robots or `(v, omega)`
-  for differential-drive robots. The limits come from the YAML and must be
-  respected.
-- The default generic reward encourages progress toward goals, rewards
-  arrival, and penalizes collisions. Pass a `reward_function` callback to
-  `IRSimGymEnv` to define an algorithm-specific reward; it receives previous
-  and current observations, the action, termination flags, and `info`.
-  `terminated` indicates success, collision, or the end of the simulation;
-  `truncated` indicates that the step limit was reached. `info` includes
-  `is_success`, `collision`, `robot_collisions`, `goal_distances`, and `step`.
+* `reset(*, seed: int | None = None, options: dict | None = None)` returns
+`(observation, info)`.
+* `step(action)` accepts a NumPy array with shape `(N, 2)` and returns
+`(observation, reward, terminated, truncated, info)`.
+* `render()` updates the visualization when `render_mode="human"`; `close()`
+shuts down IR-Sim. Always call `close()`, preferably in a `finally` block.
+* The observation is a dictionary: `robots` has shape `(N, 8)` with position,
+heading, goal, velocity, and radius; `obstacles` has shape `(M, 5)` with
+center, velocity, and radius.
+* The two action columns are `(vx, vy)` for holonomic robots or `(v, omega)`
+for differential-drive robots. The limits come from the YAML and must be
+respected.
+* The default generic reward encourages progress toward goals, rewards
+arrival, and penalizes collisions. Pass a `reward_function` callback to
+`IRSimGymEnv` to define an algorithm-specific reward; it receives previous
+and current observations, the action, termination flags, and `info`.
+`terminated` indicates success, collision, or the end of the simulation;
+`truncated` indicates that the step limit was reached. `info` includes
+`is_success`, `collision`, `robot_collisions`, `goal_distances`, and `step`.
 
 This observation is intentionally generic; it is not a universally ideal
-format for every network. If a policy needs different features, normalization, temporal history,
-processed LiDAR, or normalized actions, create a project-specific environment
-class that wraps `IRSimGymEnv`. A different reward alone only requires passing
-a custom `reward_function`; no extra wrapper is needed. Keep physics, state
-updates, and collision handling in IR-Sim; the specialized layer should only
-adapt observations and actions.
+format for every network. If a policy needs different features, normalization,
+temporal history, processed LiDAR, or normalized actions, create a specialized
+observation adapter or project-specific environment wrapper around
+`IRSimGymEnv`. A different reward alone only requires passing a custom
+`reward_function`; no extra wrapper is needed. Keep physics, state updates, and
+collision handling in IR-Sim; the specialized layer should only adapt
+observations and actions.
 
 ## 2. Recommended Contract for a Specialized Environment
 
@@ -248,6 +256,7 @@ class MyProjectEnv(gym.Env):
     def _adapt_action(self, action: np.ndarray) -> np.ndarray:
         # Validate and convert the policy action to IR-Sim's (N, 2) units.
         raise NotImplementedError
+
 ```
 
 This snippet is a skeleton: replace the `NotImplementedError` placeholders
@@ -255,10 +264,16 @@ and declare the spaces in `__init__`; do not copy the placeholders as a
 working implementation. To use the generic observation without conversion,
 use `IRSimGymEnv` directly rather than creating an empty wrapper class.
 
-The HPSTN project is a reference for a specialized observation adapter; see
-`src/nn/hpstn/hpstn_observation.py`. `HPSTNObservationAdapter` converts IR-Sim
-state and LiDAR into temporal features while the shared `IRSimGymEnv` retains
-ownership of the reset/step lifecycle.
+The HPSTN and RL-RAW projects serve as references for specialized observation
+adapters that plug directly into `IRSimGymEnv` without duplicating the
+simulation lifecycle:
+
+* `src/nn/hpstn/hpstn_observation.py` (`HPSTNObservationAdapter`) converts
+simulated 2D LiDAR scans into obstacle features and neighboring robot states
+(optionally perturbed via `PerceptionNoise`) into temporal features.
+* `src/nn/rlraw/rl_raw_observation.py` (`RLRAWObservationAdapter`) builds
+temporal stacks of raw 2D LiDAR range scans directly from the robot's
+sensor.
 
 ## 3. Organize an RL Project
 
@@ -274,6 +289,7 @@ projects/MyRL_proj/
     README.md
     entry.py            # inference/visualization in IR-Sim
     entryGym.py         # RL training
+
 ```
 
 Not every project needs all of these files or classes; choose the modules the
@@ -298,6 +314,7 @@ class MyPolicy:
     @classmethod
     def load(cls, path, *, device):
         """Reconstruct the policy and load its checkpoint."""
+
 ```
 
 The return value of `act()` must fit `env.action_space`. Before implementing
@@ -326,6 +343,7 @@ class MyTrainer:
         initial_checkpoint: str | Path | None = None,
     ) -> Path:
         """Train, save a checkpoint, and return its path."""
+
 ```
 
 The trainer may accept algorithm-specific arguments such as `rollout_steps`,
@@ -340,10 +358,10 @@ leave a window or simulation open.
 The training entrypoint should:
 
 1. Expose CLI arguments for the world path, seed, training steps, algorithm
-   configuration, and output directory.
+configuration, and output directory.
 2. Resolve the YAML path and validate inputs before creating the environment.
 3. Create the environment (generic or specialized adapter), policy, and
-   trainer.
+trainer.
 4. Run `trainer.train(...)` and save the configuration/checkpoint.
 5. Close the environment in a `finally` block.
 
@@ -351,6 +369,7 @@ Example of the intended usage once the project has been implemented:
 
 ```powershell
 python projects\MyRL_proj\entryGym.py --world environments\teste\homo\circular\holonomic\objects\none\homo_env_2.yaml --total-steps 500000 --seed 7
+
 ```
 
 Using `--world` for an arbitrary YAML path is a recommended convention;
@@ -370,6 +389,7 @@ for _ in range(args.max_steps):
     observation, reward, terminated, truncated, info = env.step(action)
     if terminated or truncated:
         break
+
 ```
 
 Provide arguments for the checkpoint, YAML file, seed, maximum steps, and
@@ -379,30 +399,34 @@ environment in a `finally` block.
 ## 4. Create and Use Scenarios
 
 Reusable worlds belong in `environments/`, not in algorithm code. Store
-benchmark worlds in `environments/benchmark/worlds/` and test YAMLs under
-`environments/teste/<homo|heter>/<layout>/`, followed by kinematics and object
-type. First inspect a similar
-scenario to preserve the schema accepted by the installed IR-Sim version.
+benchmark worlds in `environments/benchmark/cenario1/` through `cenario6/`
+(or `environments/benchmark/worlds/` for standalone paper layouts) and test
+YAMLs under `environments/teste/<homo|heter>/<layout>/`, followed by kinematics
+and object type. First inspect a similar scenario to preserve the schema
+accepted by the installed IR-Sim version.
 
 When creating a YAML file:
 
 1. Define the world dimensions, origin, and `step_time`.
 2. Configure robot count, dimensions, kinematics, velocity limits, initial
-   distribution, and goals.
-3. Configure static/dynamic obstacles and any required sensors.
+distribution, and goals.
+3. Configure static/dynamic obstacles and any required sensors (such as
+`lidar2d` with sensor noise parameters for `_low`, `_medium`, and `_high`
+benchmark variants).
 4. Ensure start positions, goals, and obstacles make sense and do not create
-   a trivial or impossible episode.
+a trivial or impossible episode.
 5. Preview the layout without a controller:
+```powershell
+python projects\basic_proj\entry.py --list
 
-   ```powershell
-   python projects\basic_proj\entry.py --list
-   ```
+```
 
-   To add the YAML to this entrypoint's preview list, register it in the
-   `SCENARIOS` dictionary in `projects\basic_proj\entry.py`, or create a
-   preview runner that passes the path directly to `irsim.make(...)`.
+
+To add the YAML to this entrypoint's preview list, register it in the
+`SCENARIOS` dictionary in `projects\basic_proj\entry.py`, or create a
+preview runner that passes the path directly to `irsim.make(...)`.
 6. Pass the YAML path to your `entryGym.py` using `--world`; there is no need
-   to copy the world into the project.
+to copy the world into the project.
 
 Use IR-Sim's random distributions in the YAML to vary initial robot or
 obstacle positions between episodes. Pass a seed to `reset(seed=...)` for
@@ -424,34 +448,51 @@ A single policy can accept multiple scenarios with different entity counts
 only if its observation/action contract keeps dimensions compatible. Common
 options include:
 
-- use `spaces.Sequence`/padding masks and a network that supports variable-size
-  sets, or define maximum counts and pad to fixed shapes;
-- train a separate policy/checkpoint for each count configuration;
-- restrict training to worlds with the same dimensions.
+* use `spaces.Sequence`/padding masks and a network that supports variable-size
+sets, or define maximum counts and pad to fixed shapes;
+* train a separate policy/checkpoint for each count configuration;
+* restrict training to worlds with the same dimensions.
 
 If using padding, include masks to distinguish real entities from padding
 values, and apply the same rules during data collection, training, and
 inference. In addition to entity counts, verify that kinematics, action
 limits, feature scales, sensors, and observation semantics are compatible
-with the checkpoint. In particular, the current HPSTN adapter has its own
-requirements and does not automatically support every YAML that the generic
-adapter can load.
+with the checkpoint. In particular, specialized adapters such as
+`HPSTNObservationAdapter` and `RLRAWObservationAdapter` enforce their own
+sensor and kinematics requirements and do not automatically support every YAML
+that the generic adapter can load.
 
 ## 5. Validate and Document the Environment
 
 Before starting a long training run:
 
-- run a short episode and check shapes, `dtype`, action limits, finite rewards,
-  and termination conditions;
-- run `gymnasium.utils.env_checker.check_env` on the specialized wrapper;
-- verify that `reset(seed=...)` is reproducible and `close()` shuts down the
-  window/IR-Sim;
-- test checkpoint loading in `entry.py` with the same observation/action
-  contract used during training;
-- keep `entry.py` and `entryGym.py` on the same environment/adapter
-  implementation to avoid duplicating state conversion.
+* run a short episode and check shapes, `dtype`, action limits, finite rewards,
+and termination conditions;
+* run `gymnasium.utils.env_checker.check_env` on the specialized wrapper;
+* verify that `reset(seed=...)` is reproducible and `close()` shuts down the
+window/IR-Sim;
+* test checkpoint loading in `entry.py` with the same observation/action
+contract used during training;
+* keep `entry.py` and `entryGym.py` on the same environment/adapter
+implementation to avoid duplicating state conversion.
+
+## 6. Register a Method in the Benchmark Runner
+
+To include a new planner or trained policy in automated multi-scenario
+evaluations (`src/bench/benchmark.py`):
+
+1. Implement a controller wrapper exposing `act(sim, observation) -> np.ndarray`
+(shape `(N, 2)`) and `reset() -> None`, and register it with
+`register_method("my_method", factory)` in `src/bench/controllers.py`.
+2. If the method relies on inter-agent state communication (positions/velocities
+of neighboring robots or dynamic obstacles), accept `options.get("perception")`
+(`PerceptionNoise` from `src/bench/perception.py`), reset it per episode
+seed via `set_episode_seed(seed)`, and add `"my_method"` to
+`PERCEPTION_WIRED` in `src/bench/controllers.py`. Ground-truth collision and
+clearance metrics in `MetricCollector` remain unaffected by perception
+noise.
 
 Add `projects/<MyRL_proj>/README.md` describing the algorithm, dependencies,
 observation/action formats, scenario, training and inference commands,
 checkpoint format/location, and known limitations. Update the root
-`README.md` to include the new project.
+`README.md` and `src/bench/README.md` to include the new method.

@@ -15,6 +15,17 @@ class Controller(Protocol):
 
 
 ControllerFactory = Callable[[Any, dict[str, Any]], Controller]
+
+# Métodos de nível agente que já recebem percepção ruidosa (src/bench/perception.py).
+PERCEPTION_WIRED = frozenset({
+    "avocado", "vo", "orca", "rvo", "sorca", "nhorca", "hpstn"
+})
+
+
+def _is_dynamic_obstacle(obstacle: Any, velocity: np.ndarray) -> bool:
+    kinematics = getattr(obstacle, "kinematics", None)
+    return (kinematics not in (None, "static")) or bool(np.linalg.norm(velocity) > 1e-6)
+
 _METHODS: dict[str, ControllerFactory] = {}
 
 
@@ -46,8 +57,6 @@ def create_controller(name: str, env: Any, options: dict[str, Any]) -> Controlle
 
 
 class AdapterController:
-    """Use a planner supported by the repository's IRSimAdapter."""
-
     def __init__(
         self,
         planner: Any,
@@ -55,21 +64,31 @@ class AdapterController:
         *,
         safety_margin: float,
         arrival_threshold: float = 0.1,
+        perception: Any = None,
     ) -> None:
         from src.adapter import IRSimAdapter
 
+        self.perception = perception
+        self._episode_seed = 0
         self.adapter = IRSimAdapter(
             planner=planner,
             mode=mode,
             safety_margin=safety_margin,
             arrival_threshold=arrival_threshold,
+            perception=perception,
         )
+
+    def set_episode_seed(self, seed: int) -> None:
+        self._episode_seed = int(seed)
 
     def act(self, sim: Any, observation: dict[str, np.ndarray]) -> np.ndarray:
         return self.adapter.act(sim, observation)
 
     def reset(self) -> None:
+        if self.perception is not None:
+            self.perception.reset(self._episode_seed)
         self.adapter.reset()
+
 
 class ObservationController:
     """Adapt policies whose act method accepts only a Gymnasium observation."""
@@ -110,6 +129,11 @@ class VOController:
             n_samples=int(options.get("n_samples", 30)),
         )
         self.safety_margin = float(options.get("safety_margin", 0.1))
+        self.perception = options.get("perception")
+        self._episode_seed = 0
+
+    def set_episode_seed(self, seed: int) -> None:
+        self._episode_seed = int(seed)
 
     def act(self, sim: Any, observation: dict[str, np.ndarray]) -> np.ndarray:
         del observation
@@ -136,22 +160,60 @@ class VOController:
                 }
             )
 
-        commands = np.zeros((len(robot_list), 2), dtype=np.float64)
-        for robot_id in range(len(robot_list)):
-            other_agents = [
-                {
-                    "pos": positions[other_id],
-                    "v": velocities[other_id],
-                    "radius": radii[other_id],
-                }
-                for other_id in range(len(robot_list))
-                if other_id != robot_id
-            ]
+        # Percepção ruidosa: só robôs e obstáculos dinâmicos; a pose própria é exata.
+        n_robots = len(robot_list)
+        dyn_idx = [
+            k
+            for k, obstacle in enumerate(sim.obstacle_list)
+            if _is_dynamic_obstacle(obstacle, np.asarray(obstacles[k]["v"], dtype=np.float64))
+        ]
+        view_pos = view_vel = None
+        if self.perception is not None and self.perception.enabled:
+            ent_pos = np.array(
+                [*positions, *[obstacles[k]["pos"] for k in dyn_idx]], dtype=np.float64
+            ).reshape(-1, 2)
+            ent_vel = np.array(
+                [*velocities, *[obstacles[k]["v"] for k in dyn_idx]], dtype=np.float64
+            ).reshape(-1, 2)
+            view_pos, view_vel = self.perception.observe_per_observer(
+                ent_pos, ent_vel, n_robots
+            )
+
+        commands = np.zeros((n_robots, 2), dtype=np.float64)
+        for robot_id in range(n_robots):
+            if view_pos is None:
+                other_agents = [
+                    {
+                        "pos": positions[other_id],
+                        "v": velocities[other_id],
+                        "radius": radii[other_id],
+                    }
+                    for other_id in range(n_robots)
+                    if other_id != robot_id
+                ]
+                visible_obstacles = obstacles
+            else:
+                other_agents = [
+                    {
+                        "pos": view_pos[robot_id, other_id],
+                        "v": view_vel[robot_id, other_id],
+                        "radius": radii[other_id],
+                    }
+                    for other_id in range(n_robots)
+                    if other_id != robot_id
+                ]
+                visible_obstacles = list(obstacles)
+                for j, k in enumerate(dyn_idx):
+                    visible_obstacles[k] = {
+                        **obstacles[k],
+                        "pos": view_pos[robot_id, n_robots + j],
+                        "v": view_vel[robot_id, n_robots + j],
+                    }
             world_velocity = self.planner.select_velocity(
                 positions[robot_id],
                 velocities[robot_id],
                 radii[robot_id],
-                [*other_agents, *obstacles],
+                [*other_agents, *visible_obstacles],
                 goals[robot_id],
             )
             commands[robot_id] = geometry._world_velocity_to_command(
@@ -161,7 +223,8 @@ class VOController:
         return commands
 
     def reset(self) -> None:
-        pass
+        if self.perception is not None:
+            self.perception.reset(self._episode_seed)
 
 
 class DWAController:
@@ -193,18 +256,23 @@ class DWAController:
 
 
 class HPSTNController:
-    """Adapt pretrained HPSTN actions to the benchmark's native commands."""
-
     def __init__(self, env: Any, options: dict[str, Any]) -> None:
+        del env
         self.policy = options["policy"]
+        self.perception = options.get("perception")
+        self._episode_seed = 0
+
+    def set_episode_seed(self, seed: int) -> None:
+        self._episode_seed = int(seed)
 
     def act(self, sim: Any, observation: dict[str, np.ndarray]) -> np.ndarray:
         normalized_actions = self.policy.act(observation)
         return self.policy.native_actions(sim, normalized_actions)
 
     def reset(self) -> None:
-        pass
-
+        if self.perception is not None:
+            self.perception.reset(self._episode_seed)
+            
 class AVOCADOController:
     """Run the compiled AVOCADO planner for omnidirectional robot teams."""
 
@@ -242,9 +310,16 @@ class AVOCADOController:
             noise_scale=float(options.get("noise_scale", 0.02)),
         )
         self._initialized = False
+        self.perception = options.get("perception")
+        self._episode_seed = 0
+
+    def set_episode_seed(self, seed: int) -> None:
+        self._episode_seed = int(seed)
 
     def reset(self) -> None:
-        self.planner.reset()
+        self.planner.reset(self._episode_seed)
+        if self.perception is not None:
+            self.perception.reset(self._episode_seed)
         self._initialized = False
 
     def _split_obstacles(
@@ -306,6 +381,22 @@ class AVOCADOController:
         )
 
         static_polygons, static_circles, dynamic_obstacles = self._split_obstacles(sim)
+
+        # Percepção ruidosa (visão global única: o AVOCADO tem um simulador conjunto).
+        if self.perception is not None and self.perception.enabled:
+            n = len(robots)
+            ent_pos = np.array(
+                [*positions, *[d[0] for d in dynamic_obstacles]], dtype=np.float64
+            ).reshape(-1, 2)
+            ent_vel = np.array(
+                [*velocities, *[d[1] for d in dynamic_obstacles]], dtype=np.float64
+            ).reshape(-1, 2)
+            seen_pos, seen_vel = self.perception.observe_shared(ent_pos, ent_vel)
+            positions, velocities = seen_pos[:n], seen_vel[:n]
+            dynamic_obstacles = [
+                (seen_pos[n + k], seen_vel[n + k], d[2])
+                for k, d in enumerate(dynamic_obstacles)
+            ]
 
         if not self._initialized:
             self.planner.init_episode(

@@ -25,12 +25,14 @@ class IRSimAdapter:
         arrival_threshold=0.1,
         default_radius=0.3,
         mode=Mode.OMNI,
+        perception: Any = None,
     ):
         self.planner = planner
         self.safety_margin = safety_margin
         self.arrival_threshold = arrival_threshold
         self.default_radius = default_radius
         self.mode = mode
+        self.perception = perception
 
         self.current_velocities = None
         self.current_wheels = None
@@ -385,17 +387,58 @@ class IRSimAdapter:
                 else:
                     all_arrived = False
 
+        # --- Noisy inter-agent perception (communication) -------------
+        n_robots = len(robot_list)
+        view_pos = view_vel = None
+        if n_robots > 0 and self.perception is not None and self.perception.enabled:
+            if self.mode in (Mode.OMNI, Mode.RVO):
+                true_velocities = np.array(
+                    [self._extract_world_velocity(r) for r in robot_list],
+                    dtype=np.float64,
+                )
+            else:
+                v_lin = np.array(
+                    [
+                        float(getattr(r, "linear_velocity", 0.0) or 0.0)
+                        for r in robot_list
+                    ],
+                    dtype=np.float64,
+                )
+                true_velocities = np.stack(
+                    [v_lin * np.cos(thetas), v_lin * np.sin(thetas)],
+                    axis=1,
+                )
+            view_pos, view_vel = self.perception.observe_per_observer(
+                positions, true_velocities, n_robots
+            )
+
         # --- Dispatch by mode ---------------------------------------
         if self.mode in (Mode.OMNI, Mode.RVO):
-            new_velocities = self.planner.compute_velocities(
-                positions=positions,
-                velocities=self.current_velocities,
-                goals=goals,
-                radii=radii,
-                static_pos=self.static_pos,
-                static_radii=self.static_radii,
-                static_lines=self.static_lines,
-            )
+            if view_pos is None:
+                new_velocities = self.planner.compute_velocities(
+                    positions=positions,
+                    velocities=self.current_velocities,
+                    goals=goals,
+                    radii=radii,
+                    static_pos=self.static_pos,
+                    static_radii=self.static_radii,
+                    static_lines=self.static_lines,
+                )
+            else:
+                new_velocities = np.zeros_like(self.current_velocities)
+                for i in range(n_robots):
+                    vel_i = view_vel[i].copy()
+                    vel_i[i] = self.current_velocities[i]
+                    res_i = self.planner.compute_velocities(
+                        positions=view_pos[i],
+                        velocities=vel_i,
+                        goals=goals,
+                        radii=radii,
+                        static_pos=self.static_pos,
+                        static_radii=self.static_radii,
+                        static_lines=self.static_lines,
+                    )
+                    new_velocities[i] = res_i[i]
             self.current_velocities = new_velocities.copy()
             actions = []
             for robot, velocity in zip(robot_list, new_velocities):
@@ -411,16 +454,40 @@ class IRSimAdapter:
             return actions, all_arrived
 
         else:
-            wheel_cmds = self.planner.compute_wheel_velocities(
-                positions=positions,
-                thetas=thetas,
-                wheel_velocities=self.current_wheels,
-                goals=goal_eff,
-                radii=radii,
-                static_pos=self.static_pos,
-                static_radii=self.static_radii,
-                static_lines=self.static_lines,
-            )
+            if view_pos is None:
+                wheel_cmds = self.planner.compute_wheel_velocities(
+                    positions=positions,
+                    thetas=thetas,
+                    wheel_velocities=self.current_wheels,
+                    goals=goal_eff,
+                    radii=radii,
+                    static_pos=self.static_pos,
+                    static_radii=self.static_radii,
+                    static_lines=self.static_lines,
+                )
+            else:
+                wheel_cmds = np.zeros_like(self.current_wheels)
+                cos_th, sin_th = np.cos(thetas), np.sin(thetas)
+                for i in range(n_robots):
+                    wheels_i = self.current_wheels.copy()
+                    for j in range(n_robots):
+                        if j != i:
+                            v_proj = float(
+                                view_vel[i, j, 0] * cos_th[j]
+                                + view_vel[i, j, 1] * sin_th[j]
+                            )
+                            wheels_i[j] = [v_proj, v_proj]
+                    res_i = self.planner.compute_wheel_velocities(
+                        positions=view_pos[i],
+                        thetas=thetas,
+                        wheel_velocities=wheels_i,
+                        goals=goal_eff,
+                        radii=radii,
+                        static_pos=self.static_pos,
+                        static_radii=self.static_radii,
+                        static_lines=self.static_lines,
+                    )
+                    wheel_cmds[i] = res_i[i]
 
             L = getattr(self.planner, "wheel_base", None)
             if L is None:

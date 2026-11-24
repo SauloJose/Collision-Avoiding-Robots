@@ -18,7 +18,7 @@ class PyAVOCADO:
         dt: float = 0.1,
         v_max: float = 1.5,
         neighbor_dist: float = 10.0,
-        max_neighbors: int = 10,
+        max_neighbors: int = 14,
         time_horizon: float = 2.0,
         time_horizon_obst: float = 4.0,
         default_radius: float = 0.3,

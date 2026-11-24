@@ -86,6 +86,8 @@ HOLONOMIC_METHODS = {"orca", "rvo", "vo", "avocado"}
 NON_HOLONOMIC_METHODS = {"sorca", "nhorca", "dwa"}
 # Métodos baseados em redes neurais: só estes usam --device (CPU/GPU).
 DRL_METHODS = {"hpstn", "rlrvo", "rlraw"}
+# Métodos que não usam LiDAR: o LiDAR não é desenhado no --render por padrão.
+NO_LIDAR_METHODS = {"orca", "nhorca", "avocado", "rlrvo"}
 # Inferências descartadas antes de medir o tempo de decisão (aquecimento).
 WARMUP_STEPS = 5
 
@@ -111,6 +113,7 @@ class BenchmarkConfig:
     output_path: Path | None = None
     stop_on_collision: bool = False
     device: str = "cpu"
+    show_lidar: bool | None = None 
     # --cenario N: usa os cenários do ambiente N adequados ao tipo do método.
     cenarios: tuple[int, ...] | None = None
     # Percepção ruidosa dos métodos de nível agente (não toca no env).
@@ -119,7 +122,9 @@ class BenchmarkConfig:
     perception_vel_alpha: float = DEFAULT_VEL_ALPHA
 
     def __post_init__(self) -> None:
-        self.method = self.method.strip().lower()
+        self.method = self.method.strip().lower()  
+        if self.show_lidar is None:
+            self.show_lidar = self.method not in NO_LIDAR_METHODS
         if self.cenarios is not None:
             if self.scenarios is not None:
                 raise ValueError("Use --cenario ou --scenarios, não os dois.")
@@ -616,6 +621,30 @@ def _sync_device(device: str) -> None:
 
         torch.cuda.synchronize(torch.device(device))
 
+def _set_lidar_visibility(env: IRSimGymEnv, show: bool) -> None:
+    """Liga/desliga só o DESENHO do LiDAR; a leitura do sensor continua ativa."""
+    for robot in getattr(env.sim, "robot_list", []):
+        if hasattr(robot, "show_sensor"):
+            robot.show_sensor = show
+        if isinstance(getattr(robot, "plot_kwargs", None), dict):
+            robot.plot_kwargs["show_sensor"] = show
+
+        sensors = list(getattr(robot, "sensors", []) or [])
+        lidar = getattr(robot, "lidar", None)
+        if lidar is not None and lidar not in sensors:
+            sensors.append(lidar)
+
+        for sensor in sensors:
+            if hasattr(sensor, "show"):
+                sensor.show = show
+            for name in ("plot_patch_list", "plot_line_list", "plot_text_list"):
+                for artist in getattr(sensor, name, []) or []:
+                    if hasattr(artist, "set_visible"):
+                        artist.set_visible(show)
+            for name in ("laser_LineCollection", "lidar_line", "lidar_patch"):
+                artist = getattr(sensor, name, None)
+                if hasattr(artist, "set_visible"):
+                    artist.set_visible(show)
 
 class BenchmarkRunner:
     def __init__(self, config: BenchmarkConfig) -> None:
@@ -795,6 +824,8 @@ class BenchmarkRunner:
                 if perception is not None:
                     perception.reset(seed)
                 observation, _ = env.reset(seed=seed)
+                if self.config.render:
+                    _set_lidar_visibility(env, bool(self.config.show_lidar))
                 if controller is None:
                     controller = create_controller(self.config.method, env, options)
                 set_episode_seed = getattr(controller, "set_episode_seed", None)
@@ -894,6 +925,15 @@ def _parse_args() -> list[BenchmarkConfig]:
             "Scenario shortcuts (env1, H_env2..H_env5, NH_env2..NH_env5, "
             "NO_env2, NO_NH_env2, env6; variantes com ruído de lidar: "
             "H_env5_low/_medium/_high, NH_env5_low/_medium/_high) or YAML paths."
+        ),
+    )
+    parser.add_argument(
+        "--show-lidar",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help=(
+            "Desenha o LiDAR no --render. Padrão: desligado para orca, nhorca, "
+            "avocado e rlrvo; ligado para os demais métodos."
         ),
     )
     parser.add_argument(
@@ -1005,6 +1045,7 @@ def _parse_args() -> list[BenchmarkConfig]:
                     perception=args.perception == "auto",
                     perception_pos_std=args.perception_pos_std,
                     perception_vel_alpha=args.perception_vel_alpha,
+                    show_lidar=args.show_lidar,
                 )
             )
     except ValueError as exc:

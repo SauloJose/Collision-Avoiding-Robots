@@ -54,11 +54,23 @@ BENCHMARK_DIR = ROOT_DIR / "environments" / "benchmark"
 NOISE_LEVELS = ("low", "medium", "high")
 _NOISE_SUFFIX_RE = re.compile(r"_(?:" + "|".join(NOISE_LEVELS) + r")$")
 
-# Aceita "envN", "H_envN", "NH_envN", "NO_envN", "NO_NH_envN" (N em 1..6),
-# opcionalmente seguidos de "_low", "_medium" ou "_high" (ex.: "NH_env5_high").
+# Aceita "envN", "H_envN", "NH_envN", "NO_envN", "NO_NH_envN" (N em 1..6);
+# "H1_env1", "NH1_env1", "E1_env1" (variantes de heterogeneidade do cenário 1, 10 robôs);
+# "H_R<n>_env0" / "NH_R<n>_env0" (circular com objetos, n robôs, só omni / só diferencial) e
+# "NO_H_R<n>_env0" / "NO_NH_R<n>_env0" (o mesmo, sem objetos).
+# Todos opcionalmente seguidos de "_low", "_medium" ou "_high" (ex.: "NH_env5_high").
 SCENARIO_PATTERN = re.compile(
-    r"^(?:NO_)?(?:H_|NH_)?env([1-6])(?:_(?:" + "|".join(NOISE_LEVELS) + r"))?$"
+    r"^(?:"
+    r"(?:NO_)?(?:H_|NH_)?env([1-6])"  # grupo 1: família envN clássica
+    r"|(?:H1_|NH1_|E1_)env(1)"  # grupo 2: variantes do cenário 1
+    r"|(?:NO_)?(?:H_|NH_)R\d+_env(0)"  # grupo 3: circulares do cenário 0
+    r")(?:_(?:" + "|".join(NOISE_LEVELS) + r"))?$"
 )
+
+
+def _env_number(match: re.Match[str]) -> int:
+    """Número do ambiente (0-6) de um nome que casou com SCENARIO_PATTERN."""
+    return int(next(g for g in match.groups() if g))
 
 
 def _noisy(base: str) -> tuple[str, ...]:
@@ -66,8 +78,32 @@ def _noisy(base: str) -> tuple[str, ...]:
     return tuple(f"{base}_{level}" for level in NOISE_LEVELS)
 
 
+# Cenário 0: circular com nº de robôs variável, robôs homogêneos.
+#   com objetos: 6, 8, 10, 14 robôs; sem objetos (NO_): 4, 6, 8, 10 robôs.
+# Cenário 1: 10 robôs fixos com objetos; env1 (2 tipos de heterogeneidade),
+#   H1_env1 (só omni), NH1_env1 (só diferencial), E1_env1 (só círculos).
+OBJ_COUNTS = (6, 8, 10, 14)
+NO_OBJ_COUNTS = (4, 6, 8, 10)
+
+
+def _circular_env0(prefix: str) -> tuple[str, ...]:
+    """Cenário 0 de um tipo de cinemática ('H' ou 'NH'): sem objetos e com objetos."""
+    return (
+        *(f"NO_{prefix}_R{n}_env0" for n in NO_OBJ_COUNTS),
+        *(f"{prefix}_R{n}_env0" for n in OBJ_COUNTS),
+    )
+
+
+# Cenários de cinemática mista: valem para qualquer método (via --cenario 1).
+MIXED_SCENARIOS = ("env1", "E1_env1")
+
 DEFAULT_SCENARIOS = (
+    *_circular_env0("H"),
+    *_circular_env0("NH"),
     "env1",
+    "H1_env1",
+    "NH1_env1",
+    "E1_env1",
     "H_env2",
     "NH_env2",
     "NO_NH_env2",
@@ -120,6 +156,8 @@ class BenchmarkConfig:
     perception: bool = True
     perception_pos_std: float | None = None  # None -> padrão do nível do cenário
     perception_vel_alpha: float = DEFAULT_VEL_ALPHA
+    # Adaptador de comando holonômico<->diferencial (só no cenário 1 de cinemática mista).
+    mixed_adapter: bool = True
 
     def __post_init__(self) -> None:
         self.method = self.method.strip().lower()  
@@ -184,6 +222,8 @@ class BenchmarkConfig:
             run_tag += f"_pstd{self.perception_pos_std:g}"
         if not self.perception:
             run_tag += "_semperc"
+        if not self.mixed_adapter:
+            run_tag += "_semadapt"
         if self.output_path is None:
             self.output_path = Path(
                 f"output_dir/BENCHMARK/{self.method}/results_{self.method}{run_tag}.json"
@@ -277,6 +317,8 @@ def default_scenarios_for_method(method: str) -> tuple[str, ...]:
     normalized = method.strip().lower()
     if normalized in HOLONOMIC_METHODS:
         return (
+            *_circular_env0("H"),
+            "H1_env1",
             "NO_env2",
             "H_env2",
             "H_env3",
@@ -286,6 +328,8 @@ def default_scenarios_for_method(method: str) -> tuple[str, ...]:
         )
     if normalized in NON_HOLONOMIC_METHODS or normalized in DRL_METHODS:
         return (
+            *_circular_env0("NH"),
+            "NH1_env1",
             "NO_NH_env2",
             "NH_env2",
             "NH_env3",
@@ -303,16 +347,17 @@ def scenarios_for_cenarios(method: str, cenarios: tuple[int, ...]) -> tuple[str,
     DRL: NO_NH_env2/NH_envN...), então o tipo de cinemática é respeitado e as
     variantes _low/_medium/_high entram juntas.
     """
-    pool = default_scenarios_for_method(method)
+    # Cenários de cinemática mista (env1, E1_env1) valem para qualquer método.
+    pool = (*default_scenarios_for_method(method), *MIXED_SCENARIOS)
     selected: list[str] = []
     for n in cenarios:
         matches = [
             s
             for s in pool
-            if (m := SCENARIO_PATTERN.fullmatch(s)) is not None and int(m.group(1)) == n
+            if (m := SCENARIO_PATTERN.fullmatch(s)) is not None and _env_number(m) == n
         ]
         if not matches:
-            available = sorted({int(m.group(1)) for s in pool if (m := SCENARIO_PATTERN.fullmatch(s))})
+            available = sorted({_env_number(m) for s in pool if (m := SCENARIO_PATTERN.fullmatch(s))})
             raise ValueError(
                 f"O método '{method}' não tem cenários do ambiente {n} na lista padrão "
                 f"(disponíveis: {available}). Use --scenarios para escolher o YAML."
@@ -646,6 +691,110 @@ def _set_lidar_visibility(env: IRSimGymEnv, show: bool) -> None:
                 if hasattr(artist, "set_visible"):
                     artist.set_visible(show)
 
+def _wrap_angle(angle: float) -> float:
+    return (angle + np.pi) % (2.0 * np.pi) - np.pi
+
+
+def _omni_uses_body_frame() -> bool:
+    """Detecta se o `omni` do IR-Sim instalado usa velocidade no referencial do corpo.
+
+    Versões antigas: [vx, vy] no mundo. Versões novas: [frente, lateral] relativo a theta.
+    Em vez de assumir a versão, aplica a própria cinemática do IR-Sim a um caso de teste.
+    """
+    try:
+        from irsim.lib.algorithm.kinematics import omni_kinematics
+
+        probe = omni_kinematics(
+            np.array([[0.0], [0.0], [np.pi / 2]]), np.array([[1.0], [0.0]]), 1.0
+        )
+        return bool(abs(float(probe[0, 0])) < 0.5)  # x não andou -> corpo
+    except Exception:  # noqa: BLE001
+        warnings.warn(
+            "Não foi possível detectar o referencial do omni; assumindo referencial do mundo.",
+            stacklevel=2,
+        )
+        return False
+
+
+class MixedKinematicsAdapter:
+    """Adapta o comando do método à cinemática de cada robô (só cenário 1, YAML misto).
+
+    * Método holonômico (orca, rvo, vo, avocado) -> robô diferencial:
+      o vetor de velocidade desejado u vira [v, w]:
+      w = erro_de_rumo / dt (limitado por vel_max) e v = |u| * max(0, cos(erro)).
+    * Método diferencial/DRL ([v, w]) -> robô omni:
+      o omni não tem guinada no simulador (theta fixo), então o rumo é emulado: theta
+      é integrado com w (e gravado no estado do robô, para o método enxergar o rumo
+      que ele próprio comandou) e a velocidade v é aplicada ao longo desse rumo.
+    * Robôs cuja cinemática já é a nativa do método passam sem alteração.
+    """
+
+    def __init__(self, sim: Any, method: str) -> None:
+        self.sim = sim
+        self.dt = float(sim.step_time)
+        self.holonomic_method = method in HOLONOMIC_METHODS
+        self.body_frame = _omni_uses_body_frame()
+
+    @staticmethod
+    def kinematics_of(sim: Any) -> list[str]:
+        return [str(getattr(r, "kinematics", "")).lower() for r in sim.robot_list]
+
+    @classmethod
+    def for_scenario(cls, sim: Any, method: str, scenario: str) -> "MixedKinematicsAdapter | None":
+        """Cria o adaptador só se: cenário 1, YAML com omni E diff, método de tipo conhecido."""
+        match = SCENARIO_PATTERN.fullmatch(scenario)
+        if match is None or _env_number(match) != 1:
+            return None
+        if method not in HOLONOMIC_METHODS | NON_HOLONOMIC_METHODS | DRL_METHODS:
+            return None
+        kinds = set(cls.kinematics_of(sim))
+        if not {"omni", "diff"} <= kinds:
+            return None
+        return cls(sim, method)
+
+    @staticmethod
+    def _limits(robot: Any) -> tuple[np.ndarray, np.ndarray]:
+        vmax = np.asarray(robot.vel_max, dtype=np.float64).reshape(-1)[:2]
+        vmin = np.asarray(robot.vel_min, dtype=np.float64).reshape(-1)[:2]
+        return vmin, vmax
+
+    def adapt(self, commands: np.ndarray) -> np.ndarray:
+        robots = list(self.sim.robot_list)
+        if commands.ndim != 2 or commands.shape[0] != len(robots) or commands.shape[1] < 2:
+            return commands
+        out = commands.copy()
+        for i, robot in enumerate(robots):
+            kind = str(getattr(robot, "kinematics", "")).lower()
+            theta = float(robot.state[2, 0])
+            if self.holonomic_method and kind == "diff":
+                out[i, :2] = self._omni_to_diff(commands[i, :2], theta, robot)
+            elif not self.holonomic_method and kind == "omni":
+                out[i, :2] = self._diff_to_omni(commands[i, :2], theta, robot)
+        return out
+
+    def _omni_to_diff(self, cmd: np.ndarray, theta: float, robot: Any) -> np.ndarray:
+        a, b = float(cmd[0]), float(cmd[1])
+        if self.body_frame:  # comando do método no corpo -> mundo
+            a, b = a * np.cos(theta) - b * np.sin(theta), a * np.sin(theta) + b * np.cos(theta)
+        speed = float(np.hypot(a, b))
+        if speed < 1e-6:
+            return np.zeros(2)
+        error = _wrap_angle(float(np.arctan2(b, a)) - theta)
+        vmin, vmax = self._limits(robot)
+        w = float(np.clip(error / self.dt, vmin[1], vmax[1]))
+        v = float(np.clip(speed * max(0.0, np.cos(error)), vmin[0], vmax[0]))
+        return np.array([v, w])
+
+    def _diff_to_omni(self, cmd: np.ndarray, theta: float, robot: Any) -> np.ndarray:
+        v, w = float(cmd[0]), float(cmd[1])
+        new_theta = _wrap_angle(theta + w * self.dt)
+        x, y = float(robot.state[0, 0]), float(robot.state[1, 0])
+        robot.set_state([x, y, new_theta])  # o método passa a ver o rumo que comandou
+        if self.body_frame:  # theta já é new_theta no passo: frente = v, lateral = 0
+            return np.array([v, 0.0])
+        return np.array([v * np.cos(new_theta), v * np.sin(new_theta)])
+
+
 class BenchmarkRunner:
     def __init__(self, config: BenchmarkConfig) -> None:
         self.config = config
@@ -657,6 +806,8 @@ class BenchmarkRunner:
         # Cache do RL-RAW: política + adaptador de observação (uma vez por execução).
         self._rlraw_policy = None
         self._rlraw_observation_adapter = None
+        # Cenários em que o adaptador de cinemática mista foi aplicado.
+        self._adapted_scenarios: set[str] = set()
 
     # ---------- HPSTN caching ----------
     def _load_hpstn(self) -> tuple[Any, Any, Any]:
@@ -753,6 +904,10 @@ class BenchmarkRunner:
                         total_time=total_time,
                     )
 
+                    for adapted in self._adapted_scenarios:
+                        if isinstance(summary.scenarios.get(adapted), dict):
+                            summary.scenarios[adapted]["kinematic_adapter"] = True
+
                     if self.config.output_path is not None:
                         output_path = Path(self.config.output_path).expanduser()
                         if not output_path.is_absolute():
@@ -808,6 +963,7 @@ class BenchmarkRunner:
         if nn_observation_adapter is not None and hasattr(nn_observation_adapter, "perception"):
             nn_observation_adapter.perception = perception
         controller = None
+        adapter: MixedKinematicsAdapter | None = None
         try:
             options = {
                 **self.config.controller_options,
@@ -828,6 +984,12 @@ class BenchmarkRunner:
                     _set_lidar_visibility(env, bool(self.config.show_lidar))
                 if controller is None:
                     controller = create_controller(self.config.method, env, options)
+                    if self.config.mixed_adapter:
+                        adapter = MixedKinematicsAdapter.for_scenario(
+                            env.sim, self.config.method, scenario
+                        )
+                        if adapter is not None:
+                            self._adapted_scenarios.add(scenario)
                 set_episode_seed = getattr(controller, "set_episode_seed", None)
                 if callable(set_episode_seed):
                     set_episode_seed(seed)
@@ -859,6 +1021,8 @@ class BenchmarkRunner:
                     collector.decision_times_ms.append(
                         (perf_counter() - started) * 1000.0
                     )
+                    if adapter is not None:
+                        commands = adapter.adapt(commands)
                     collector.record_commands(commands)
 
                     command_space = env.action_space
@@ -884,11 +1048,12 @@ def resolve_scenario(scenario: str | Path) -> Path:
     if candidate.suffix.lower() not in (".yaml", ".yml"):
         match = SCENARIO_PATTERN.fullmatch(str(candidate))
         if match:
-            # envN / H_envN / NH_envN / NO_envN / NO_NH_envN (+ _low/_medium/_high)
-            # -> cenarioN/<nome>.yaml
+            # envN / H_envN / NH_envN / NO_envN / NO_NH_envN / H1_env1 / NH1_env1 /
+            # E1_env1 / [NO_]H_R<n>_env0 / [NO_]NH_R<n>_env0 (+ _low/_medium/_high)
+            # -> cenario<N>/<nome>.yaml  (os R<n>_env0 ficam em cenario0)
             candidate = (
                 BENCHMARK_DIR
-                / f"cenario{match.group(1)}"
+                / f"cenario{_env_number(match)}"
                 / f"{candidate.name}.yaml"
             )
         else:
@@ -922,7 +1087,9 @@ def _parse_args() -> list[BenchmarkConfig]:
         nargs="+",
         default=None,
         help=(
-            "Scenario shortcuts (env1, H_env2..H_env5, NH_env2..NH_env5, "
+            "Scenario shortcuts (env1, H1_env1, NH1_env1, E1_env1, "
+            "H_R6/8/10/14_env0, NH_R6/8/10/14_env0, NO_H_R4/6/8/10_env0, "
+            "NO_NH_R4/6/8/10_env0, H_env2..H_env5, NH_env2..NH_env5, "
             "NO_env2, NO_NH_env2, env6; variantes com ruído de lidar: "
             "H_env5_low/_medium/_high, NH_env5_low/_medium/_high) or YAML paths."
         ),
@@ -980,11 +1147,11 @@ def _parse_args() -> list[BenchmarkConfig]:
         "--cenario",
         type=int,
         nargs="+",
-        choices=range(1, 7),
+        choices=range(0, 7),
         metavar="N",
         default=None,
         help=(
-            "Roda só os cenários do ambiente N (1-6), escolhendo as variantes certas "
+            "Roda só os cenários do ambiente N (0-6), escolhendo as variantes certas "
             "para o tipo do método (holonômico/diferencial), incluindo _low/_medium/_high. "
             "Exclusivo com --scenarios."
         ),
@@ -1011,6 +1178,16 @@ def _parse_args() -> list[BenchmarkConfig]:
         type=float,
         default=DEFAULT_VEL_ALPHA,
         help="Filtro exponencial da velocidade estimada (0<a<=1; 1 = sem filtro).",
+    )
+    parser.add_argument(
+        "--mixed-adapter",
+        choices=("auto", "off"),
+        default="auto",
+        help=(
+            "Cenário 1 com robôs omni e diff no mesmo YAML. 'auto' (default): adapta o "
+            "comando do método à cinemática de cada robô (holonômico->diferencial e "
+            "diferencial->omni). 'off': envia o comando sem adaptar."
+        ),
     )
     args = parser.parse_args()
 
@@ -1046,6 +1223,7 @@ def _parse_args() -> list[BenchmarkConfig]:
                     perception_pos_std=args.perception_pos_std,
                     perception_vel_alpha=args.perception_vel_alpha,
                     show_lidar=args.show_lidar,
+                    mixed_adapter=args.mixed_adapter == "auto",
                 )
             )
     except ValueError as exc:

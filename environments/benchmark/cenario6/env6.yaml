@@ -10,7 +10,7 @@ robot:
     name: r0
     shape: {name: circle, radius: 0.2}
     state: [2.0, 18.2, -1.5708]
-    goal: [2.0, 17.2, 0.0]
+    goal: [2.0, 3.5, 0.0]
     vel_max: [1.5, 1.5]
     vel_min: [-1.5, -1.5]
     color: 'g'
@@ -20,7 +20,7 @@ robot:
     name: r1
     shape: {name: rectangle, length: 0.65, width: 0.4}
     state: [7.3, 15.2, -1.7682]
-    goal: [7.1, 14.2, 0.0]
+    goal: [2.0, 3.5, 0.0]
     vel_max: [1.5, 1.5]
     vel_min: [-1.5, -1.5]
     color: 'g'
@@ -30,7 +30,7 @@ robot:
     name: r2
     shape: {name: circle, radius: 0.2}
     state: [12.5, 18.5, -1.5708]
-    goal: [12.5, 17.5, 0.0]
+    goal: [2.0, 18.2, 0.0]
     vel_max: [1.5, 1.5]
     vel_min: [0, -1.5]
     color: 'b'
@@ -40,7 +40,7 @@ robot:
     name: r3
     shape: {name: rectangle, length: 0.65, width: 0.4}
     state: [18.0, 16.3, -1.5708]
-    goal: [18.0, 15.2, 0.0]
+    goal: [3.4, 9.0, 0.0]
     vel_max: [1.5, 1.5]
     vel_min: [0, -1.5]
     color: 'b'
@@ -50,7 +50,7 @@ robot:
     name: r4
     shape: {name: rectangle, length: 0.65, width: 0.4}
     state: [3.4, 9.0, -1.5708]
-    goal: [3.4, 8.0, 0.0]
+    goal: [12.5, 18.5, 0.0]
     vel_max: [1.5, 1.5]
     vel_min: [0, -1.5]
     color: 'b'
@@ -60,7 +60,7 @@ robot:
     name: r5
     shape: {name: circle, radius: 0.2}
     state: [12.5, 8.4, -1.5708]
-    goal: [12.5, 7.3, 0.0]
+    goal: [18.0, 16.3, 0.0]
     vel_max: [1.5, 1.5]
     vel_min: [0, -1.5]
     color: 'b'
@@ -70,7 +70,7 @@ robot:
     name: r6
     shape: {name: circle, radius: 0.2}
     state: [2.0, 3.5, -1.5708]
-    goal: [2.0, 2.4, 0.0]
+    goal: [18.0, 2.0, 0.0]
     vel_max: [1.5, 1.5]
     vel_min: [-1.5, -1.5]
     color: 'g'
@@ -80,7 +80,7 @@ robot:
     name: r7
     shape: {name: rectangle, length: 0.65, width: 0.4}
     state: [18.0, 2.0, 1.5708]
-    goal: [18.0, 3.1, 0.0]
+    goal: [7.3, 15.2, 0.0]
     vel_max: [1.5, 1.5]
     vel_min: [-1.5, -1.5]
     color: 'g'

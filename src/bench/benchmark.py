@@ -55,14 +55,15 @@ NOISE_LEVELS = ("low", "medium", "high")
 _NOISE_SUFFIX_RE = re.compile(r"_(?:" + "|".join(NOISE_LEVELS) + r")$")
 
 # Aceita "envN", "H_envN", "NH_envN", "NO_envN", "NO_NH_envN" (N em 1..6);
-# "H1_env1", "NH1_env1", "E1_env1" (variantes de heterogeneidade do cenário 1, 10 robôs);
+# "H1_env1", "NH1_env1", "E1_env1", "NO_E1_env1" (variantes de heterogeneidade do cenário 1,
+# 10 robôs; NO_E1_env1 = E1_env1 sem objetos);
 # "H_R<n>_env0" / "NH_R<n>_env0" (circular com objetos, n robôs, só omni / só diferencial) e
 # "NO_H_R<n>_env0" / "NO_NH_R<n>_env0" (o mesmo, sem objetos).
 # Todos opcionalmente seguidos de "_low", "_medium" ou "_high" (ex.: "NH_env5_high").
 SCENARIO_PATTERN = re.compile(
     r"^(?:"
     r"(?:NO_)?(?:H_|NH_)?env([1-6])"  # grupo 1: família envN clássica
-    r"|(?:H1_|NH1_|E1_)env(1)"  # grupo 2: variantes do cenário 1
+    r"|(?:H1_|NH1_|E1_|NO_E1_)env(1)"  # grupo 2: variantes do cenário 1
     r"|(?:NO_)?(?:H_|NH_)R\d+_env(0)"  # grupo 3: circulares do cenário 0
     r")(?:_(?:" + "|".join(NOISE_LEVELS) + r"))?$"
 )
@@ -81,7 +82,8 @@ def _noisy(base: str) -> tuple[str, ...]:
 # Cenário 0: circular, robôs homogêneos, variando o nº de robôs (6, 8, 10, 14),
 # sem objetos (prefixo NO_) e com objetos.
 # Cenário 1: 10 robôs fixos com objetos; env1 (2 tipos de heterogeneidade),
-#   H1_env1 (só omni), NH1_env1 (só diferencial), E1_env1 (só círculos).
+#   H1_env1 (só omni), NH1_env1 (só diferencial), E1_env1 (só círculos),
+#   NO_E1_env1 (só círculos, sem objetos).
 ENV0_ROBOT_COUNTS = (6, 8, 10, 14)
 
 
@@ -94,7 +96,7 @@ def _circular_env0(prefix: str) -> tuple[str, ...]:
 
 
 # Cenários de cinemática mista: valem para qualquer método (via --cenario 1).
-MIXED_SCENARIOS = ("env1", "E1_env1")
+MIXED_SCENARIOS = ("env1", "E1_env1", "NO_E1_env1")
 
 DEFAULT_SCENARIOS = (
     *_circular_env0("H"),
@@ -103,6 +105,7 @@ DEFAULT_SCENARIOS = (
     "H1_env1",
     "NH1_env1",
     "E1_env1",
+    "NO_E1_env1",
     "H_env2",
     "NH_env2",
     "NO_NH_env2",
@@ -346,7 +349,7 @@ def scenarios_for_cenarios(method: str, cenarios: tuple[int, ...]) -> tuple[str,
     DRL: NO_NH_env2/NH_envN...), então o tipo de cinemática é respeitado e as
     variantes _low/_medium/_high entram juntas.
     """
-    # Cenários de cinemática mista (env1, E1_env1) valem para qualquer método.
+    # Cenários de cinemática mista (env1, E1_env1, NO_E1_env1) valem para qualquer método.
     pool = (*default_scenarios_for_method(method), *MIXED_SCENARIOS)
     selected: list[str] = []
     for n in cenarios:
@@ -1048,7 +1051,7 @@ def resolve_scenario(scenario: str | Path) -> Path:
         match = SCENARIO_PATTERN.fullmatch(str(candidate))
         if match:
             # envN / H_envN / NH_envN / NO_envN / NO_NH_envN / H1_env1 / NH1_env1 /
-            # E1_env1 / [NO_]H_R<n>_env0 / [NO_]NH_R<n>_env0 (+ _low/_medium/_high)
+            # E1_env1 / NO_E1_env1 / [NO_]H_R<n>_env0 / [NO_]NH_R<n>_env0 (+ _low/_medium/_high)
             # -> cenario<N>/<nome>.yaml  (os R<n>_env0 ficam em cenario0)
             candidate = (
                 BENCHMARK_DIR
@@ -1086,7 +1089,7 @@ def _parse_args() -> list[BenchmarkConfig]:
         nargs="+",
         default=None,
         help=(
-            "Scenario shortcuts (env1, H1_env1, NH1_env1, E1_env1, "
+            "Scenario shortcuts (env1, H1_env1, NH1_env1, E1_env1, NO_E1_env1, "
             "H_R6/8/10/14_env0, NH_R6/8/10/14_env0, NO_H_R6/8/10/14_env0, "
             "NO_NH_R6/8/10/14_env0, H_env2..H_env5, NH_env2..NH_env5, "
             "NO_env2, NO_NH_env2, env6; variantes com ruído de lidar: "

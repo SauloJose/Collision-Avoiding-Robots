@@ -151,6 +151,10 @@ The modules `src/sorca.py` and `src/nhorca.py` extend the base ORCA logic for di
 
 `src/avocado.py` provides Python bindings (`PyAVOCADO`) for a compiled multi-agent navigation planner designed for omnidirectional robot teams, supporting static polygons, static circles, and moving circular obstacles.
 
+### RL-RVO
+
+`src/nn/rlrvo/` contains the reusable pretrained RL-RVO policy (reinforcement-learned reciprocal velocity obstacles), its observations, and its runner. `projects/RL_RVO_proj/` runs the pretrained checkpoint in IR-Sim; there is no trainer for it.
+
 ### RL-RAW
 
 `src/nn/rlraw/` implements a pretrained deep reinforcement learning policy (`RLRAWPolicy`) and observation adapter (`RLRAWObservationAdapter`) that map temporal stacks of 2D LiDAR range scans directly to differential-drive velocity commands without relying on inter-agent state communication.
@@ -191,7 +195,7 @@ Each scenario is a YAML in `environments/benchmark/cenario<N>/`, and its name is
 | Without obstacles | `NO_H_R{6,8,10,14}_env0` | `NO_NH_R{6,8,10,14}_env0` |
 | With obstacles | `H_R{6,8,10,14}_env0` | `NH_R{6,8,10,14}_env0` |
 
-**Scenario 1 — fixed 10 robots with obstacles, testing heterogeneity.** The layout is the same in all four files; only the robot types change.
+**Scenario 1 — fixed 10 robots with obstacles, testing heterogeneity.** The layout is the same in all files; only the robot types change (and `NO_E1_env1` removes the obstacles).
 
 | Scenario | Robots |
 | --- | --- |
@@ -199,10 +203,11 @@ Each scenario is a YAML in `environments/benchmark/cenario<N>/`, and its name is
 | `H1_env1` | All omni, mixed geometries |
 | `NH1_env1` | All differential, mixed geometries |
 | `E1_env1` | All circles, mixed kinematics (omni/diff) |
+| `NO_E1_env1` | Same as `E1_env1`, without obstacles (compares mixed kinematics with and without obstacles) |
 
-`env1` and `E1_env1` are not in the default type lists; run them with `--cenario 1` or `--scenarios`.
+`env1`, `E1_env1`, and `NO_E1_env1` are not in the default type lists; run them with `--cenario 1` or `--scenarios`.
 
-**Kinematics adapter (scenario 1 only).** When a scenario of environment 1 mixes omni and differential robots in the same YAML (`env1`, `E1_env1`), the benchmark adapts the method's command to each robot: a holonomic method's velocity vector becomes `[v, ω]` for differential robots (turn toward the desired velocity, advance when aligned), and a differential/DRL method's `[v, ω]` becomes an omni velocity along an emulated heading for omni robots. Robots already using the method's native kinematics are untouched, and no adaptation is applied outside these scenarios. Use `--mixed-adapter off` to send the raw commands (the output name receives the suffix `_semadapt`); adapted scenarios are flagged with `kinematic_adapter: true` in the JSON.
+**Kinematics adapter (scenario 1 only).** When a scenario of environment 1 mixes omni and differential robots in the same YAML (`env1`, `E1_env1`, `NO_E1_env1`), the benchmark adapts the method's command to each robot: a holonomic method's velocity vector becomes `[v, ω]` for differential robots (turn toward the desired velocity, advance when aligned), and a differential/DRL method's `[v, ω]` becomes an omni velocity along an emulated heading for omni robots. Robots already using the method's native kinematics are untouched, and no adaptation is applied outside these scenarios. Use `--mixed-adapter off` to send the raw commands (the output name receives the suffix `_semadapt`); adapted scenarios are flagged with `kinematic_adapter: true` in the JSON.
 
 ```powershell
 # Circular scenario 0 (with and without obstacles), omni methods
@@ -301,6 +306,24 @@ python entry.py
 cd projects/NH-ORCA_proj
 python entry.py
 ```
+
+### AVOCADO
+
+```powershell
+cd projects/AVOCADO
+python entry.py
+```
+
+AVOCADO is the compiled planner for omnidirectional teams (`src/avocado.py`); see the [AVOCADO guide](projects/AVOCADO/README.md).
+
+### RL-RVO
+
+```powershell
+cd projects/RL_RVO_proj
+python entry.py
+```
+
+RL-RVO runs the pretrained policy from `src/nn/rlrvo/`; see the [RL-RVO guide](src/nn/rlrvo/README.md).
 
 ### DWA
 
@@ -449,6 +472,8 @@ The links below point to the original project/software repositories where availa
 | DWA | [PythonRobotics reference implementation](https://github.com/AtsushiSakai/PythonRobotics/tree/master/PathPlanning/DynamicWindowApproach) | [Fox, Burgard, and Thrun, 1997](https://doi.org/10.1109/100.580977) |
 | VO | — | [Fiorini and Shiller, “Motion Planning in Dynamic Environments Using Velocity Obstacles,” 1998](https://doi.org/10.1177/027836499801700706) |
 | RVO | [RVO2 official repository](https://github.com/snape/RVO2) | [van den Berg et al., “Reciprocal Velocity Obstacles for Real-Time Multi-Agent Navigation,” 2008](https://doi.org/10.1109/ROBOT.2008.4543489) |
+| AVOCADO | [Official AVOCADO repository](https://github.com/dmartinezbaselga/AVOCADO) | [Martinez-Baselga et al., “AVOCADO: Adaptive Optimal Collision Avoidance Driven by Opinion,” IEEE Transactions on Robotics, 2025](https://doi.org/10.1109/TRO.2025.3552350) ([arXiv:2407.00507](https://arxiv.org/abs/2407.00507)) |
+| RL-RVO | [Official RL-RVO repository](https://github.com/hanruihua/rl_rvo_nav) | [Han et al., “Reinforcement Learned Distributed Multi-Robot Navigation With Reciprocal Velocity Obstacle Shaped Rewards,” IEEE RA-L, 2022](https://doi.org/10.1109/LRA.2022.3161699) ([arXiv:2203.10229](https://arxiv.org/abs/2203.10229)) |
 | Gymnasium | [Farama Gymnasium repository](https://github.com/Farama-Foundation/Gymnasium) | [Gymnasium documentation](https://gymnasium.farama.org/) |
 
 The S-ORCA and NH-ORCA rows link to RVO2 as the upstream ORCA software, not as an implementation of those non-holonomic extensions. The linked NH-ORCA-python repository is a third-party implementation, not an official repository from the cited paper's authors. The PythonRobotics DWA example is a reference implementation and is not claimed to be the original authors' repository. The algorithms in this repository are implemented independently unless stated otherwise.

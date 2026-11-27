@@ -11,14 +11,14 @@ robot:
     shape: {name: circle, radius: 0.2}
     state: [6.0, 0.94, 1.5708]
     goal: [6.0, 11.06, 0.0]
-    vel_max: [1.5, 3.1416]
-    vel_min: [-1.5, -3.1416]
-    color: 'b'
+    vel_max: [1.5, 1.5]
+    vel_min: [-1.5, -1.5]
+    color: 'g'
     plot: {show_goal: true, show_arrow: true, goal_color: 'y', show_text: true, show_goal_text: true}
 
   - kinematics: {name: omni}
     name: r1
-    shape: {name: rectangle, length: 0.65, width: 0.4}
+    shape: {name: circle, radius: 0.2}
     state: [2.422, 2.422, 0.7854]
     goal: [9.578, 9.578, 0.0]
     vel_max: [1.5, 1.5]
@@ -38,12 +38,12 @@ robot:
 
   - kinematics: {name: omni}
     name: r3
-    shape: {name: rectangle, length: 0.65, width: 0.4}
+    shape: {name: circle, radius: 0.2}
     state: [2.422, 9.578, -0.7854]
     goal: [9.578, 2.422, 0.0]
-    vel_max: [1.5, 3.1416]
-    vel_min: [-1.5, -3.1416]
-    color: 'b'
+    vel_max: [1.5, 1.5]
+    vel_min: [-1.5, -1.5]
+    color: 'g'
     plot: {show_goal: true, show_arrow: true, goal_color: 'y', show_text: true, show_goal_text: true}
 
   - kinematics: {name: omni}
@@ -51,14 +51,14 @@ robot:
     shape: {name: circle, radius: 0.2}
     state: [6.0, 11.06, -1.5708]
     goal: [6.0, 0.94, 0.0]
-    vel_max: [1.5, 3.1416]
-    vel_min: [-1.5, -3.1416]
-    color: 'b'
+    vel_max: [1.5, 1.5]
+    vel_min: [-1.5, -1.5]
+    color: 'g'
     plot: {show_goal: true, show_arrow: true, goal_color: 'y', show_text: true, show_goal_text: true}
 
   - kinematics: {name: omni}
     name: r5
-    shape: {name: rectangle, length: 0.65, width: 0.4}
+    shape: {name: circle, radius: 0.2}
     state: [9.578, 9.578, -2.3562]
     goal: [2.422, 2.422, 0.0]
     vel_max: [1.5, 1.5]
@@ -78,10 +78,10 @@ robot:
 
   - kinematics: {name: omni}
     name: r7
-    shape: {name: rectangle, length: 0.65, width: 0.4}
+    shape: {name: circle, radius: 0.2}
     state: [9.578, 2.422, 2.3562]
     goal: [2.422, 9.578, 0.0]
-    vel_max: [1.5, 3.1416]
-    vel_min: [-1.5, -3.1416]
-    color: 'b'
+    vel_max: [1.5, 1.5]
+    vel_min: [-1.5, -1.5]
+    color: 'g'
     plot: {show_goal: true, show_arrow: true, goal_color: 'y', show_text: true, show_goal_text: true}

@@ -9,7 +9,7 @@ robot:
   - kinematics: {name: diff}
     name: r0
     shape: {name: circle, radius: 0.2}
-    state: [7.5636, 1.1877, 1.8850]
+    state: [7.5636, 1.1877, 1.885]
     goal: [4.4364, 10.8123, 0.0]
     vel_max: [1.5, 3.1416]
     vel_min: [-1.5, -3.1416]
@@ -69,7 +69,7 @@ robot:
   - kinematics: {name: omni}
     name: r6
     shape: {name: circle, radius: 0.2}
-    state: [7.5636, 10.8123, -1.8850]
+    state: [7.5636, 10.8123, -1.885]
     goal: [4.4364, 1.1877, 0.0]
     vel_max: [1.5, 1.5]
     vel_min: [-1.5, -1.5]

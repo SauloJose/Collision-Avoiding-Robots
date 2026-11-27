@@ -78,19 +78,18 @@ def _noisy(base: str) -> tuple[str, ...]:
     return tuple(f"{base}_{level}" for level in NOISE_LEVELS)
 
 
-# Cenário 0: circular com nº de robôs variável, robôs homogêneos.
-#   com objetos: 6, 8, 10, 14 robôs; sem objetos (NO_): 4, 6, 8, 10 robôs.
+# Cenário 0: circular, robôs homogêneos, variando o nº de robôs (6, 8, 10, 14),
+# sem objetos (prefixo NO_) e com objetos.
 # Cenário 1: 10 robôs fixos com objetos; env1 (2 tipos de heterogeneidade),
 #   H1_env1 (só omni), NH1_env1 (só diferencial), E1_env1 (só círculos).
-OBJ_COUNTS = (6, 8, 10, 14)
-NO_OBJ_COUNTS = (4, 6, 8, 10)
+ENV0_ROBOT_COUNTS = (6, 8, 10, 14)
 
 
 def _circular_env0(prefix: str) -> tuple[str, ...]:
     """Cenário 0 de um tipo de cinemática ('H' ou 'NH'): sem objetos e com objetos."""
     return (
-        *(f"NO_{prefix}_R{n}_env0" for n in NO_OBJ_COUNTS),
-        *(f"{prefix}_R{n}_env0" for n in OBJ_COUNTS),
+        *(f"NO_{prefix}_R{n}_env0" for n in ENV0_ROBOT_COUNTS),
+        *(f"{prefix}_R{n}_env0" for n in ENV0_ROBOT_COUNTS),
     )
 
 
@@ -1088,8 +1087,8 @@ def _parse_args() -> list[BenchmarkConfig]:
         default=None,
         help=(
             "Scenario shortcuts (env1, H1_env1, NH1_env1, E1_env1, "
-            "H_R6/8/10/14_env0, NH_R6/8/10/14_env0, NO_H_R4/6/8/10_env0, "
-            "NO_NH_R4/6/8/10_env0, H_env2..H_env5, NH_env2..NH_env5, "
+            "H_R6/8/10/14_env0, NH_R6/8/10/14_env0, NO_H_R6/8/10/14_env0, "
+            "NO_NH_R6/8/10/14_env0, H_env2..H_env5, NH_env2..NH_env5, "
             "NO_env2, NO_NH_env2, env6; variantes com ruído de lidar: "
             "H_env5_low/_medium/_high, NH_env5_low/_medium/_high) or YAML paths."
         ),

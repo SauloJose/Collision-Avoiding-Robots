@@ -56,13 +56,15 @@ _NOISE_SUFFIX_RE = re.compile(r"_(?:" + "|".join(NOISE_LEVELS) + r")$")
 
 # Aceita "envN", "H_envN", "NH_envN", "NO_envN", "NO_H_envN", "NO_NH_envN" (N em 1..6);
 # "C_env1" / "NO_C_env1" (cenário 1: todos círculos, cinemática mista, com / sem objetos);
+# "COR_env1" / "NO_COR_env1" (cenário 1: corredor do env3, cinemática e geometria mistas,
+# com / sem paredes);
 # "H_R<n>_env0" / "NH_R<n>_env0" (circular com objetos, n robôs, só omni / só diferencial) e
 # "NO_H_R<n>_env0" / "NO_NH_R<n>_env0" (o mesmo, sem objetos).
 # Todos opcionalmente seguidos de "_low", "_medium" ou "_high" (ex.: "NH_env5_high").
 SCENARIO_PATTERN = re.compile(
     r"^(?:"
     r"(?:NO_)?(?:H_|NH_)?env([1-6])"  # grupo 1: família envN clássica
-    r"|(?:NO_)?C_env(1)"  # grupo 2: cenário 1 com geometria única (círculos)
+    r"|(?:NO_)?(?:C|COR)_env(1)"  # grupo 2: cenário 1 (círculos mistos / corredor misto)
     r"|(?:NO_)?(?:H_|NH_)R\d+_env(0)"  # grupo 3: circulares do cenário 0
     r")(?:_(?:" + "|".join(NOISE_LEVELS) + r"))?$"
 )
@@ -80,12 +82,14 @@ def _noisy(base: str) -> tuple[str, ...]:
 
 # Cenário 0: circular, robôs homogêneos, variando o nº de robôs (6, 8, 10, 14),
 # sem objetos (prefixo NO_) e com objetos.
-# Cenário 1: 10 robôs fixos (mesmos estados e metas); 3 tipos de heterogeneidade, cada um
-# com objetos e sem objetos (prefixo NO_). Os objetos são os mesmos do env1.
+# Cenário 1: 14 robôs fixos em círculo (mesmos estados e metas); 3 tipos de heterogeneidade,
+# cada um com objetos e sem objetos (prefixo NO_). Os objetos são os mesmos do env1.
 #   (a) mesma cinemática, geometrias diferentes: H_env1 (só omni), NH_env1 (só diferencial);
 #   (b) mesma geometria (só círculos), cinemáticas diferentes: C_env1;
 #   (c) cinemáticas e geometrias diferentes: env1.
 # Sem objetos: NO_H_env1, NO_NH_env1, NO_C_env1, NO_env1.
+# Corredor (layout do env3, 8 robôs em 4 faixas frente a frente, cinemática e geometria
+# mistas; em cada faixa o par difere nas duas): COR_env1 (com paredes), NO_COR_env1 (sem).
 ENV0_ROBOT_COUNTS = (6, 8, 10, 14)
 
 
@@ -98,7 +102,7 @@ def _circular_env0(prefix: str) -> tuple[str, ...]:
 
 
 # Cenários de cinemática mista: valem para qualquer método (via --cenario 1).
-MIXED_SCENARIOS = ("NO_env1", "env1", "NO_C_env1", "C_env1")
+MIXED_SCENARIOS = ("NO_env1", "env1", "NO_C_env1", "C_env1", "NO_COR_env1", "COR_env1")
 
 DEFAULT_SCENARIOS = (
     *_circular_env0("H"),
@@ -439,6 +443,54 @@ def _robot_count(metrics: dict[str, Any], episodes: list[dict[str, Any]]) -> int
     return 1
 
 
+def _kinematic_violation_lines(data: dict[str, Any], method: str) -> list[str]:
+    """Linhas do relatório com as violações cinemáticas (contagem, taxa e quebra por cinemática).
+
+    Violação = comando fora de vel_min/vel_max ou acima do limite de aceleração, medido por
+    robô e por decisão (ver MetricCollector.record_commands). Em cenário de cinemática mista,
+    detalha por tipo de robô e marca qual deles recebe comando adaptado.
+    """
+    episodes = data.get("episode_results") or []
+    n_eps = int(data.get("episodes", len(episodes)))
+    kin_rate = float(data.get("kinematic_violation_rate") or 0.0)
+    total = sum(int(ep.get("kinematic_violations", 0)) for ep in episodes)
+    decisions = sum(int(ep.get("decision_count", 0)) for ep in episodes)
+    per_episode = total / n_eps if n_eps else 0.0
+    lines = [
+        f"  • Violações Cinemáticas:      {total} em {decisions} decisões "
+        f"({kin_rate * 100:.2f}%; {per_episode:.1f} por episódio)"
+    ]
+
+    kinds = list(data.get("robot_kinematics") or [])
+    if len(set(kinds)) <= 1:
+        return lines
+
+    def robot_totals(ids: list[int]) -> tuple[int, int]:
+        violations = decision_total = 0
+        for ep in episodes:
+            robots = ep.get("robots") or []
+            for i in ids:
+                if i < len(robots):
+                    violations += int(robots[i].get("kinematic_violations", 0))
+                    decision_total += int(robots[i].get("decision_count", 0))
+        return violations, decision_total
+
+    adapted_kind = "diff" if str(method).lower() in HOLONOMIC_METHODS else "omni"
+    for kind in sorted(set(kinds)):
+        ids = [i for i, k in enumerate(kinds) if k == kind]
+        violations, decision_total = robot_totals(ids)
+        rate = 100.0 * violations / decision_total if decision_total else 0.0
+        tag = "adaptado" if data.get("kinematic_adapter") and kind == adapted_kind else "nativo"
+        lines.append(
+            f"      - robôs {kind} ({tag}): {violations} em {decision_total} decisões ({rate:.2f}%)"
+        )
+    per_robot = " ".join(
+        f"r{i}[{kinds[i]}]={robot_totals([i])[0]}" for i in range(len(kinds))
+    )
+    lines.append(f"      - por robô (soma dos {n_eps} episódios): {per_robot}")
+    return lines
+
+
 def format_summary_table(summary: BenchmarkSummary) -> str:
     """Tabela resumida + detalhamento por cenário.
 
@@ -544,7 +596,7 @@ def format_summary_table(summary: BenchmarkSummary) -> str:
         output_lines.append(
             f"  • Tempo Congelamento/Robô:    {_fmt_pm(data, 'freeze_time_per_robot', 's')}"
         )
-        output_lines.append(f"  • Taxa Violação Cinemática:   {kin_rate * 100:.2f}%")
+        output_lines.extend(_kinematic_violation_lines(data, summary.method))
         output_lines.append(
             f"  • Tempo de Decisão ({device_label}):  Mediana = {median_ms} ms | "
             f"P95 = {p95_ms} ms"
@@ -786,9 +838,12 @@ class MixedKinematicsAdapter:
         if speed < 1e-6:
             return np.zeros(2)
         error = _wrap_angle(float(np.arctan2(b, a)) - theta)
-        vmin, vmax = self._limits(robot)
-        w = float(np.clip(error / self.dt, vmin[1], vmax[1]))
-        v = float(np.clip(speed * max(0.0, np.cos(error)), vmin[0], vmax[0]))
+        # Comando que realiza a velocidade desejada em um passo (alinha o rumo em dt), SEM
+        # saturar: o record_commands mede a violação cinemática sobre este comando cru
+        # (u fora de U_i), e só o env.step satura. Se o robô não consegue girar tanto em
+        # dt (|w| > w_max), isso conta como violação e o robô executa o comando saturado.
+        w = float(error / self.dt)
+        v = float(speed * max(0.0, np.cos(error)))
         return np.array([v, w])
 
     def _diff_to_omni(self, cmd: np.ndarray, theta: float, robot: Any) -> np.ndarray:
@@ -814,6 +869,7 @@ class BenchmarkRunner:
         self._rlraw_observation_adapter = None
         # Cenários em que o adaptador de cinemática mista foi aplicado.
         self._adapted_scenarios: set[str] = set()
+        self._scenario_kinematics: dict[str, list[str]] = {}
 
     # ---------- HPSTN caching ----------
     def _load_hpstn(self) -> tuple[Any, Any, Any]:
@@ -910,6 +966,10 @@ class BenchmarkRunner:
                         total_time=total_time,
                     )
 
+                    for scenario_name, kinds in self._scenario_kinematics.items():
+                        if isinstance(summary.scenarios.get(scenario_name), dict):
+                            summary.scenarios[scenario_name]["robot_kinematics"] = list(kinds)
+
                     for adapted in self._adapted_scenarios:
                         if isinstance(summary.scenarios.get(adapted), dict):
                             summary.scenarios[adapted]["kinematic_adapter"] = True
@@ -944,6 +1004,18 @@ class BenchmarkRunner:
             nn_policy, nn_observation_adapter, reward_function = self._load_hpstn()
         elif self.config.method == "rlraw":
             nn_policy, nn_observation_adapter = self._load_rlraw()
+
+        # A trava "só diferencial" do adaptador de observação (HPSTN) só é liberada no
+        # cenário 1; precisa ser definida antes do IRSimGymEnv, que chama reset(sim).
+        if nn_observation_adapter is not None and hasattr(
+            nn_observation_adapter, "allow_mixed_kinematics"
+        ):
+            _match = SCENARIO_PATTERN.fullmatch(scenario)
+            nn_observation_adapter.allow_mixed_kinematics = bool(
+                self.config.mixed_adapter
+                and _match is not None
+                and _env_number(_match) == 1
+            )
 
         env = IRSimGymEnv(
             environment_path,
@@ -986,16 +1058,25 @@ class BenchmarkRunner:
                 if perception is not None:
                     perception.reset(seed)
                 observation, _ = env.reset(seed=seed)
+                self._scenario_kinematics.setdefault(
+                    scenario, MixedKinematicsAdapter.kinematics_of(env.sim)
+                )
                 if self.config.render:
                     _set_lidar_visibility(env, bool(self.config.show_lidar))
                 if controller is None:
-                    controller = create_controller(self.config.method, env, options)
+                    # O adaptador é criado antes do controlador: só no cenário 1 misto ele
+                    # existe, e é ele que dispensa as travas de cinemática dos métodos.
                     if self.config.mixed_adapter:
                         adapter = MixedKinematicsAdapter.for_scenario(
                             env.sim, self.config.method, scenario
                         )
                         if adapter is not None:
                             self._adapted_scenarios.add(scenario)
+                    controller = create_controller(
+                        self.config.method,
+                        env,
+                        {**options, "mixed_kinematics": adapter is not None},
+                    )
                 set_episode_seed = getattr(controller, "set_episode_seed", None)
                 if callable(set_episode_seed):
                     set_episode_seed(seed)
@@ -1054,7 +1135,7 @@ def resolve_scenario(scenario: str | Path) -> Path:
     if candidate.suffix.lower() not in (".yaml", ".yml"):
         match = SCENARIO_PATTERN.fullmatch(str(candidate))
         if match:
-            # [NO_]envN / [NO_]H_envN / [NO_]NH_envN / [NO_]C_env1 / [NO_]H_R<n>_env0 / [NO_]NH_R<n>_env0 (+ _low/_medium/_high)
+            # [NO_]envN / [NO_]H_envN / [NO_]NH_envN / [NO_]C_env1 / [NO_]COR_env1 / [NO_]H_R<n>_env0 / [NO_]NH_R<n>_env0 (+ _low/_medium/_high)
             # -> cenario<N>/<nome>.yaml  (os R<n>_env0 ficam em cenario0)
             candidate = (
                 BENCHMARK_DIR
@@ -1092,7 +1173,7 @@ def _parse_args() -> list[BenchmarkConfig]:
         nargs="+",
         default=None,
         help=(
-            "Scenario shortcuts (env1, C_env1, H_env1, NH_env1, NO_env1, NO_C_env1, "
+            "Scenario shortcuts (env1, C_env1, COR_env1, H_env1, NH_env1, NO_env1, NO_C_env1, NO_COR_env1, "
             "NO_H_env1, NO_NH_env1, "
             "H_R6/8/10/14_env0, NH_R6/8/10/14_env0, NO_H_R6/8/10/14_env0, "
             "NO_NH_R6/8/10/14_env0, H_env2..H_env5, NH_env2..NH_env5, "

@@ -1,0 +1,101 @@
+world:
+  width: 8
+  height: 8
+  offset: [0, 0]
+  step_time: 0.1
+  control_mode: manual
+
+robot:
+  - kinematics: {name: diff}
+    name: r0
+    shape: {name: circle, radius: 0.2}
+    state: [1.4, 5.6, 0.0]
+    goal: [6.6, 5.6, 0.0]
+    vel_max: [1.5, 1.5]
+    vel_min: [0, -1.5]
+    color: 'b'
+    plot: {show_goal: true, show_arrow: true, goal_color: 'y', show_text: true, show_goal_text: true}
+
+  - kinematics: {name: omni}
+    name: r1
+    shape: {name: rectangle, length: 0.65, width: 0.4}
+    state: [1.4, 4.6, 0.0]
+    goal: [6.6, 4.6, 0.0]
+    vel_max: [1.5, 1.5]
+    vel_min: [-1.5, -1.5]
+    color: 'g'
+    plot: {show_goal: true, show_arrow: true, goal_color: 'y', show_text: true, show_goal_text: true}
+
+  - kinematics: {name: omni}
+    name: r2
+    shape: {name: circle, radius: 0.2}
+    state: [1.4, 3.6, 0.0]
+    goal: [6.6, 3.6, 0.0]
+    vel_max: [1.5, 1.5]
+    vel_min: [-1.5, -1.5]
+    color: 'g'
+    plot: {show_goal: true, show_arrow: true, goal_color: 'y', show_text: true, show_goal_text: true}
+
+  - kinematics: {name: diff}
+    name: r3
+    shape: {name: rectangle, length: 0.65, width: 0.4}
+    state: [1.4, 2.6, 0.0]
+    goal: [6.6, 2.6, 0.0]
+    vel_max: [1.5, 1.5]
+    vel_min: [0, -1.5]
+    color: 'b'
+    plot: {show_goal: true, show_arrow: true, goal_color: 'y', show_text: true, show_goal_text: true}
+
+  - kinematics: {name: omni}
+    name: r4
+    shape: {name: rectangle, length: 0.65, width: 0.4}
+    state: [6.6, 5.6, 3.1416]
+    goal: [1.4, 5.6, 0.0]
+    vel_max: [1.5, 1.5]
+    vel_min: [-1.5, -1.5]
+    color: 'g'
+    plot: {show_goal: true, show_arrow: true, goal_color: 'y', show_text: true, show_goal_text: true}
+
+  - kinematics: {name: diff}
+    name: r5
+    shape: {name: circle, radius: 0.2}
+    state: [6.6, 4.6, 3.1416]
+    goal: [1.4, 4.6, 0.0]
+    vel_max: [1.5, 1.5]
+    vel_min: [0, -1.5]
+    color: 'b'
+    plot: {show_goal: true, show_arrow: true, goal_color: 'y', show_text: true, show_goal_text: true}
+
+  - kinematics: {name: diff}
+    name: r6
+    shape: {name: rectangle, length: 0.65, width: 0.4}
+    state: [6.6, 3.6, 3.1416]
+    goal: [1.4, 3.6, 0.0]
+    vel_max: [1.5, 1.5]
+    vel_min: [0, -1.5]
+    color: 'b'
+    plot: {show_goal: true, show_arrow: true, goal_color: 'y', show_text: true, show_goal_text: true}
+
+  - kinematics: {name: omni}
+    name: r7
+    shape: {name: circle, radius: 0.2}
+    state: [6.6, 2.6, 3.1416]
+    goal: [1.4, 2.6, 0.0]
+    vel_max: [1.5, 1.5]
+    vel_min: [-1.5, -1.5]
+    color: 'g'
+    plot: {show_goal: true, show_arrow: true, goal_color: 'y', show_text: true, show_goal_text: true}
+
+obstacle:
+  - kinematics: {name: static}
+    shape:
+      name: polygon
+      vertices: [[-4.0, -0.02], [4.0, -0.02], [4.0, 0.02], [-4.0, 0.02]]
+    state: [4.0, 0.6, 0.0]
+    color: 'k'
+  - kinematics: {name: static}
+    shape:
+      name: polygon
+      vertices: [[-4.0, -0.02], [4.0, -0.02], [4.0, 0.02], [-4.0, 0.02]]
+    state: [4.0, 7.6, 0.0]
+    color: 'k'

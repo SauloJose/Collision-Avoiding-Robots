@@ -62,7 +62,7 @@ def create_star_vertices(cx: float, cy: float, outer_radius: float = 0.25) -> np
 
 
 def draw_custom_elements(env, ax) -> None:
-    """Desenha 'r{n}' acima do robô, 'g{n}' abaixo do robô (próximos) e a estrela no goal."""
+    """Desenha 'r{n}' acima do robô, a estrela no goal e 'g{n}' abaixo da estrela."""
     robots = getattr(env, "robot_list", []) or []
 
     if not robots and hasattr(env, "robot") and env.robot is not None:
@@ -71,14 +71,14 @@ def draw_custom_elements(env, ax) -> None:
     for idx, robot in enumerate(robots):
         robot_id = getattr(robot, "id", idx)
 
-        # --- 1. Rótulos r{n} e g{n} próximos do robô ---
+        # --- 1. Rótulo r{n} próximo do robô ---
         state = getattr(robot, "state", None)
         if state is not None:
             x = float(state[0, 0]) if getattr(state, "ndim", 1) > 1 else float(state[0])
             y = float(state[1, 0]) if getattr(state, "ndim", 1) > 1 else float(state[1])
 
             radius = float(getattr(robot, "radius", 0.25) or 0.25)
-            offset = radius + 0.08  # Mais próximo do robô
+            offset = radius + 0.08
 
             # 'r{n}' acima do robô
             ax.text(
@@ -93,26 +93,14 @@ def draw_custom_elements(env, ax) -> None:
                 zorder=10,
             )
 
-            # 'g{n}' abaixo do robô
-            ax.text(
-                x,
-                y - offset,
-                f"g{robot_id}",
-                fontsize=9,
-                fontweight="bold",
-                ha="center",
-                va="top",
-                color="black",
-                zorder=10,
-            )
-
-        # --- 2. Estrela amarela transparente (raio 0.25) na posição do goal ---
+        # --- 2. Estrela amarela transparente (raio 0.25) e rótulo g{n} na posição do goal ---
         goal = getattr(robot, "goal", None)
         if goal is not None:
             gx = float(goal[0, 0]) if getattr(goal, "ndim", 1) > 1 else float(goal[0])
             gy = float(goal[1, 0]) if getattr(goal, "ndim", 1) > 1 else float(goal[1])
 
-            star_vertices = create_star_vertices(gx, gy, outer_radius=0.25)
+            star_radius = 0.25
+            star_vertices = create_star_vertices(gx, gy, outer_radius=star_radius)
             star_patch = plt.Polygon(
                 star_vertices,
                 closed=True,
@@ -124,6 +112,19 @@ def draw_custom_elements(env, ax) -> None:
             )
             ax.add_patch(star_patch)
 
+            # 'g{n}' abaixo da estrela do goal
+            goal_offset = star_radius + 0.08
+            ax.text(
+                gx,
+                gy - goal_offset,
+                f"g{robot_id}",
+                fontsize=9,
+                fontweight="bold",
+                ha="center",
+                va="top",
+                color="black",
+                zorder=10,
+            )
 
 def resolve_output_filename(yaml_stem: str, folder_name: str) -> str:
     """Define o nome do arquivo final:

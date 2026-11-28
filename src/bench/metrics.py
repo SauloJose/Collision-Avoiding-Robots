@@ -13,6 +13,25 @@ def _vector(value: Any, size: int) -> np.ndarray:
     return np.asarray(value, dtype=np.float64).reshape(-1)[:size]
 
 
+# Tolerância numérica da violação cinemática: um comando 1e-12 acima de vel_max por
+# arredondamento de ponto flutuante não é uma violação real.
+KINEMATIC_TOLERANCE = 1e-6
+
+
+def command_outside_limits(robot: Any, command: np.ndarray) -> bool:
+    """u_i[n] fora de U_i (caixa [vel_min, vel_max] do robô), com tolerância numérica.
+
+    O comando deve ser o que o método (já convertido para a cinemática do robô, se for o
+    caso) pediu, ANTES de qualquer saturação, inclusive a do simulador.
+    """
+    low = _vector(robot.vel_min, 2)
+    high = _vector(robot.vel_max, 2)
+    return bool(
+        np.any(command < low - KINEMATIC_TOLERANCE)
+        or np.any(command > high + KINEMATIC_TOLERANCE)
+    )
+
+
 def _shape_geometry(obj: Any) -> tuple[str, Any, float]:
     state = _vector(obj.state, 3)
     radius = float(getattr(obj, "radius", 0.0))
@@ -333,9 +352,9 @@ class MetricCollector:
 
         for robot, metric, command in zip(self.sim.robot_list, self.robots, values):
             if metric.arrival_time is None:
-                low = _vector(robot.vel_min, 2)
-                high = _vector(robot.vel_max, 2)
-                violation = bool(np.any(command < low) or np.any(command > high))
+                # VC = (soma_i soma_n 1[u_i[n] not in U_i]) / (soma_i K_i): comando cru, antes
+                # de qualquer saturação; K_i conta só as decisões até o robô chegar.
+                violation = command_outside_limits(robot, command)
                 limits = self._robot_acceleration_limits(robot)
                 if metric._previous_command is not None and limits is not None:
                     violation |= bool(

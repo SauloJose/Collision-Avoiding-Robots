@@ -26,6 +26,7 @@ class IRSimAdapter:
         default_radius=0.3,
         mode=Mode.OMNI,
         perception: Any = None,
+        clip_commands: bool = True,
     ):
         self.planner = planner
         self.safety_margin = safety_margin
@@ -33,6 +34,9 @@ class IRSimAdapter:
         self.default_radius = default_radius
         self.mode = mode
         self.perception = perception
+        # False no benchmark: o comando sai cru (antes de qualquer saturação) para a
+        # violação cinemática ser medida sobre o que o método pediu; o simulador satura.
+        self.clip_commands = clip_commands
 
         self.current_velocities = None
         self.current_wheels = None
@@ -445,7 +449,11 @@ class IRSimAdapter:
                 cmd = self._world_velocity_to_command(robot, velocity)
                 vmin = getattr(robot, "vel_min", None)
                 vmax = getattr(robot, "vel_max", None)
-                if vmin is not None and vmax is not None:
+                # Robô diff num time misto (cenário 1): vel_min/vel_max são limites de
+                # [v, w], não de [frente, lateral]; o MixedKinematicsAdapter faz a conversão
+                # e o clip. Aqui só recorta quando a cinemática é a nativa do método.
+                native = str(getattr(robot, "kinematics", "omni")).lower() == "omni"
+                if self.clip_commands and native and vmin is not None and vmax is not None:
                     vmin_arr = np.asarray(vmin, dtype=np.float64).reshape(-1)[:2]
                     vmax_arr = np.asarray(vmax, dtype=np.float64).reshape(-1)[:2]
                     if vmin_arr.size == 2 and vmax_arr.size == 2:
@@ -503,6 +511,14 @@ class IRSimAdapter:
 
             actions = []
             for robot, vi, wi in zip(robot_list, v, omega):
+                if (
+                    not self.clip_commands
+                    or str(getattr(robot, "kinematics", "diff")).lower() != "diff"
+                ):
+                    # Robô omni num time misto: [v, w] sem recorte pelos limites
+                    # [frente, lateral]; o MixedKinematicsAdapter emula o rumo.
+                    actions.append(np.array([[float(vi)], [float(wi)]], dtype=np.float64))
+                    continue
                 vmin = np.asarray(
                     getattr(robot, "vel_min", [-np.inf, -np.inf]), dtype=np.float64
                 ).reshape(-1)

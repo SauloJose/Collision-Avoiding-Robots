@@ -26,6 +26,35 @@ def _is_dynamic_obstacle(obstacle: Any, velocity: np.ndarray) -> bool:
     kinematics = getattr(obstacle, "kinematics", None)
     return (kinematics not in (None, "static")) or bool(np.linalg.norm(velocity) > 1e-6)
 
+
+def _linear_speed_limit(robot: Any) -> float:
+    """Limite de velocidade linear do robô (diff: só o componente v; omni: o maior |componente|)."""
+    vel_max = np.abs(np.asarray(robot.vel_max, dtype=np.float64).reshape(-1))
+    if str(getattr(robot, "kinematics", "")).lower() == "diff":
+        return float(vel_max[0])
+    return float(np.max(vel_max))
+
+
+def _check_kinematics(
+    robots: Any, options: dict[str, Any], expected: str, name: str, label: str | None = None
+) -> None:
+    """Valida a cinemática dos robôs, exceto no cenário 1 misto.
+
+    ``options["mixed_kinematics"]`` é ligado pelo benchmark só no cenário 1 (YAML com
+    omni E diff, com o MixedKinematicsAdapter ativo). Lá a trava é dispensada, porque o
+    adaptador converte o comando do método para a cinemática de cada robô. Fora dele,
+    a trava continua valendo.
+    """
+    kinematics = {str(robot.kinematics).lower() for robot in robots}
+    if options.get("mixed_kinematics") and kinematics <= {"omni", "diff"}:
+        return
+    if not robots or kinematics != {expected}:
+        raise ValueError(
+            f"{name} supports only {label or repr(expected)} robots in this "
+            f"benchmark adapter; scenario has {sorted(kinematics)}."
+        )
+
+
 _METHODS: dict[str, ControllerFactory] = {}
 
 
@@ -76,6 +105,7 @@ class AdapterController:
             safety_margin=safety_margin,
             arrival_threshold=arrival_threshold,
             perception=perception,
+            clip_commands=False,
         )
 
     def set_episode_seed(self, seed: int) -> None:
@@ -113,15 +143,8 @@ class VOController:
         from src.vo import PyVO
 
         robots = env.sim.robot_list
-        kinematics = {robot.kinematics for robot in robots}
-        if kinematics != {"omni"}:
-            raise ValueError(
-                "VO supports only omnidirectional robots in this benchmark adapter."
-            )
-        max_speed = max(
-            float(np.max(np.abs(np.asarray(robot.vel_max, dtype=np.float64))))
-            for robot in robots
-        )
+        _check_kinematics(robots, options, "omni", "VO", "omnidirectional")
+        max_speed = max(_linear_speed_limit(robot) for robot in robots)
         self.planner = PyVO(
             dt=float(env.sim.step_time),
             v_max=max_speed,
@@ -234,10 +257,7 @@ class DWAController:
         from src.dwa import DWA
 
         robots = env.sim.robot_list
-        if not robots or any(robot.kinematics != "diff" for robot in robots):
-            raise ValueError(
-                "DWA requires a scenario containing only differential-drive robots."
-            )
+        _check_kinematics(robots, options, "diff", "DWA", "differential-drive")
         self.planner = DWA(
             sampling_interval=float(env.sim.step_time),
             arrival_threshold=float(options.get("arrival_threshold", 0.2)),
@@ -281,20 +301,12 @@ class AVOCADOController:
         from src.avocado import PyAVOCADO
 
         robots = env.sim.robot_list
-        kinematics = {robot.kinematics for robot in robots}
-        if kinematics != {"omni"}:
-            raise ValueError(
-                f"AVOCADO supports only 'omni' robots in this benchmark adapter; "
-                f"scenario has {sorted(kinematics)}."
-            )
+        _check_kinematics(robots, options, "omni", "AVOCADO")
 
         self.safety_margin = float(options.get("safety_margin", 0.1))
         self._geometry = IRSimAdapter(planner=None, safety_margin=self.safety_margin)
 
-        max_speed = max(
-            float(np.max(np.abs(np.asarray(robot.vel_max, dtype=np.float64))))
-            for robot in robots
-        )
+        max_speed = max(_linear_speed_limit(robot) for robot in robots)
         default_radius = float(self._geometry._extract_radius(robots[0]) + self.safety_margin)
 
         self.planner = PyAVOCADO(
@@ -369,7 +381,7 @@ class AVOCADOController:
             dtype=np.float64,
         )
         max_speeds = np.array(
-            [float(np.max(np.abs(np.asarray(r.vel_max, dtype=np.float64)))) for r in robots],
+            [_linear_speed_limit(r) for r in robots],
             dtype=np.float64,
         )
         goals = np.array(
@@ -435,24 +447,10 @@ def _adapter_controller(
 
     sim = env.sim
     robots = sim.robot_list
-    kinematics = {robot.kinematics for robot in robots}
-    if kinematics != {expected_kinematics}:
-        raise ValueError(
-            f"{algorithm} supports only {expected_kinematics!r} robots in this "
-            f"benchmark adapter; scenario has {sorted(kinematics)}."
-        )
+    _check_kinematics(robots, options, expected_kinematics, algorithm)
 
     dt = float(sim.step_time)
-    max_speed = max(
-        float(
-            np.max(
-                np.abs(np.asarray(robot.vel_max, dtype=np.float64).reshape(-1)[:1])
-                if expected_kinematics == "diff"
-                else np.abs(np.asarray(robot.vel_max, dtype=np.float64))
-            )
-        )
-        for robot in robots
-    )
+    max_speed = max(_linear_speed_limit(robot) for robot in robots)
     max_acceleration = float(options.get("max_acceleration", 20.5))
     common = {
         "dt": dt,
@@ -520,10 +518,9 @@ def _rlrvo_controller(env: Any, options: dict[str, Any]) -> Controller:
 
 
 def _rlraw_controller(env: Any, options: dict[str, Any]) -> Controller:
-    if any(robot.kinematics != "diff" for robot in env.sim.robot_list):
-        raise ValueError(
-            "RL-RAW requires a scenario containing only differential-drive robots."
-        )
+    _check_kinematics(
+        env.sim.robot_list, options, "diff", "RL-RAW", "differential-drive"
+    )
     return ObservationController(options["policy"])
 
 

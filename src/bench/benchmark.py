@@ -101,7 +101,9 @@ def _circular_env0(prefix: str) -> tuple[str, ...]:
     )
 
 
-# Cenários de cinemática mista: valem para qualquer método (via --cenario 1).
+# Cenários de cinemática mista (variações (b) C_env1, (c) env1 e o corredor COR_env1, com e
+# sem objetos): valem para qualquer método e entram na lista padrão de todos eles, logo
+# são rodados tanto com --cenario 1 quanto numa rodada completa / --many-methods.
 MIXED_SCENARIOS = ("NO_env1", "env1", "NO_C_env1", "C_env1", "NO_COR_env1", "COR_env1")
 
 DEFAULT_SCENARIOS = (
@@ -328,6 +330,7 @@ def default_scenarios_for_method(method: str) -> tuple[str, ...]:
             *_circular_env0("H"),
             "NO_H_env1",
             "H_env1",
+            *MIXED_SCENARIOS,
             "NO_env2",
             "H_env2",
             "H_env3",
@@ -340,6 +343,7 @@ def default_scenarios_for_method(method: str) -> tuple[str, ...]:
             *_circular_env0("NH"),
             "NO_NH_env1",
             "NH_env1",
+            *MIXED_SCENARIOS,
             "NO_NH_env2",
             "NH_env2",
             "NH_env3",
@@ -355,10 +359,11 @@ def scenarios_for_cenarios(method: str, cenarios: tuple[int, ...]) -> tuple[str,
 
     Parte da lista padrão do método (holonômico: NO_env2/H_envN...; diferencial e
     DRL: NO_NH_env2/NH_envN...), então o tipo de cinemática é respeitado e as
-    variantes _low/_medium/_high entram juntas.
+    variantes _low/_medium/_high entram juntas. Os cenários de cinemática mista do
+    cenário 1 (env1, C_env1, COR_env1 e os NO_) já fazem parte dessa lista, então
+    --cenario 1 e uma rodada completa escolhem exatamente os mesmos cenários do env1.
     """
-    # Cenários de cinemática mista (env1, C_env1 e os NO_) valem para qualquer método.
-    pool = (*default_scenarios_for_method(method), *MIXED_SCENARIOS)
+    pool = default_scenarios_for_method(method)
     selected: list[str] = []
     for n in cenarios:
         matches = [
@@ -1240,6 +1245,9 @@ def _parse_args() -> list[BenchmarkConfig]:
         help=(
             "Roda só os cenários do ambiente N (0-6), escolhendo as variantes certas "
             "para o tipo do método (holonômico/diferencial), incluindo _low/_medium/_high. "
+            "No ambiente 1: H_env1 (holonômicos) ou NH_env1 (diferencial/DRL), mais C_env1, "
+            "env1 e COR_env1, cada um com e sem objetos (NO_). A rodada padrão (sem "
+            "--cenario/--scenarios, inclusive com --many-methods) já inclui todos eles. "
             "Exclusivo com --scenarios."
         ),
     )

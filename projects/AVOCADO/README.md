@@ -8,7 +8,9 @@ The planner is the authors' C++ library (Python package `pyavocado`, sources in
 `extras/AVOCADO`), unmodified. `PyAVOCADO` in `src/avocado.py` drives it as the authors'
 scripts do, with the values of Table I of the paper: adaptive responsibility, moving obstacles
 as non-cooperative agents, and static ones as polygons. `entry.py` uses the same planner and
-parameters as the benchmark.
+parameters as the benchmark, which keeps Table I and the sensing range of 2.5 m, and replaces
+the number of neighbors, the horizons, and the direction of the preferred velocity by
+[values calibrated for circular scenarios](../../src/bench/README.md#calibrated-values-orca-and-avocado).
 
 The adaptation is only active with `const_alpha > 1` (the authors use 100). The default value
 of the library, 0.5, turns it into plain ORCA.
@@ -37,13 +39,13 @@ python projects\AVOCADO\entry.py --teste --num-robots 50 --no-render
 ```
 
 `--time-horizon`, `--time-horizon-obst`, `--neighbor-dist`, `--max-neighbors`,
-`--max-noise`, `--const-alpha`, `--v-max`, the opinion parameters (`--a`, `--b`, `--c`, `--d`,
+`--base-bias`, `--noise-scale`, `--max-noise`, `--const-alpha`, `--v-max`, the opinion parameters (`--a`, `--b`, `--c`, `--d`,
 `--kappa`, `--epsilon`, `--delta`), and `--radius-factor` change the values used in the
 benchmark; see [`src/bench/README.md`](../../src/bench/README.md#avocado-avocado).
 
 The library adds a small noise to the perceived velocities, as the paper proposes, with a
-generator that cannot be seeded: two runs with the same seed are not identical. AVOCADO does
-not require policy training.
+generator that cannot be seeded: two runs with the same seed are not identical (the angular
+noise of `--noise-scale` is seeded). AVOCADO does not require policy training.
 
 ## Original project and reference
 

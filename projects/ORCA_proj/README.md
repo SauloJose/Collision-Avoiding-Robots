@@ -7,8 +7,10 @@ the whole effort; if the program is infeasible, a 3-D program gives the velocity
 violates the constraints of the other robots the least.
 
 `PyORCA` in `src/orca.py` is a Numba port of the authors' RVO2 library, checked against the
-original C++ in `src/test_methods.py`. The parameters are the ones of the official examples;
-see [`src/bench/README.md`](../../src/bench/README.md#orca-orca).
+original C++ in `src/test_methods.py`. Its defaults are the values of the official examples;
+the benchmark and this entrypoint replace the horizons, the neighbor distance, and the
+direction of the preferred velocity by
+[values calibrated for circular scenarios](../../src/bench/README.md#calibrated-values-orca-and-avocado).
 
 ## Run
 
@@ -30,8 +32,13 @@ python projects\ORCA_proj\entry.py --congested --num-robots 20 --no-render
 ```
 
 The planner runs with the same values as in the benchmark; `--t-h`, `--t-h-obst`,
-`--d-max`, `--max-neighbors`, `--v-max`, and `--radius-factor` change them, and `--help`
-lists all the options.
+`--d-max`, `--max-neighbors`, `--base-bias`, `--noise-scale`, `--v-max`, and
+`--radius-factor` change them, and `--help` lists all the options. To run with the values of
+the official examples instead:
+
+```powershell
+python projects\ORCA_proj\entry.py --path environments\benchmark\cenario0\H_R14_env0.yaml --t-h 5 --t-h-obst 5 --d-max 15 --base-bias 0 --noise-scale 0
+```
 
 `test.py` is a separate IR-Sim object-inspection utility; it is not the ORCA
 controller test suite:

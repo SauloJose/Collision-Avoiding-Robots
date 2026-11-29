@@ -52,7 +52,7 @@ class NeighborTests(unittest.TestCase):
         rec = neighbor_features([0, 0], [1, 0], 0.4, [4, 0], [0, 0], 0.2, reciprocal=True)
         np.testing.assert_allclose(rec[:2], [0.0, 0.0])
 
-    def test_risk_follows_the_previous_action_not_the_current_velocity(self):
+    def test_risk_is_computed_for_the_given_velocity(self):
         args = ([0, 0], [1.0, 0], 0.4, [4, 0], [0, 0], 0.2)
         self.assertEqual(neighbor_features(*args, reciprocal=False, action=(-1.0, 0.0))[7], 0.0)
         rec = neighbor_features(*args, reciprocal=False, action=(1.0, 0.0))

@@ -197,8 +197,7 @@ class RLRVOPolicy:
 
     # -- planner interface -------------------------------------------------
     def reset(self):
-        """Start of an episode: the previous action is zero and the map is read again."""
-        self._last_action = np.zeros((self.n, 2))
+        """Start of an episode: the map is read again."""
         self._obstacles = None
 
     def act(self, observation) -> np.ndarray:
@@ -235,9 +234,14 @@ class RLRVOPolicy:
 
     # -- internals ---------------------------------------------------------
     def _records(self, i: int, robots, positions, velocities, obstacles: Obstacles, r_self: float):
-        """Neighbor records: robots (RVO), circles (VO) and polygon edges (lines)."""
+        """Neighbor records: robots (RVO), circles (VO) and polygon edges (lines).
+
+        The expected collision time is the one "under the current velocity", as the paper
+        defines it. The authors' code uses the last requested velocity instead.
+        """
         cfg = self.cfg
-        p, v, action = positions[i], velocities[i], self._last_action[i]
+        p, v = positions[i], velocities[i]
+        action = v
         records = []
         for j in range(self.n):
             if j != i and is_in_neighbor_region(p, positions[j], cfg.neighbor_region):
@@ -289,7 +293,6 @@ class RLRVOPolicy:
             std_factor=cfg.std_factor, deterministic=cfg.deterministic,
         )
         vn = cfg.mu * np.clip(a_inc, -1.0, 1.0) + v
-        self._last_action[i] = vn
         cmd = omni_to_diff(
             float(vn[0]),
             float(vn[1]),

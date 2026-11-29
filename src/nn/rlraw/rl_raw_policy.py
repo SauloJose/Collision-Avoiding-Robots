@@ -2,8 +2,12 @@
 
 Código e pesos do autor ficam intactos em ``extras/RLRAW``. Este módulo só carrega a
 ``CNNPolicy`` original e converte observação -> ação, como o teste do autor
-(``circle_test.py`` com ``generate_action_no_sampling``): usa a média da política, limita a
-ação a v em [0, 1] m/s e w em [-1, 1] rad/s e, ao chegar à meta, zera só v.
+(``circle_test.py`` com ``generate_action_no_sampling``): usa a média da política e limita a
+ação a v em [0, 1] m/s e w em [-1, 1] rad/s.
+
+A rede não sabe parar (v sai de uma sigmoide, sempre positiva), porque no treino o robô que
+chega sai do episódio (``liveflag = False`` em ``ppo_stage2.py``). Aqui ele para: v = w = 0
+dentro de ``arrival_threshold``. Até lá, quem dirige é só a rede.
 """
 
 from __future__ import annotations
@@ -81,5 +85,5 @@ class RLRAWPolicy:
         action = np.clip(mean, self._low, self._high)
         # ``goal`` já está no referencial do robô: a norma é a distância à meta.
         arrived = np.linalg.norm(observation["goal"], axis=1) < self.config.arrival_threshold
-        action[arrived, 0] = 0.0
+        action[arrived] = 0.0
         return action

@@ -190,9 +190,9 @@ def neighbor_features(
 
     ``reciprocal=False`` selects plain VO (obstacles); a neighbor that is
     standing still is also treated as VO, exactly like the original. ``action``
-    is the absolute velocity the policy asked for in the previous step (zero
-    after a reset): the risk feature is computed for it, not for the current
-    velocity. The distance feature subtracts only the neighbor's radius.
+    is the absolute velocity for which the risk feature is computed: the policy
+    passes the current one, as in the paper (the original code passes the last
+    requested one). The distance feature subtracts only the neighbor's radius.
     """
     x, y = float(p_self[0]), float(p_self[1])
     vx, vy = float(v_self[0]), float(v_self[1])

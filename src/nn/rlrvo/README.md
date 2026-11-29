@@ -34,8 +34,9 @@ The pretrained architecture uses a 6-value self state followed by up to five
 state order is `[vx, vy, vxd, vyd, theta, radius]`. Each neighbor record is
 `[vp_x, vp_y, left_x, left_y, right_x, right_y, distance, risk]`, where `distance` is
 measured from the center of the robot to the surface of the neighbor and `risk` is computed
-for the velocity the policy requested in the previous step (zero after a reset). The most
-dangerous record is the last one of the sequence.
+for the current velocity of the robot, as the paper defines it (the original code uses the
+velocity requested in the previous step). The most dangerous record is the last one of the
+sequence.
 The RNN accepts variable-length neighbor sequences; the runner does not pad
 short sequences. If there are no neighbors, it supplies the single all-zero
 record used by the original implementation. Inputs are rounded to two decimal
@@ -55,13 +56,13 @@ scenarios of the benchmark, in which those robots receive an
 
 The RVO features and the neighbor selection are ports of `rl_rvo_nav`'s
 `rvo_inter.config_vo_inf`: the other robots are reciprocal records, circular obstacles are
-plain velocity obstacles, and the edges of polygons are the authors' line obstacles, clipped
-to the 4 m region. With communication noise, the policy receives the perceived state of the
+plain velocity obstacles, and the edges of polygons use the authors' line obstacles, clipped
+to the 4 m region (the original observation has circles and lines, but no polygons). With communication noise, the policy receives the perceived state of the
 other robots and of the moving obstacles.
 
 The robot's own radius is inflated by 0.2 m (`--radius-margin`), as in the authors' test
-world; the neighbors keep their physical radius. The only difference to the original code is
-the angular velocity, limited here on both sides (the original limits only `w > w_max`).
+world; the neighbors keep their physical radius. The angular velocity is limited here on both
+sides (the original limits only `w > w_max`).
 
 Run the tests from the repository root:
 

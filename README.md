@@ -26,7 +26,7 @@ The code implements and evaluates the following navigation and collision-avoidan
 - `HPSTN` (hierarchical policy with temporal/spatial observations combining LiDAR and neighbor states)
 - `RL-RAW` (end-to-end reinforcement learning policy operating directly on raw 2D LiDAR scan histories)
 
-Each method follows its authors: the equations of the paper, the official code when there is one, and the authors' parameter values. Nothing is tuned to the scenarios of this repository, so the comparison shows what each method can and cannot do. The sources, the values, and the few choices the authors leave open are in [`src/bench/README.md`](src/bench/README.md#method-details), and `src/test_methods.py` checks them.
+Each method follows its authors: the equations of the paper, the official code when there is one, and the authors' parameter values. The exception is the neighborhood, the horizons, and the angular deviation of `orca` and `avocado`, [calibrated](src/bench/README.md#calibrated-values-orca-and-avocado) for circular scenarios; [`conf/README.md`](conf/README.md) compares every value with the authors' one. The sources, the values, and the few choices the authors leave open are in [`src/bench/README.md`](src/bench/README.md#method-details), and `src/test_methods.py` checks them.
 
 The seven geometric planners share one adapter: `src/scene.py` reads the IR-Sim world and `src/adapter.py` calls the planner and returns commands. `src/onboard_converter.py` drives teams that mix omnidirectional and differential robots, and `src/bench/` runs the automated benchmark with noise injection.
 
@@ -36,6 +36,7 @@ The seven geometric planners share one adapter: `src/scene.py` reads the IR-Sim 
 .
 ├── README.md
 ├── requirements.txt
+├── conf/                    # default values of the methods, next to the authors'
 ├── src/
 │   ├── scene.py             # reads circles, polygons, and moving obstacles from IR-Sim
 │   ├── adapter.py           # adapter between IR-Sim and the geometric planners
@@ -174,6 +175,7 @@ The repository includes an automated benchmark suite (`src/bench/benchmark.py`, 
 | Document | Contents |
 | --- | --- |
 | [`projects/BENCHMARK/README.md`](projects/BENCHMARK/README.md) | Commands, options, output files, and use from Python |
+| [`conf/README.md`](conf/README.md) | Default values of every method next to the authors' values, and the measured effect of each choice |
 | [`src/bench/README.md`](src/bench/README.md) | Sources and parameters of each method, scenario selection, mixed kinematics, error models, and metrics |
 | [`environments/README.md`](environments/README.md) | Naming and contents of every scenario |
 
@@ -281,7 +283,7 @@ Once configured correctly, the simulations can be executed from the repository r
 
 The execution scripts are located inside each project folder. Environment YAML files are centralized in `environments/` and resolved from the repository path, so simulations can be started from the repository root or from a project folder.
 
-The VO, RVO, ORCA, S-ORCA, NH-ORCA, AVOCADO, DWA, and HPSTN entrypoints share the same scenario options: `--world`, `--benchmark`, `--path`, and `--teste`/`--congested` (with `--num-robots`, `--env-format`, `--kinematics`, ...). Add `--no-render` to run without a window and `--help` to see every option. The planners run with the same default parameters as in the benchmark.
+The VO, RVO, ORCA, S-ORCA, NH-ORCA, AVOCADO, DWA, and HPSTN entrypoints share the same scenario options: `--world`, `--benchmark`, `--path`, and `--teste`/`--congested` (with `--num-robots`, `--env-format`, `--kinematics`, ...). Add `--no-render` to run without a window and `--help` to see every option. The planners run with the same parameters as in the benchmark.
 
 ### Basic example
 

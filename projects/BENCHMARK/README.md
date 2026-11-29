@@ -83,6 +83,9 @@ While a method is running, the scenarios that have finished are in
 `results_<method><tags>.incompleto.json`. The final files are written, and that one is
 removed, when the last scenario finishes: an interrupted run does not lose what was ready.
 
+The JSON records the configuration of the run, and `config.planner_calibration` has the
+calibrated values of the method, if any.
+
 In the mixed scenarios, the JSON also has `robot_kinematics` (the kinematics of each
 robot in the YAML), `kinematic_adapter: true`, `adapter_saturation_rate`, and
 `kinematic_violation_rate_native`. The last two are the CSV columns

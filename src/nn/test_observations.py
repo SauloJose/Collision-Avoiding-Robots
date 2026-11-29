@@ -70,7 +70,7 @@ class RLRAWTests(unittest.TestCase):
         observation, *_ = env.step(np.tile([0.5, -0.2], (6, 1)).astype(np.float32))
         np.testing.assert_allclose(observation["speed"], np.tile([0.5, -0.2], (6, 1)), atol=1e-6)
 
-    def test_policy_output_is_the_clipped_mean_and_only_v_stops_at_the_goal(self):
+    def test_policy_output_is_the_clipped_mean_and_the_robot_stops_at_the_goal(self):
         policy = RLRAWPolicy(config=RLRAWConfig(arrival_threshold=0.2))
         rng = np.random.default_rng(0)
         scan = rng.uniform(-0.5, 0.5, (4, 3, 512)).astype(np.float32)
@@ -79,8 +79,8 @@ class RLRAWTests(unittest.TestCase):
         action = policy.act(observation)
         self.assertTrue(np.all((action[:, 0] >= 0.0) & (action[:, 0] <= 1.0)))
         self.assertTrue(np.all(np.abs(action[:, 1]) <= 1.0))
-        self.assertEqual(action[1, 0], 0.0)  # chegou: v = 0...
-        self.assertNotEqual(action[1, 1], 0.0)  # ...mas w continua o da rede
+        np.testing.assert_array_equal(action[1], [0.0, 0.0])  # chegou: parado
+        self.assertTrue(np.all(np.abs(action[[0, 2, 3]]).max(axis=1) > 0.0))
         self.assertGreater(action[3, 0], 0.0)  # sem fase terminal a 0,5 m da meta
 
 

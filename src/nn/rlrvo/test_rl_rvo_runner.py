@@ -10,10 +10,12 @@ import numpy as np
 import torch
 
 from src.gymnasium_env import IRSimGymEnv
+from src.nn.rlrvo.rl_rvo_obs import neighbor_features
 from src.nn.rlrvo.rl_rvo_policy import RLRVOPolicy, predict_action
 
 BENCHMARK = Path(__file__).resolve().parents[3] / "environments" / "benchmark"
 PREDICT = "src.nn.rlrvo.rl_rvo_policy.predict_action"
+FEATURES = "src.nn.rlrvo.rl_rvo_policy.neighbor_features"
 
 
 class PredictActionTests(unittest.TestCase):
@@ -60,20 +62,24 @@ class PolicyTests(unittest.TestCase):
         policy.reset()
         return env, policy, observation
 
-    def test_risk_action_is_the_last_requested_velocity_and_resets_to_zero(self):
+    def test_risk_is_computed_for_the_current_velocity(self):
+        # Artigo, seção III: "expected collision time [...] under the current velocity".
         env, policy, observation = self.policy("cenario2/NO_NH_env2.yaml")
-        np.testing.assert_array_equal(policy._last_action, 0.0)
-        with patch(PREDICT, return_value=np.array([1.0, -0.5])):
-            command = policy.act(observation)
-        # v_cmd = mu * a + v, with the robots still standing
-        np.testing.assert_allclose(policy._last_action, np.tile([1.0, -0.5], (policy.n, 1)))
-        self.assertTrue(np.all(np.abs(command) <= 1.5))
-        observation, *_ = env.step(command)
-        with patch(PREDICT, return_value=np.array([1.0, -0.5])):
-            policy.act(observation)
-        self.assertGreater(float(np.abs(policy._last_action - [1.0, -0.5]).max()), 0.05)
-        policy.reset()
-        np.testing.assert_array_equal(policy._last_action, 0.0)
+        used = []
+        original = neighbor_features
+
+        def spy(p, v, *args, action, **options):
+            used.append((np.array(v), np.array(action)))
+            return original(p, v, *args, action=action, **options)
+
+        with patch(PREDICT, return_value=np.array([1.0, -0.5])), patch(FEATURES, side_effect=spy):
+            for _ in range(3):
+                command = policy.act(observation)
+                self.assertTrue(np.all(np.abs(command) <= 1.5))
+                observation, *_ = env.step(command)
+        self.assertGreater(max(float(np.abs(v).max()) for v, _ in used), 0.1)
+        for velocity, action in used:
+            np.testing.assert_array_equal(velocity, action)
 
     def test_polygons_are_observed_as_wall_segments(self):
         _, policy, observation = self.policy("cenario3/NH_env3.yaml")

@@ -7,9 +7,10 @@ omnidirectional and differential robots are driven, how measurement errors are m
 and what each metric means.
 
 Every method follows its authors: the paper's equations, the official code when there is
-one, and the authors' parameter values. The benchmark does not tune them to these
-scenarios, so it exposes their limitations. What each implementation had to decide on its
-own is listed in [Method Details](#method-details).
+one, and the authors' parameter values. The exception is the neighborhood, the horizons, and
+the angular deviation of `orca` and `avocado`, which are
+[calibrated](#calibrated-values-orca-and-avocado) for circular scenarios. What each
+implementation had to decide on its own is listed in [Method Details](#method-details).
 
 For command-line usage and output files, see
 [`projects/BENCHMARK/README.md`](../../projects/BENCHMARK/README.md). For the contents of
@@ -196,6 +197,41 @@ them. `src/test_methods.py` checks each method against its reference.
 Common to the planners below: `v_max` is the speed limit of the robots, also used as the
 preferred speed, and `dt` is the time step of the YAML.
 
+### Calibrated Values (`orca` and `avocado`)
+
+These two run with values calibrated in the circular scenarios, kept in a single table
+(`CALIBRATED` in `src/bench/controllers.py`) and saved in every results file
+(`config.planner_calibration`). The defaults of `PyORCA` and `PyAVOCADO` are still the
+authors'; S-ORCA and NH-ORCA, which are built on ORCA, are not affected.
+
+| Parameter | `orca`: authors | `orca`: benchmark | `avocado`: authors | `avocado`: benchmark |
+|---|---|---|---|---|
+| Neighbor distance | 15 m | 3 m | 2.5 m | 2.5 m |
+| Maximum number of neighbors | 10 | 10 | 15 | 14 |
+| Horizon, agents | 5 s (10 s in `Circle.cc`) | 1 s | 2.5 s | 1 s |
+| Horizon, static obstacles | 5 s (10 s in `Circle.cc`) | 1 s | 2.5 s | 3 s |
+| Angular bias `b0` | none | 0.10 rad | none | 0.15 rad |
+| Angular noise | none | 0.02 rad | none | 0.02 rad |
+
+- **Angular deviation.** The preferred velocity is rotated by `bias + noise`, with
+  $\text{bias} = \text{clip}(b_0 / \sqrt{N/10},\ 0.03,\ b_0)$ for a team of $N$ robots. All
+  robots deviate to the same side, so the exchange of positions in a circle becomes a
+  roundabout. The noise is $0.02 \sin(12.9898\,x + 78.233\,y)$ in `orca` (equations 42 and 43
+  of `docs/ORCA.pdf`) and uniform in $[-0.02, 0.02]$, seeded by the episode, in `avocado`.
+  ORCA has no such mechanism: AVOCADO's authors report that it deadlocks in every
+  cooperative circle because of the symmetry.
+- **Scale.** The authors' values belong to robots of other sizes. In radii of the robot
+  traveled during one horizon at the preferred speed ($\tau v / r$), the RVO2 examples are at
+  2.5 (`Blocks.cc`, r = 2 m) and 6.7 (`Circle.cc`, r = 1.5 m), AVOCADO at 12.5, and NH-ORCA
+  at 14. With r = 0.2 m and v = 1.5 m/s, 1 s gives 7.5, inside that range, while the literal
+  5 s would give 37.5. The same holds for ORCA's neighbor distance: 7.5 and 10 radii in the
+  examples, 15 here, and 75 with the literal 15 m.
+- The sensing range of AVOCADO (2.5 m, the limited sensing of its paper), its adaptation
+  (`const_alpha = 100`), and its opinion parameters (Table I) are **not** changed.
+
+[`conf/README.md`](../../conf/README.md) lists every parameter of every method next to the
+authors' value.
+
 ### VO (`vo`)
 
 Fiorini and Shiller, "Motion Planning in Dynamic Environments Using Velocity Obstacles,"
@@ -240,10 +276,12 @@ and obstacle half-planes, and the 2-D and 3-D linear programs, in which the obst
 constraints are never relaxed. The tests compare it with the RVO2 code compiled inside
 AVOCADO.
 
-- Values of the official examples with obstacles (`Blocks.cc`, `Roadmap.cc`):
-  `t_h = t_h_obst = 5 s`, neighbors within 15 m, at most 10, and a perturbation of `1e-4`
-  m/s in `v_pref` against perfect symmetry. The preferred speed decreases in the last
-  second, as in `Circle.cc`.
+- Defaults of `PyORCA`, from the official examples with obstacles (`Blocks.cc`,
+  `Roadmap.cc`): `t_h = t_h_obst = 5 s`, neighbors within 15 m, at most 10, and a
+  perturbation of `1e-4` m/s in `v_pref` against perfect symmetry. The preferred speed
+  decreases in the last second, as in `Circle.cc`. The paper gives no values.
+- The benchmark replaces them by the
+  [calibrated values](#calibrated-values-orca-and-avocado).
 - **Ours:** a static circle is a disc with full responsibility and a hard constraint
   (RVO2 only has segments), a moving obstacle is a neighbor with full responsibility, and
   a robot whose only admissible velocity is zero stops, even if rounding makes the linear
@@ -257,7 +295,7 @@ velocity becomes wheel speeds through `u = M(θ)⁻¹ v`.
 
 - Values of the paper: `D = r`, wheel base `2r`, and the speed limit `v_max / √2`, the
   incircle of the attainable set, so the wheels never saturate. The ORCA values are the
-  ones above.
+  defaults of `PyORCA`, without the calibration.
 - **Ours:** the goal of the effective center is the point where it will be when the robot
   center is at the goal (`goal + D (cos θ, sin θ)`).
 - The paper assumes wheels free in `[-v_max, v_max]`, that is, a robot that reverses and
@@ -292,7 +330,10 @@ moving obstacles as non-cooperative agents.
 
 - Values of Table I: `a = 0.3`, `b = 0`, `c = 0.7`, `d = 2`, `κ = 14.15`, `ε = 3.22`,
   `δ = 0.57`; sensing range 2.5 m, `t_h = t_h_obst = 2.5 s`, 15 neighbors, and noise of up
-  to `5e-4`.
+  to `5e-4`. The authors tuned Table I with Bayesian optimization.
+- The benchmark keeps Table I, the sensing range, the noise, and the adaptation, and replaces
+  the number of neighbors and the horizons by the
+  [calibrated values](#calibrated-values-orca-and-avocado), with an angular deviation.
 - **Ours:** static circles as circumscribed 16-sided polygons and, with communication
   noise, one simulator per robot, because each one perceives a different world.
 
@@ -324,11 +365,12 @@ checkpoint of epoch 1000, at most five neighbors within 4 m, own radius inflated
 increments added to the current velocity, and the original conversion to `[v, w]`. The
 observation is a port of `rvo_inter.py`: robots are reciprocal records, circles are plain
 ones, and polygon edges are line records clipped to the region, as the authors' line
-obstacles. The risk of each record is computed for the velocity requested in the previous
-step.
+obstacles. The risk of each record is computed "under the current velocity", as the paper
+defines it; the code of the authors uses the velocity requested in the previous step.
 
-- **Ours:** the angular velocity is limited on both sides; the original limits only
-  `w > w_max`.
+- **Ours:** the authors' observation only has circles and lines, so the representation of the
+  polygons by their edges is a choice of the benchmark. The angular velocity is limited on
+  both sides; the original limits only `w > w_max`.
 
 ### HPSTN (`hpstn`)
 
@@ -345,11 +387,15 @@ incompatible sensor in the YAML raises an error.
 [rl-collision-avoidance](https://github.com/Acmece/rl-collision-avoidance), run as in its
 `circle_test.py`: the mean of the policy, the last three scans (one per step) of 512 beams
 over 180° and 6 m, the goal in the robot frame, the current `[v, w]`, and commands clipped
-to `v` in [0, 1] m/s and `w` in [-1, 1] rad/s. At the goal only `v` is set to zero.
+to `v` in [0, 1] m/s and `w` in [-1, 1] rad/s. No controller other than the network drives
+the robot to the goal.
 
-- The network never stops by itself, and the authors' test accepts an arrival within 0.5 m.
-  With the tolerance of the benchmark (0.2 m), a robot that misses the goal circles around
-  it: it is a limitation of the method, not of the integration.
+- The network cannot stop by itself: `v` comes from a sigmoid, and in training a robot that
+  arrives leaves the episode (`liveflag` in `ppo_stage2.py`). The benchmark stops it: within
+  the goal tolerance the command is `[0, 0]` (the authors' test sets only `v` to zero).
+- The authors' code accepts an arrival within 0.5 m (0.1 m in the paper). With the 0.2 m of
+  the benchmark, a robot that misses the goal circles around it: it is a limitation of the
+  method, not of the integration.
 - **Ours:** the scan is cast over the true geometry of obstacles and robots, instead of
   Stage, with the noise of the YAML.
 

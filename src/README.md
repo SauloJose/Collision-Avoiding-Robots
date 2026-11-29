@@ -27,7 +27,7 @@ calling `step()`. See the [policy and entrypoint guide](../projects/README.md#ad
 | [`orca.py`](./orca.py) | `PyORCA` | Optimal Reciprocal Collision Avoidance. Port of the authors' RVO2 library, with polygonal obstacles as hard constraints. |
 | [`sorca.py`](./sorca.py) | `PySORCA` | ORCA-DD for differential-drive robots: ORCA on an effective center ahead of the axle. |
 | [`nhorca.py`](./nhorca.py) | `PyNHORCA` | Non-holonomic ORCA: ORCA restricted to the velocities the robot follows with a bounded error. |
-| [`avocado.py`](./avocado.py) | `PyAVOCADO` | The authors' compiled AVOCADO planner, with the settings of their scripts. |
+| [`avocado.py`](./avocado.py) | `PyAVOCADO` | The authors' compiled AVOCADO planner, by default with the settings of their scripts. |
 | [`dwa.py`](./dwa.py) | `PyDWA` | Dynamic Window Approach for differential-drive robots. |
 | [`scene.py`](./scene.py) | `read_obstacles`, `Obstacles` | Reads the IR-Sim world: static circles, polygons, and moving obstacles. |
 | [`adapter.py`](./adapter.py) | `IRSimAdapter` | Calls a planner with the state of IR-Sim and converts the result into commands. |
@@ -112,7 +112,9 @@ irsim_environment.step(action=[c.reshape(2, 1) for c in commands])
 - `perception` accepts a `PerceptionNoise` with the noisy view of each robot.
 
 To get a planner exactly as the benchmark runs it, use
-`create_controller(name, env, options)` from `src/bench/controllers.py`.
+`create_controller(name, env, options)` from `src/bench/controllers.py`: the defaults of the
+classes are the authors' values, and the benchmark replaces some of them in ORCA and AVOCADO
+([calibrated values](./bench/README.md#calibrated-values-orca-and-avocado)).
 
 ## Onboard Converter
 

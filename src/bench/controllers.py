@@ -126,8 +126,9 @@ _PLANNERS = {
 
 
 # Valores calibrados nos cenários circulares, no lugar dos padrões dos autores: vizinhança,
-# horizontes e o desvio angular da velocidade preferida. Todo o resto (inclusive o alpha
-# adaptativo do AVOCADO) é dos autores. Os resultados gravam esta tabela.
+# horizontes e o desvio angular da velocidade preferida. Todo o resto é dos autores, inclusive
+# o alpha adaptativo e o alcance de 2,5 m do AVOCADO. Os resultados gravam esta tabela, e
+# conf/README.md compara cada valor com o dos autores.
 CALIBRATED: dict[str, dict[str, float]] = {
     "orca": {
         "d_max": 3.0,  # m
@@ -138,7 +139,6 @@ CALIBRATED: dict[str, dict[str, float]] = {
         "noise_scale": 0.02,  # rad
     },
     "avocado": {
-        "neighbor_dist": 10.0,  # m
         "max_neighbors": 14,
         "time_horizon": 1.0,  # s
         "time_horizon_obst": 3.0,  # s

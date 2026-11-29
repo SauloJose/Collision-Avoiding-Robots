@@ -1,16 +1,17 @@
-"""Percepção ruidosa de outros agentes para planejadores de nível agente.
+"""Percepção ruidosa de outros agentes para os métodos de nível agente.
 
-ORCA, NHORCA, AVOCADO, VO... leem o estado verdadeiro de ``env.sim``. HPSTN e
-RL-RAW enxergam o mundo por LiDAR (com o ruído do YAML). Para a comparação ser
-justa, os planejadores de nível agente recebem aqui posições/velocidades dos
-OUTROS agentes com erro, sem tocar no ambiente: o ``MetricCollector`` continua
-medindo colisões com o estado verdadeiro.
+Os planejadores geométricos (ORCA, RVO, VO, AVOCADO, S-ORCA, NH-ORCA, DWA) e o RL-RVO leem o
+estado de ``env.sim``; HPSTN e RL-RAW enxergam o mundo por LiDAR (com o ruído do YAML), e o
+HPSTN também recebe o estado dos vizinhos. Para a comparação ser justa, os métodos que usam
+o estado dos OUTROS agentes o recebem daqui, com erro, sem tocar no ambiente: o
+``MetricCollector`` continua medindo colisões com o estado verdadeiro. O RL-RAW, que só usa o
+LiDAR, é o único que não passa por aqui.
 
 Modelo (o mesmo para todos os métodos):
   * posição percebida = posição real + N(0, pos_std²) por eixo;
   * velocidade percebida = diferença finita das posições percebidas, filtrada
     por média móvel exponencial (``vel_alpha``; 1.0 = sem filtro);
-  * a própria pose do robô é exata (HPSTN/RL-RAW também a recebem exata);
+  * cada robô tem a sua própria visão, com a pose dele exata;
   * obstáculos estáticos ficam exatos (mapa conhecido); só robôs e obstáculos
     dinâmicos são perturbados.
 
@@ -130,21 +131,3 @@ class PerceptionNoise:
         out_pos[idx, idx] = pos[:n_observers]
         out_vel[idx, idx] = vel[:n_observers]
         return out_pos, out_vel
-
-    def observe_shared(
-        self, positions: np.ndarray, velocities: np.ndarray
-    ) -> tuple[np.ndarray, np.ndarray]:
-        """Uma única visão global, para planejadores com simulador conjunto.
-
-        O AVOCADO mantém um único mundo interno com todos os agentes, então
-        não há visão por observador. Para o erro RELATIVO entre dois agentes
-        ficar igual ao do modo por observador, cada entidade recebe
-        pos_std/sqrt(2). Limitação: a pose do próprio robô também sai ruidosa.
-        """
-        pos = np.asarray(positions, dtype=np.float64).reshape(-1, 2)
-        vel = np.asarray(velocities, dtype=np.float64).reshape(-1, 2)
-        if not self.enabled:
-            return pos.copy(), vel.copy()
-        std = self.config.pos_std / np.sqrt(2.0)
-        noisy = pos + self._rng.normal(0.0, std, size=pos.shape)
-        return noisy, self._track("shared", noisy).copy()

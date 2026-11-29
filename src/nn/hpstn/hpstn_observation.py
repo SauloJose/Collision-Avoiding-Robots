@@ -13,6 +13,7 @@ from irsim.world.sensors.lidar2d import Lidar2D
 from src.nn.hpstn.utils.lo import LO
 from src.nn.hpstn.utils.rvo import RVO
 from src.gymnasium_env import Observation
+from src.scene import is_circle, vertices
 
 HISTORY_LENGTH = 3
 LIDAR_RANGE = 5.0
@@ -36,7 +37,6 @@ class HPSTNObservationAdapter:
         max_neighbors: int = MAX_NEIGHBORS,
         lidar_display: bool = False,
         perception: Any = None,
-        allow_mixed_kinematics: bool = False,
     ) -> None:
         if observation_radius <= 0:
             raise ValueError("observation_radius must be positive")
@@ -47,10 +47,6 @@ class HPSTNObservationAdapter:
         self.max_neighbors = max_neighbors
         self.lidar_display = lidar_display
         self.perception = perception
-        # Ligado pelo benchmark só no cenário 1 (YAML com omni E diff), onde o
-        # MixedKinematicsAdapter converte o comando de cada robô. Fora dele, a trava
-        # "só diferencial" continua valendo.
-        self.allow_mixed_kinematics = allow_mixed_kinematics
         self._observation_builder = _HPSTNObservationBuilder(
             observation_radius,
             max_obstacles,
@@ -67,14 +63,12 @@ class HPSTNObservationAdapter:
 
     def reset(self, sim: Any) -> None:
         self._robot_count = len(sim.robot_list)
-        kinds = {str(getattr(robot, "kinematics", None)).lower() for robot in sim.robot_list}
-        mixed_ok = self.allow_mixed_kinematics and kinds == {"omni", "diff"}
-        if not mixed_ok and kinds != {"diff"}:
-            raise ValueError(
-                "The pretrained HPSTN adapter currently requires "
-                "differential-drive robots."
-            )
         for robot in sim.robot_list:
+            if getattr(robot, "kinematics", None) != "diff":
+                raise ValueError(
+                    "The pretrained HPSTN adapter currently requires "
+                    "differential-drive robots."
+                )
             vel_max = np.asarray(robot.vel_max, dtype=np.float32).reshape(-1)
             if vel_max.size < 2 or np.any(vel_max[:2] <= 0):
                 raise ValueError(
@@ -185,15 +179,14 @@ class HPSTNObservationAdapter:
             )
             limits_min = np.asarray(robot.vel_min, dtype=np.float64).reshape(-1)
             limits_max = np.asarray(robot.vel_max, dtype=np.float64).reshape(-1)
-            v_cmd = np.clip(
-                speed * math.cos(heading_error), limits_min[0], limits_max[0]
+            commands[robot_id] = (
+                np.clip(speed * math.cos(heading_error), limits_min[0], limits_max[0]),
+                np.clip(
+                    heading_error / float(sim.step_time),
+                    limits_min[1],
+                    limits_max[1],
+                ),
             )
-            w_cmd = heading_error / float(sim.step_time)
-            # Robô omni (cenário 1 misto): limits[1] é a velocidade lateral, não a
-            # angular; o MixedKinematicsAdapter emula o rumo, então w não é recortado.
-            if str(getattr(robot, "kinematics", "diff")).lower() == "diff":
-                w_cmd = np.clip(w_cmd, limits_min[1], limits_max[1])
-            commands[robot_id] = (v_cmd, w_cmd)
         return commands
 
     def _ensure_native_lidars(self, sim: Any) -> None:
@@ -296,10 +289,19 @@ class _LidarObservation:
         self.range_max = float(sensor.range_max)
         self.angles = np.asarray(sensor.angle_list, dtype=np.float64)
         self.start_point = np.asarray(sensor.lidar_origin, dtype=np.float64)[:2, 0]
-        self.ranges = np.asarray(sensor.range_data, dtype=np.float64)
+        # The original sensor clips the noisy ranges to its limits.
+        self.ranges = np.clip(
+            np.asarray(sensor.range_data, dtype=np.float64), 0.0, self.range_max
+        )
 
 
 class _RobotObservation:
+    """Robot as the original ``LO`` and ``RVO`` classes see it.
+
+    ``outline`` (V, 2) holds the corners of a rectangular robot, which the original
+    environment observes as a polygon; a circular robot has no outline.
+    """
+
     def __init__(
         self,
         robot_id: int,
@@ -309,6 +311,7 @@ class _RobotObservation:
         radius: float,
         max_speed: float,
         lidar: _LidarObservation,
+        outline: np.ndarray | None = None,
     ) -> None:
         self.id = robot_id
         self.state = state
@@ -317,7 +320,9 @@ class _RobotObservation:
         self.radius = radius
         self.Radius = radius
         self.max_speed = max_speed
-        self.shape = "circle"
+        self.shape = "circle" if outline is None else "polygon"
+        if outline is not None:
+            self.vertex_list = self.Vertex_list = list(outline)
         self.lidar = lidar
 
     def cal_des_vel_abs(self) -> np.ndarray:
@@ -382,6 +387,7 @@ class _HPSTNObservationBuilder:
             float(np.asarray(robot.vel_max).reshape(-1)[0]) for robot in robots
         ]
         lidars = [_LidarObservation(robot.lidar) for robot in robots]
+        outlines = [None if is_circle(robot) else vertices(robot) for robot in robots]
         observations: list[tuple[np.ndarray, np.ndarray, np.ndarray]] = []
         # The self proxies do not depend on neighbor noise, so build them once.
         self_proxies = [
@@ -393,6 +399,7 @@ class _HPSTNObservationBuilder:
                 radii[robot_id],
                 max_speeds[robot_id],
                 lidars[robot_id],
+                outlines[robot_id],
             )
             for robot_id in range(len(robots))
         ]
@@ -413,6 +420,9 @@ class _HPSTNObservationBuilder:
                         continue
                     noisy_state = states[other_id].copy()
                     noisy_state[:2] = perceived_positions[robot_id, other_id]
+                    outline = outlines[other_id]
+                    if outline is not None:  # the perceived robot is displaced as a whole
+                        outline = outline + noisy_state[:2] - states[other_id][:2]
                     neighbor_proxies.append(
                         _RobotObservation(
                             other_id,
@@ -422,6 +432,7 @@ class _HPSTNObservationBuilder:
                             radii[other_id],
                             max_speeds[other_id],
                             lidars[other_id],
+                            outline,
                         )
                     )
             else:

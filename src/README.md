@@ -22,123 +22,122 @@ calling `step()`. See the [policy and entrypoint guide](../projects/README.md#ad
 
 | Module | Main public API | Purpose |
 |---|---|---|
-| [`orca.py`](./orca.py) | `PyORCA` | Holonomic Optimal Reciprocal Collision Avoidance. Computes new 2D robot velocities under velocity, acceleration, neighbor, and obstacle constraints. |
-| [`rvo.py`](./rvo.py) | `PyRVO` | Reciprocal Velocity Obstacles. Samples candidate velocities and resolves multi-robot choices sequentially by goal-distance priority. |
-| [`vo.py`](./vo.py) | `PyVO` | Velocity Obstacles. Selects a collision-avoiding velocity for one robot from sampled, dynamically reachable velocities. |
-| [`sorca.py`](./sorca.py) | `PySORCA` | Differential-drive S-ORCA. Applies ORCA to a shifted effective robot center and maps the result to wheel velocities. |
-| [`nhorca.py`](./nhorca.py) | `PyNHORCA` | Non-holonomic ORCA. Accounts for bounded tracking error, projects holonomic velocities into a trackable set, and returns wheel velocities. |
-| [`dwa.py`](./dwa.py) | `DWA`, `Path` | Differential-drive Dynamic Window Approach. Samples reachable linear/angular velocity pairs, predicts trajectories, scores collision-free paths, and returns the selected command and prediction. |
-| [`adapter.py`](./adapter.py) | `IRSimAdapter`, `Mode` | Converts IR-Sim robot and obstacle data into planner inputs and converts planner results back into IR-Sim actions. |
+| [`vo.py`](./vo.py) | `PyVO` | Velocity Obstacles (Fiorini and Shiller). Reachable avoidance velocities with the MV or TG heuristic. |
+| [`rvo.py`](./rvo.py) | `PyRVO` | Reciprocal Velocity Obstacles. Port of the authors' RVO Library 1.1.1. |
+| [`orca.py`](./orca.py) | `PyORCA` | Optimal Reciprocal Collision Avoidance. Port of the authors' RVO2 library, with polygonal obstacles as hard constraints. |
+| [`sorca.py`](./sorca.py) | `PySORCA` | ORCA-DD for differential-drive robots: ORCA on an effective center ahead of the axle. |
+| [`nhorca.py`](./nhorca.py) | `PyNHORCA` | Non-holonomic ORCA: ORCA restricted to the velocities the robot follows with a bounded error. |
+| [`avocado.py`](./avocado.py) | `PyAVOCADO` | The authors' compiled AVOCADO planner, with the settings of their scripts. |
+| [`dwa.py`](./dwa.py) | `PyDWA` | Dynamic Window Approach for differential-drive robots. |
+| [`scene.py`](./scene.py) | `read_obstacles`, `Obstacles` | Reads the IR-Sim world: static circles, polygons, and moving obstacles. |
+| [`adapter.py`](./adapter.py) | `IRSimAdapter` | Calls a planner with the state of IR-Sim and converts the result into commands. |
+| [`planner_entry.py`](./planner_entry.py) | `planner_main` | Command line shared by the `entry.py` of the planners. |
+| [`onboard_converter.py`](./onboard_converter.py) | `install_onboard_converters`, `OnboardConverter` | Lets a single method drive a team that mixes omnidirectional and differential robots. |
 | [`gymnasium_env.py`](./gymnasium_env.py) | `IRSimGymEnv` | Wraps an IR-Sim YAML scenario with Gymnasium's `reset`, `step`, `render`, and `close` interface. |
 | [`gymnasium_runner.py`](./gymnasium_runner.py) | `run_gymnasium_policy` | Shares reset/step/render/close lifecycle for simulator-aware planner callbacks. |
 | [`nn/rlrvo/`](./nn/rlrvo/README.md) | `RLRVOPolicy` | Reusable pretrained RL-RVO policy and observation pipeline. |
 | [`nn/hpstn/`](./nn/hpstn/README.md) | `HPSTNPolicy` | Reusable HPSTN checkpoint policy, observation adapter, and PPO training. |
+| [`nn/rlraw/`](./nn/rlraw/) | `RLRAWPolicy`, `RLRAWObservationAdapter` | Pretrained RL-RAW policy over LiDAR scans cast on the true geometry. Needs the authors' code and weights in `extras/RLRAW` ([rl-collision-avoidance](https://github.com/Acmece/rl-collision-avoidance)). |
+| [`bench/`](./bench/README.md) | `BenchmarkConfig`, `BenchmarkRunner` | Benchmark runner, controllers, metrics, and perception noise. |
+| [`world_utils.py`](./world_utils.py) | `add_environment_arguments`, `selected_world_path` | Scenario options shared by the project entrypoints. |
 
 ## Planner APIs
 
-### ORCA
+Sources, parameter values, and the choices each implementation makes are in
+[`bench/README.md`](./bench/README.md#method-details). Every planner has `reset(seed)`,
+called at the start of an episode, and one of the two interfaces below.
 
-`PyORCA.compute_velocities(...)` operates on batches of NumPy arrays:
+### Holonomic planners: `PyVO`, `PyRVO`, `PyORCA`, `PyAVOCADO`
 
 ```python
 import numpy as np
 
 from src.orca import PyORCA
 
-planner = PyORCA(dt=0.1, v_max=1.0, a_max=20.5, t_h=1.5, d_max=6.0)
+planner = PyORCA(dt=0.1, v_max=1.0)
 velocities = planner.compute_velocities(
     positions=np.array([[1.0, 1.0], [3.0, 3.0]]),  # (N, 2)
-    velocities=np.zeros((2, 2)),                    # (N, 2)
+    velocities=np.zeros((2, 2)),                    # (N, 2), world frame
     goals=np.array([[9.0, 9.0], [1.0, 1.0]]),      # (N, 2)
     radii=np.array([0.3, 0.3]),                     # (N,)
 )
 ```
 
-The result is an `(N, 2)` array of holonomic velocities. Optional
-`static_pos`, `static_radii`, and `static_lines` inputs provide circular
-obstacles and line-segment boundaries. ORCA's geometric and linear-program
-helpers are compiled with Numba.
+The result is an `(N, 2)` array of world-frame velocities. `compute_velocity(index, ...)`
+decides for a single robot, with the same arguments. The optional last argument is an
+`Obstacles` tuple (`src/scene.py`) with static circles, polygons in counter-clockwise
+order (two vertices make a segment), and moving obstacles.
 
-### RVO
-
-`PyRVO.compute_velocities(...)` has a batch interface compatible with ORCA and
-returns an `(N, 2)` array of holonomic velocities. Its single-agent primitive,
-`select_velocity(...)`, accepts obstacle dictionaries with `pos`, `v`, and
-`radius`, plus an optional `reciprocal` flag. The batch implementation gives
-priority to the robot nearest its goal; robots already assigned a velocity are
-treated as non-reciprocal obstacles for the remaining decisions.
-
-### VO
-
-`PyVO.select_velocity(...)` calculates a single robot's 2D velocity. Inputs
-include the robot position, current velocity and radius, goal, and a list of
-obstacle dictionaries (`pos`, `v`, and `radius`). `t_h` and `d_max` configure
-the collision horizon and obstacle search range. Candidate velocities are
-sampled within the acceleration and speed limits; the numerical search is
-compiled with Numba.
-
-### S-ORCA and NH-ORCA
-
-`PySORCA` and `PyNHORCA` extend `PyORCA` and expose
-`compute_wheel_velocities(...)`. Both accept batched positions, headings,
-current left/right wheel velocities, goals, radii, and optional static
-obstacles. They return an `(N, 2)` array of left/right wheel velocities.
-
-- S-ORCA shifts each robot's effective center by `D_scale * radius` before
-  applying ORCA and maps the resulting Cartesian velocity back to wheel
-  commands. Its goals must be expressed in the effective frame when calling
-  `compute_wheel_velocities` directly.
-- NH-ORCA expands robot radii by a bounded tracking error `E`, projects ORCA
-  velocities into an approximated trackable velocity polygon, and maps them
-  to wheel commands. Its goals remain in the world frame.
-
-`IRSimAdapter` handles the goal-frame conversion required by S-ORCA when used
-through its `Mode.DIFF` mode.
-
-### DWA
-
-`DWA.step(env, robot_id=0)` reads a differential-drive robot and its obstacles
-from an IR-Sim environment and returns:
+### Differential planners: `PySORCA`, `PyNHORCA`, `PyDWA`
 
 ```python
-action, arrived, predicted_path = dwa.step(env)
+from src.nhorca import PyNHORCA
+
+planner = PyNHORCA(dt=0.1, v_max=1.5, w_max=1.5)
+control = planner.compute_control(  # [v, w] of one robot
+    0,                                              # robot index
+    np.array([[1.0, 1.0], [3.0, 3.0]]),             # positions (N, 2)
+    np.array([0.8, -2.3]),                          # headings (N,)
+    np.zeros((2, 2)),                               # velocities (N, 2)
+    np.zeros((2, 2)),                               # current commands [v, w] (N, 2)
+    np.array([[9.0, 9.0], [1.0, 1.0]]),             # goals (N, 2)
+    np.array([0.3, 0.3]),                           # radii (N,)
+)
 ```
 
-`action` has shape `(2, 1)` and contains linear and angular velocity.
-`predicted_path` is a `Path` with `x`, `y`, and `th` arrays plus the selected
-`u_v` and `u_th` command; it is `None` if no feasible trajectory is found or
-the goal has been reached. `robot_id` selects any differential-drive robot;
-other robots are treated as moving circular obstacles. Polygons use their
-actual boundary vertices rather than their enclosing circles. The benchmark
-adapter can therefore run DWA teams when every robot has `diff` kinematics.
-For simulator-independent experiments, `calc_input(...)` accepts state, goal
-coordinates, obstacle data, and an optional current velocity.
+S-ORCA uses the current commands of all robots, DWA uses the ones of the robot itself, and
+NH-ORCA uses the velocities: those are the holonomic velocities decided in the previous
+step, which `PyNHORCA.current_velocities` keeps.
 
 ## IR-Sim Adapter
 
-`IRSimAdapter` is the common bridge used by the ORCA-family planners and RVO:
+`IRSimAdapter` connects any of those planners to IR-Sim and finds out its type from the
+interface:
 
 ```python
-from src.adapter import IRSimAdapter, Mode
+from src.adapter import IRSimAdapter
 from src.orca import PyORCA
 
-planner = PyORCA()
-adapter = IRSimAdapter(planner=planner, mode=Mode.OMNI)
-actions, all_arrived = adapter.step(irsim_environment)
-irsim_environment.step(action=actions)
+adapter = IRSimAdapter(PyORCA())
+adapter.reset(seed=7)                    # at the start of every episode
+commands = adapter.act(irsim_environment)  # (N, 2)
+irsim_environment.step(action=[c.reshape(2, 1) for c in commands])
 ```
 
-Available modes are:
+- Commands are `[forward, lateral]` in the robot body frame or `[v, w]`, as the planner
+  requested them: the environment is the one that clips.
+- The static obstacles are read once per episode and the moving ones at every step.
+- `radius_factor` (default `1.1`) enlarges the discs the planner sees, and a robot with an
+  onboard converter is further enlarged by its tracking error.
+- `perception` accepts a `PerceptionNoise` with the noisy view of each robot.
 
-- `Mode.OMNI`: holonomic `PyORCA`; actions are `(vx, vy)`.
-- `Mode.RVO`: holonomic `PyRVO`; actions are `(vx, vy)`.
-- `Mode.DIFF`: differential-drive `PySORCA`; actions are `(v, omega)`.
-- `Mode.NH`: non-holonomic `PyNHORCA`; actions are `(v, omega)`.
+To get a planner exactly as the benchmark runs it, use
+`create_controller(name, env, options)` from `src/bench/controllers.py`.
 
-The adapter reads the environment's robots and obstacles, caches static
-obstacles, extracts polygon boundaries as line segments where available,
-tracks velocity buffers, checks arrival, and formats actions for IR-Sim.
-Select a mode that matches both the planner and the robot kinematics.
+## Onboard Converter
+
+A planner works in a single kinematics, but a YAML may mix omnidirectional and
+differential robots. Pass `command_kinematics` to `IRSimGymEnv` to drive the
+whole team with one method:
+
+```python
+env = IRSimGymEnv(
+    "environments/benchmark/cenario1/C_env1.yaml",
+    command_kinematics="omni",  # every robot accepts [forward, lateral]
+)
+```
+
+Robots of the other kinematics get an onboard converter, installed as their
+`robot.kf` every time the simulator is created. For the planner the team looks
+homogeneous, so no other module needs a special case; the motion still follows
+the kinematics and the limits of the YAML. The conversion laws, their properties,
+and how to read the results are in
+[`bench/README.md`](./bench/README.md#mixed-kinematics-scenario-1). Without
+`command_kinematics` (the default), nothing changes.
+
+Run its tests from the repository root with
+`python -m unittest src.test_onboard_converter`, and the ones that compare each method
+with its authors with `python -m unittest src.test_methods`.
 
 ## Gymnasium Integration
 
@@ -170,8 +169,9 @@ finally:
 
 The observation is a dictionary with `robots` of shape `(N, 8)` and
 `obstacles` of shape `(M, 5)`. The continuous action space has shape `(N, 2)`;
-commands are `(vx, vy)` for holonomic robots and `(v, omega)` for
-differential-drive robots. Its limits are read from the YAML. The reward is
+commands are `(forward, lateral)` in the body frame for holonomic robots and
+`(v, omega)` for differential-drive robots. Its limits are read from the YAML. The
+reward is
 based on progress toward goals, success, and collision by default; pass a
 `reward_function` callback to customize it. For the full
 observation layout, reward and termination semantics, and benchmark guidance,
@@ -182,8 +182,8 @@ see [`docs/README.md`](../docs/README.md).
 Project-specific parameters and scenario selection live under `projects/`.
 The `entry.py` files run the final planner/policy in IR-Sim.
 `entryGym.py` is for reinforcement-learning training: HPSTN currently
-provides a PPO trainer; RL-RVO currently provides a pretrained-policy runner,
-not a trainer. Classical projects do not need Gymnasium training entrypoints.
+provides a PPO trainer; RL-RVO and RL-RAW currently provide pretrained policies,
+not trainers. Classical projects do not need Gymnasium training entrypoints.
 Reusable YAML scenarios are stored under `environments/`, not copied into
 planner source modules.
 

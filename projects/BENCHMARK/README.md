@@ -1,81 +1,121 @@
 # Benchmark runner
 
-The benchmark runs a registered controller on one or more IR-Sim YAML
-scenarios with deterministic seeds. During execution, the only log output is a
-progress bar; on completion, it prints a per-scenario table with each metric's
-mean and standard deviation across episodes, rounded to two decimal places.
-The complete JSON results are still saved to `output_dir/BENCHMARK/results.json`
-by default.
-
-The original `env1` and `env6` remain heterogeneous. Scenarios `env2` through
-`env5` now also have paired versions: `H_envN` uses omnidirectional green
-robots, while `NH_envN` uses differential-drive blue robots. Their layouts,
-goals, and obstacles match the corresponding original scenario.
+Runs one or more registered methods on IR-Sim scenarios with deterministic seeds and
+exports tables, CSVs, and JSON. `entry.py` forwards to `src/bench/benchmark.py`, so
+these two commands are equivalent (from the repository root):
 
 ```powershell
-python projects\BENCHMARK\entry.py --method orca --scenarios H_env2 H_env5 --episodes 20
-python projects\BENCHMARK\entry.py --method nhorca --scenarios NH_env2 NH_env5 --episodes 20
+python projects\BENCHMARK\entry.py --method orca --cenario 1
+python -m src.bench.benchmark --method orca --cenario 1
 ```
 
-If `--scenarios` is omitted, holonomic methods (`orca`, `rvo`, `vo`) select
-`env1`, `env6`, and `H_env2` through `H_env5`; non-holonomic methods (`sorca`,
-`nhorca`, `dwa`) select `env1`, `env6`, and `NH_env2` through `NH_env5`.
-`rlrvo` selects the full scenario set. HPSTN selects `NH_env2` through
-`NH_env5`, which match its differential-drive, circular-robot requirements;
-`env1` and `env6` are mixed-kinematics and are not compatible with HPSTN.
-Set `--episodes N` to run N episodes for every selected scenario (10 by
-default). Because `env1` and `env6` contain both kinematics, single-kinematics
-methods report an incompatibility on those scenarios; pass `--scenarios`
-explicitly to choose only compatible scenarios.
+The sources and parameters of each method, how the scenarios are chosen, how
+mixed-kinematics teams are driven, the error models, and the metric definitions are in
+[`src/bench/README.md`](../../src/bench/README.md).
 
-Available built-in methods are `orca`, `rvo`, `sorca`, `nhorca`, `vo`, `dwa`,
-`rlrvo`, and `hpstn`. ORCA/RVO/VO require homogeneous omnidirectional robots;
-S-ORCA and NH-ORCA require homogeneous differential-drive robots; DWA requires
-exactly one differential-drive robot. RL-RVO supports both kinematics if its
-checkpoint is available. HPSTN uses its pretrained differential-drive policy
-and converts its normalized actions to native simulator commands for metrics.
-The runner reports an explicit compatibility error instead of silently
-switching a controller or kinematics.
+## Choosing methods and scenarios
 
-Select an HPSTN checkpoint with `--checkpoint` (defaults to `O_HPSTN`):
+Registered methods: `orca`, `rvo`, `vo`, `avocado` (holonomic), `sorca`, `nhorca`, `dwa`
+(non-holonomic), and `rlrvo`, `hpstn`, `rlraw` (DRL).
 
 ```powershell
-python projects\BENCHMARK\entry.py --method hpstn --episodes 20 --checkpoint O_HPSTN
+# One method on the 24 default scenarios of its type
+python -m src.bench.benchmark --method avocado --episodes 30
+
+# Several methods in sequence, only on environment 1
+python -m src.bench.benchmark --many-methods orca nhorca dwa --cenario 1
+
+# Specific scenarios (names or YAML paths)
+python -m src.bench.benchmark --method dwa --scenarios NH_R14_env0 C_env1
 ```
 
-To select a method or metric configuration in Python:
+| Option | Scenarios executed |
+|---|---|
+| (none) | The 24 default scenarios of the method's type |
+| `--cenario N [N ...]` | Only environment `N` (0 to 5), already filtered for the method's type |
+| `--scenarios name ...` | Exactly the listed names or YAML paths, without filtering |
+
+`--cenario` and `--scenarios` are mutually exclusive. In environment 1, the selection
+includes the mixed-kinematics scenarios (`env1`, `C_env1`, `COR_env1`, and their `NO_`
+versions); they and `env6` (`--scenarios env6`) are run by every method through the
+[onboard converter](../../src/bench/README.md#mixed-kinematics-scenario-1), with no
+extra option.
+
+## Options
+
+| Option | Default | Meaning |
+|---|---|---|
+| `--method`, `--many-methods` | `hpstn` | Method or methods to run |
+| `--episodes` | `10` | Episodes per scenario |
+| `--max-steps` | `500` | Steps per episode (`0.1 s` each in the benchmark YAMLs) |
+| `--seed` | `0` | Base seed |
+| `--start-jitter` | `0.05` | Maximum displacement (m) of each start, drawn from the episode seed and equal for every method (see [Reproducibility](../../src/bench/README.md#reproducibility)); `0` disables it |
+| `--goal-tolerance` | `0.2` | Distance (m) at which a robot has arrived |
+| `--velocity-epsilon`, `--deadlock-time` | `0.01`, `2.0` | Speed (m/s) and duration (s) that define a freeze |
+| `--acceleration-limits A B` | off | Acceleration limits checked by the kinematic violation metric |
+| `--stop-on-collision` | off | End the episode at the first collision |
+| `--checkpoint` | per method | Checkpoint of the DRL methods |
+| `--device` | `cpu` | `cpu`, `cuda`, or `cuda:N`, only for the DRL methods |
+| `--perception {auto,off}` | `auto` | Communication noise from the scenario suffix, or disabled |
+| `--perception-pos-std` | per suffix | Position noise (m) applied to **all** scenarios of the run |
+| `--perception-vel-alpha` | `0.3` | Smoothing of the estimated velocity (`1` = no filter) |
+| `--render` | off | Open the simulation window |
+| `--show-lidar`, `--no-show-lidar` | per method | Draw the LiDAR in the window (off for `orca`, `nhorca`, `avocado`, `rlrvo`) |
+| `--output` | see below | Output path |
+
+## Output
+
+The run shows a progress bar and prints a summary table and a per-scenario breakdown at
+the end. Files go to `output_dir/BENCHMARK/<method>/`, which is not versioned:
+
+| File | Contents |
+|---|---|
+| `results_<method><tags>.json` | Configuration, aggregates, and every episode and robot. **Overwritten** by the next run with the same tags. |
+| `results_<method><tags>_resumo_<date>_<time>.csv` | One row per scenario |
+| `results_<method><tags>_completo_<date>_<time>.csv` | One row per episode |
+
+The tags separate runs that must not overwrite each other: `_cuda…` (device),
+`_cenarioN`, `_pstd<value>`, `_semperc` (`--perception off`), `_jit<value>`
+(`--start-jitter`), and `_parcial` (`--scenarios`, which without `--output` always writes to
+the same partial files).
+
+While a method is running, the scenarios that have finished are in
+`results_<method><tags>.incompleto.json`. The final files are written, and that one is
+removed, when the last scenario finishes: an interrupted run does not lose what was ready.
+
+In the mixed scenarios, the JSON also has `robot_kinematics` (the kinematics of each
+robot in the YAML), `kinematic_adapter: true`, `adapter_saturation_rate`, and
+`kinematic_violation_rate_native`. The last two are the CSV columns
+`adapter_saturation_rate_pct` and `kinematic_violation_rate_native_pct`, empty in the
+other scenarios.
+
+## Use from Python
 
 ```python
+from pathlib import Path
+
 from src.bench import BenchmarkConfig, BenchmarkRunner
 
 config = BenchmarkConfig(
-    method="hpstn",
-    scenarios=("env6",),
-    episodes=20,
-    max_steps=1000,
-    checkpoint=None,  # use the RL-RVO default checkpoint
-    acceleration_limits=(1.0, 2.0),  # optional linear/angular or x/y acceleration
+    method="orca",
+    scenarios=("NO_C_env1", "C_env1"),
+    episodes=1,
+    max_steps=500,
+    goal_tolerance=0.2,
+    velocity_epsilon=0.01,
+    deadlock_time=2.0,
+    controller_options={"planner": {"t_h": 2.0}},  # overrides one parameter of the planner
+    output_path=Path("output_dir/BENCHMARK/orca/example.json"),
 )
 summary = BenchmarkRunner(config).run()
-print(summary.scenarios["env6"])
+print(summary.scenarios["C_env1"]["individual_success_rate"])
 ```
 
-Custom methods can implement `act(sim, observation) -> commands`, returning one
-two-component command per robot, and `reset()`. Register a factory with
-`register_method(name, factory)` from `src.bench.controllers`.
+The defaults of `BenchmarkConfig` differ from the command line (`episodes=50`,
+`goal_tolerance=0.5`, `velocity_epsilon=0.02`, `deadlock_time=10.0`), so set them
+explicitly when the results must be comparable. `controller_options["planner"]` replaces
+constructor parameters of the geometric planners, and `controller_options["radius_factor"]`
+the factor applied to the radii they see.
 
-The result includes:
-
-- success rate, collision events by partner category, and kinematic violation rate;
-- freeze time and fraction of episodes with a freeze longer than the configured threshold;
-- minimum shape-to-shape clearance, mean arrival time, and time to the last robot;
-- mean path distance per robot and decision-time median/p95;
-- per-robot means as well as each episode's raw statistics.
-
-Kinematic violations are counted on controller commands before clipping to the
-simulator's velocity limits. Acceleration is checked only when limits are
-configured through `acceleration_limits` (CLI: `--acceleration-limits 1.0 2.0`)
-or exposed by the robot. Robots that do not reach their goal use the configured
-time horizon as a censored arrival time for the reported mean arrival/completion
-times. Collision counts are contact transitions, with robot-robot events
-counted once for each involved robot.
+To add a method, see
+[Register a Method in the Benchmark Runner](../README.md#6-register-a-method-in-the-benchmark-runner).

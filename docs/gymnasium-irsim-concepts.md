@@ -39,7 +39,7 @@ physics, or automatically train an agent.
 |---|---|
 | **IR-Sim** | Loads YAML files, represents the world, integrates robot and obstacle dynamics, checks collisions, and can render the simulation. |
 | **Gymnasium** | Defines a consistent interface for resetting an episode, sending actions, receiving observations/rewards, and reporting termination. |
-| **Planner** | Chooses navigation commands. VO, RVO, ORCA, S-ORCA, NH-ORCA, and DWA remain planners; they are not, by themselves, reinforcement-learning algorithms. |
+| **Planner** | Chooses navigation commands. VO, RVO, ORCA, AVOCADO, S-ORCA, NH-ORCA, and DWA remain planners; they are not, by themselves, reinforcement-learning algorithms. |
 | **`IRSimGymEnv` wrapper** | Translates between the Gymnasium `reset()`/`step()` API and the IR-Sim API. |
 
 The integration is therefore a layer on top of the existing simulator:
@@ -106,6 +106,11 @@ world-frame velocities must convert them before calling `env.step()`. The
 shared `IRSimAdapter` and the built-in benchmark controllers perform that
 conversion.
 
+If the YAML mixes both kinematics, pass `command_kinematics="omni"` or `"diff"` to
+`IRSimGymEnv`: every robot then accepts commands in that kinematics, and the robots
+of the other type receive an
+[onboard converter](../src/bench/README.md#mixed-kinematics-scenario-1).
+
 An action with values outside the limits, an incompatible shape, or non-finite
 values is rejected. If a planner returns IR-Sim commands as a list of column
 vectors, convert each command to the corresponding row of two values before
@@ -133,8 +138,10 @@ termination flags, and the step's `info`. It must return a finite scalar. The
 default reward is an initial choice, not a universal cost function; it does
 not measure trajectory quality, smoothness, or control effort.
 
-An episode terminates when all robots are within `arrival_threshold`, a
-collision is reported by IR-Sim, or the simulator indicates that it is done.
+An episode terminates when all robots are within `arrival_threshold` or the
+simulator indicates that it is done. A collision only terminates it if the
+environment was created with `stop_on_collision=True`; otherwise, the robots that
+collided stay still and the others continue.
 It is truncated when `max_episode_steps` is reached without another terminal
 condition. `env.reset(seed=...)` restarts the scenario and passes the seed to
 IR-Sim to reproduce randomness supported by the simulator.
@@ -180,8 +187,8 @@ cost and variability.
 
 An algorithm that already accepts IR-Sim can be kept as is. At each iteration,
 the planner calculates its actions, and the wrapper applies them through
-`step()`. For holonomic or differential-drive planners that already use
-`IRSimAdapter`, use the shared episode runner:
+`step()`. For the planners of this repository, use `IRSimAdapter` with the shared
+episode runner:
 
 ```python
 from pathlib import Path
@@ -190,29 +197,15 @@ from src.adapter import IRSimAdapter
 from src.gymnasium_env import IRSimGymEnv
 from src.gymnasium_runner import run_gymnasium_policy
 from src.orca import PyORCA
-import numpy as np
 
 env = IRSimGymEnv(
     Path("environments/teste/homo/circular/holonomic/objects/none/homo_env_2.yaml"),
     render_mode="human",
     max_episode_steps=1500,
 )
-planner = PyORCA(
-    dt=0.1,
-    v_max=0.5,
-    a_max=20.5,
-    t_h=1.5,
-    d_max=6.0,
-    max_neighbors=10,
-)
-adapter = IRSimAdapter(planner=planner)
-
-def act(sim, observation):
-    del observation
-    commands, _ = adapter.step(sim)
-    return np.stack([np.asarray(command).reshape(2) for command in commands])
-
-run_gymnasium_policy(env, act, max_steps=1500, seed=123)
+adapter = IRSimAdapter(PyORCA(dt=0.1, v_max=0.5))
+adapter.reset(seed=123)
+run_gymnasium_policy(env, adapter.act, max_steps=1500, seed=123)
 ```
 
 The runner sends every action through `env.step(action)` and owns reset,
@@ -234,12 +227,13 @@ while True:
 Before reusing a YAML, check that its kinematics match the planner and that its
 action limits are appropriate. For example, a differential-drive planner
 cannot be applied directly to a scenario configured for holonomic commands
-without a validated control conversion.
+without a validated control conversion. The one available in this repository is
+the onboard converter (`command_kinematics`), described above.
 
 HPSTN's `entryGym.py` trains its PPO actor-critic using `IRSimGymEnv` with
 `HPSTNObservationAdapter`, while `entry.py` runs a selected trained checkpoint.
-RL-RVO provides pretrained inference without a trainer. VO, RVO, ORCA,
-NH-ORCA, S-ORCA, and DWA use the shared `IRSimGymEnv` lifecycle through their
+RL-RVO and RL-RAW provide pretrained inference without a trainer. VO, RVO, ORCA,
+AVOCADO, NH-ORCA, S-ORCA, and DWA use the shared `IRSimGymEnv` lifecycle through their
 project entrypoints and do not need training entrypoints.
 
 ## Creating a Benchmark
@@ -284,15 +278,8 @@ env = IRSimGymEnv(
 try:
     for seed in seeds:
         env.reset(seed=seed)
-        planner = PyORCA(
-            dt=0.1,
-            v_max=0.5,
-            a_max=20.5,
-            t_h=1.5,
-            d_max=6.0,
-            max_neighbors=10,
-        )
-        adapter = IRSimAdapter(planner=planner)
+        adapter = IRSimAdapter(PyORCA(dt=0.1, v_max=0.5))
+        adapter.reset(seed)
         planning_seconds = 0.0
         episode_return = 0.0
         steps = 0
@@ -300,16 +287,14 @@ try:
 
         for _ in range(env.max_episode_steps):
             planning_start = perf_counter()
-            commands, all_arrived = adapter.step(env.sim)
+            commands = adapter.act(env.sim)
             planning_seconds += perf_counter() - planning_start
 
-            action = np.stack(
-                [np.asarray(command, dtype=np.float32).reshape(2) for command in commands]
-            )
-            _, reward, terminated, truncated, info = env.step(action)
+            action = np.clip(commands, env.action_space.low, env.action_space.high)
+            _, reward, terminated, truncated, info = env.step(action.astype(np.float32))
             episode_return += reward
             steps += 1
-            if all_arrived or terminated or truncated:
+            if terminated or truncated:
                 break
 
         rows.append(
@@ -338,11 +323,9 @@ print(
 )
 ```
 
-For another algorithm, replace the planner and adapter construction with the
-corresponding implementation. DWA does not use `IRSimAdapter`: call
-`DWA.step(env.sim)` to obtain an action before calling `env.step(action)`, as
-shown in `projects/DWA/entry.py`. The measured planning time should include
-only the algorithm's decision, not rendering or simulator integration.
+For another algorithm, replace `PyORCA` with another planner: `IRSimAdapter` works with all
+the geometric ones. The measured planning time should include only the algorithm's decision,
+not rendering or simulator integration.
 
 ### Fair Comparison and Reproducible Results
 
@@ -357,7 +340,7 @@ only the algorithm's decision, not rendering or simulator integration.
 4. **Disable rendering** and warm up implementations that use JIT compilation
    before timing. If necessary, report the initial compilation cost
    separately.
-5. **Create a new planner and adapter for each episode**, as in the example,
+5. **Reset the adapter (or create a new one) for each episode**, as in the example,
    to prevent internal buffers from one rollout contaminating the next.
 6. **Save raw results** to CSV or JSON with the planner, parameters, YAML path,
    seed, code version/commit, and per-episode metrics. Compute aggregates from

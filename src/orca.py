@@ -1,512 +1,564 @@
-"""
-    Corrected version of ORCA (Optimal Reciprocal Collision Avoidance)
-    by Van den Berg et al. (2013), based on RVO2.
+"""ORCA (Optimal Reciprocal Collision Avoidance), van den Berg et al., ISRR 2009/2011.
 
-    made by: Saulo José (UFCG)
-    corrected: 11/09/2026
+Porte para Python/Numba da biblioteca RVO2 (https://github.com/snape/RVO2), a implementação
+oficial dos autores: ``_obstacle_lines`` + ``_agent_line`` são ``Agent::computeNewVelocity`` e
+``_program1/2/3`` são ``linearProgram1/2/3``, com os mesmos nomes e a mesma ordem de casos.
+``src/test_methods.py`` compara este arquivo com o C++ da RVO2 (que vem dentro do AVOCADO).
 
-    Changelog:
-      - compute_orca_segment_jit now distinguishes VERTEX (point obstacle)
-        from EDGE-INTERIOR (wall half-plane). The previous version modeled
-        every segment as a point obstacle at the closest projection, which
-        allowed tangential collisions against long walls.
-      - select_velocity_jit now culls static line segments by distance
-        (O(N * M_local) instead of O(N * M)).
+Três casos não existem na API da RVO2 e seguem os artigos:
+
+* obstáculo móvel: plano ORCA com responsabilidade 1 (c = 1 em Alonso-Mora et al., 2010);
+* círculo estático: o plano de um disco parado, com responsabilidade 1 e restrição dura, como
+  os segmentos (artigo, seção 5.4);
+* ``hard_lines``: restrições extras que também nunca são relaxadas (usadas pelo NH-ORCA).
+
+Uma restrição (linha) é [ponto_x, ponto_y, direção_x, direção_y]; o lado permitido é o da
+esquerda da direção, como na RVO2.
+
+RVO2 Library: Copyright 2008 University of North Carolina at Chapel Hill, Apache License 2.0.
 """
+
+from __future__ import annotations
 
 import numpy as np
 from numba import njit
-from scipy.spatial import cKDTree
 
-# ============================================================================
-@njit(fastmath=True)
-def compute_orca_segment_jit(pos_a, v_opt_a, r_a, p1, p2, tau, dt):
-    """
-    Computes the ORCA line for a static segment P1-P2.
-    The robot assumes 100% of the avoidance responsibility (w_factor = 1.0).
+from src.scene import NO_OBSTACLES, Obstacles, angular_bias, preferred_velocity, rotated
 
-    Two distinct cases:
+RVO_EPSILON = 1e-5
 
-      * Closest point is a VERTEX (t <= 0 or t >= 1):
-            Treat the vertex as a point obstacle and build the RVO cone.
-            (Delegates to compute_orca_line_jit with is_obstacle=True.)
-
-      * Closest point is EDGE INTERIOR (0 < t < 1):
-            Treat the segment as an infinite wall and produce a half-plane
-            perpendicular to the segment:
-
-                v · n  >=  (r_a - dist) / tau
-
-            where n points from the wall toward the robot and `dist` is the
-            perpendicular distance from the robot to the wall.
-
-    The wall case is essential: modeling the segment only as a point obstacle
-    at the closest projection does NOT prevent tangential collisions against
-    another part of the same edge.
-    """
-    seg = p2 - p1
-    seg_len_sq = seg[0] * seg[0] + seg[1] * seg[1]
-
-    # Degenerate segment -> single point obstacle
-    if seg_len_sq < 1e-9:
-        return compute_orca_line_jit(
-            pos_a, v_opt_a, r_a, p1,
-            np.zeros(2, dtype=pos_a.dtype), 0.0, tau, dt, True
-        )
-
-    # Scalar projection of robot position onto the segment (unbounded)
-    t = ((pos_a[0] - p1[0]) * seg[0] +
-         (pos_a[1] - p1[1]) * seg[1]) / seg_len_sq
-
-    # ---- Case 1: closest feature is a vertex -> point obstacle ----
-    if t <= 0.0:
-        return compute_orca_line_jit(
-            pos_a, v_opt_a, r_a, p1,
-            np.zeros(2, dtype=pos_a.dtype), 0.0, tau, dt, True
-        )
-    if t >= 1.0:
-        return compute_orca_line_jit(
-            pos_a, v_opt_a, r_a, p2,
-            np.zeros(2, dtype=pos_a.dtype), 0.0, tau, dt, True
-        )
-
-    # ---- Case 2: closest feature is the edge interior -> wall half-plane ----
-    p_near_x = p1[0] + t * seg[0]
-    p_near_y = p1[1] + t * seg[1]
-
-    rel_x = p_near_x - pos_a[0]    # (wall - robot)
-    rel_y = p_near_y - pos_a[1]
-    dist_sq = rel_x * rel_x + rel_y * rel_y
-
-    if dist_sq > 1e-18:
-        dist = np.sqrt(dist_sq)
-        # Outward normal: from the wall toward the robot
-        n_x = -rel_x / dist
-        n_y = -rel_y / dist
-    else:
-        # Robot exactly on the wall: pick either perpendicular direction
-        seg_len = np.sqrt(seg_len_sq)
-        n_x = -seg[1] / seg_len
-        n_y =  seg[0] / seg_len
-        dist = 0.0
-
-    # Constraint:  v · n >= (r_a - dist) / tau
-    #   p0 = v_opt + u * n,  u = (r_a - dist)/tau - v_opt · n
-    vn = v_opt_a[0] * n_x + v_opt_a[1] * n_y
-    u_scalar = (r_a - dist) / tau - vn
-
-    p0_x = v_opt_a[0] + u_scalar * n_x
-    p0_y = v_opt_a[1] + u_scalar * n_y
-
-    return p0_x, p0_y, n_x, n_y
+# Parâmetros dos exemplos oficiais da RVO2 com obstáculos (Blocks.cc e Roadmap.cc).
+NEIGHBOR_DIST = 15.0  # m
+MAX_NEIGHBORS = 10
+TIME_HORIZON = 5.0  # s
+TIME_HORIZON_OBST = 5.0  # s
+PERTURBATION = 1e-4  # m/s, perturbação de v_pref que desfaz simetrias
 
 
 # ============================================================================
-@njit(fastmath=True)
-def compute_orca_line_jit(pos_a, v_opt_a, r_a, pos_b, v_opt_b, r_b, tau, dt, is_obstacle=False):
-    """
-    Computes the ORCA line (half-plane) that separates agent 'a's velocity
-    from the collision cone with 'b'.
-
-    Conventions (RVO2):
-        rel_pos = pos_b - pos_a
-        rel_vel = v_a - v_b
-        r = r_a + r_b (Minkowski sum)
-        w = rel_vel - rel_pos/tau    (vector in relative velocity space)
-        n = normal pointing OUTSIDE the RVO cone
-        u = smallest displacement from rel_vel to the cone boundary
-        p0 = v_opt_a + w_factor * u
-            w_factor = 1.0  -> static obstacle (full responsibility)
-            w_factor = 0.5  -> reciprocal agent (50% responsibility)
-    """
-    rel_pos = pos_b - pos_a
-    rel_vel = v_opt_a - v_opt_b
-    r = r_a + r_b
-    dist_sq = rel_pos[0]*rel_pos[0] + rel_pos[1]*rel_pos[1]
-
-    # Responsibility factor: obstacle takes 100%, reciprocal agent 50%.
-    w_factor = 1.0 if is_obstacle else 0.5
-
-    n_x, n_y = 0.0, 0.0
-    u_x, u_y = 0.0, 0.0
-
-    if dist_sq <= r*r:
-        # --- Immediate collision or overlap ---
-        inv_dt = 1.0 / dt
-        w_x = rel_vel[0] - rel_pos[0] * inv_dt
-        w_y = rel_vel[1] - rel_pos[1] * inv_dt
-        w_len = np.sqrt(w_x*w_x + w_y*w_y)
-        if w_len > 1e-9:
-            n_x, n_y = w_x / w_len, w_y / w_len
-        else:
-            n_x, n_y = 1.0, 0.0
-        u_x = (r * inv_dt - w_len) * n_x
-        u_y = (r * inv_dt - w_len) * n_y
-
-    else:
-        # --- No immediate collision: analyze the RVO cone truncated at tau ---
-        c_x, c_y = rel_pos[0] / tau, rel_pos[1] / tau
-        w_x, w_y = rel_vel[0] - c_x, rel_vel[1] - c_y
-        w_sq = w_x*w_x + w_y*w_y
-        dot_w_pos = w_x * rel_pos[0] + w_y * rel_pos[1]
-
-        # Projection onto the "cut-off circle" (head-on collision)
-        if dot_w_pos < 0.0 and dot_w_pos*dot_w_pos > r*r*w_sq:
-            w_len = np.sqrt(w_sq)
-            if w_len > 1e-9:
-                n_x, n_y = w_x / w_len, w_y / w_len
-            else:
-                n_x, n_y = 0.0, 1.0
-            u_x = (r / tau - w_len) * n_x
-            u_y = (r / tau - w_len) * n_y
-
-        else:
-            # Projection onto the cone legs: tangential collision.
-            leg = np.sqrt(dist_sq - r*r)
-            det = rel_pos[0] * w_y - rel_pos[1] * w_x
-
-            if det > 0.0:
-                # Left leg
-                d_x = (rel_pos[0] * leg - rel_pos[1] * r) / dist_sq
-                d_y = (rel_pos[0] * r   + rel_pos[1] * leg) / dist_sq
-            else:
-                # Right leg
-                d_x = -(rel_pos[0] * leg + rel_pos[1] * r) / dist_sq
-                d_y = -(-rel_pos[0] * r  + rel_pos[1] * leg) / dist_sq
-
-            dot_rel_d = rel_vel[0] * d_x + rel_vel[1] * d_y
-            u_x = dot_rel_d * d_x - rel_vel[0]
-            u_y = dot_rel_d * d_y - rel_vel[1]
-
-            n_x, n_y = -d_y, d_x
-
-    p0_x = v_opt_a[0] + w_factor * u_x
-    p0_y = v_opt_a[1] + w_factor * u_y
-    return p0_x, p0_y, n_x, n_y
-
-
+# Programas lineares (Agent.cc: linearProgram1, linearProgram2, linearProgram3)
 # ============================================================================
-@njit(fastmath=True)
-def linear_program_1d_jit(lines, line_no, v_max, v_pref, result_v):
-    """
-    Solves the one-dimensional LP on line 'line_no'.
-    The line is parameterized as v = p0 + t*d, with d = (-n_y, n_x).
-    """
-    p0_x, p0_y = lines[line_no, 0], lines[line_no, 1]
-    n_x,  n_y  = lines[line_no, 2], lines[line_no, 3]
-    d_x,  d_y  = -n_y, n_x
-
-    dot_p0_d = p0_x * d_x + p0_y * d_y
-    dot_p0_n = p0_x * n_x + p0_y * n_y
-    disc = v_max*v_max - dot_p0_n*dot_p0_n
-    if disc < 0.0:
+@njit(cache=True)
+def _program1(lines, line_no, radius, opt_x, opt_y, direction_opt, result):
+    px, py, dx, dy = lines[line_no]
+    dot = px * dx + py * dy
+    discriminant = dot * dot + radius * radius - (px * px + py * py)
+    if discriminant < 0.0:
         return False
-    sqrt_disc = np.sqrt(disc)
-    t_min = -dot_p0_d - sqrt_disc
-    t_max = -dot_p0_d + sqrt_disc
 
+    root = np.sqrt(discriminant)
+    t_left, t_right = -dot - root, -dot + root
     for i in range(line_no):
-        p0_i_x, p0_i_y = lines[i, 0], lines[i, 1]
-        n_i_x,  n_i_y  = lines[i, 2], lines[i, 3]
-        A = (p0_x - p0_i_x) * n_i_x + (p0_y - p0_i_y) * n_i_y
-        B = d_x * n_i_x + d_y * n_i_y
-
-        if abs(B) < 1e-9:
-            if A < 0.0:
+        qx, qy, ex, ey = lines[i]
+        denominator = dx * ey - dy * ex
+        numerator = ex * (py - qy) - ey * (px - qx)
+        if abs(denominator) <= RVO_EPSILON:
+            if numerator < 0.0:
                 return False
-        elif B > 0.0:
-            t_min = max(t_min, -A / B)
+            continue
+        t = numerator / denominator
+        if denominator >= 0.0:
+            t_right = min(t_right, t)
         else:
-            t_max = min(t_max, -A / B)
-
-        if t_min > t_max:
+            t_left = max(t_left, t)
+        if t_left > t_right:
             return False
 
-    t_pref = (v_pref[0] - p0_x) * d_x + (v_pref[1] - p0_y) * d_y
-    t_opt = max(t_min, min(t_max, t_pref))
-    result_v[0] = p0_x + t_opt * d_x
-    result_v[1] = p0_y + t_opt * d_y
+    if direction_opt:
+        t = t_right if opt_x * dx + opt_y * dy > 0.0 else t_left
+    else:
+        t = min(max((opt_x - px) * dx + (opt_y - py) * dy, t_left), t_right)
+    result[0], result[1] = px + t * dx, py + t * dy
     return True
 
 
-# ============================================================================
-@njit(fastmath=True)
-def linear_program_2d_jit(lines, num_lines, v_max, v_pref, result_v):
-    """
-    Solves the 2D LP inside the disk |v| <= v_max.
-    Returns the index of the first violated line (or num_lines on success).
-    """
-    v_pref_sq = v_pref[0]*v_pref[0] + v_pref[1]*v_pref[1]
-    if v_pref_sq > v_max * v_max:
-        scale = v_max / np.sqrt(v_pref_sq)
-        result_v[0] = v_pref[0] * scale
-        result_v[1] = v_pref[1] * scale
+@njit(cache=True)
+def _program2(lines, count, radius, opt_x, opt_y, direction_opt, result):
+    """Devolve a linha em que falhou (``count`` = resolvido)."""
+    norm = np.sqrt(opt_x * opt_x + opt_y * opt_y)
+    if direction_opt:
+        result[0], result[1] = opt_x * radius, opt_y * radius
+    elif norm > radius:
+        result[0], result[1] = opt_x / norm * radius, opt_y / norm * radius
     else:
-        result_v[0] = v_pref[0]
-        result_v[1] = v_pref[1]
+        result[0], result[1] = opt_x, opt_y
 
-    for i in range(num_lines):
-        p0_x, p0_y = lines[i, 0], lines[i, 1]
-        n_x,  n_y  = lines[i, 2], lines[i, 3]
-        if (result_v[0] - p0_x) * n_x + (result_v[1] - p0_y) * n_y < 0.0:
-            if not linear_program_1d_jit(lines, i, v_max, v_pref, result_v):
+    for i in range(count):
+        px, py, dx, dy = lines[i]
+        if dx * (py - result[1]) - dy * (px - result[0]) > 0.0:
+            saved_x, saved_y = result[0], result[1]
+            if not _program1(lines, i, radius, opt_x, opt_y, direction_opt, result):
+                result[0], result[1] = saved_x, saved_y
                 return i
-    return num_lines
+    return count
 
 
-# ============================================================================
-@njit(fastmath=True)
-def linear_program_3d_jit(lines, num_lines, v_max, v_pref, result_v, begin_line=0):
-    """
-    Fallback: when the 2D LP fails, minimize the maximum violation by
-    projecting onto violated lines (RVO2 strategy).
-    """
+@njit(cache=True)
+def _program3(lines, count, num_hard, begin, radius, result):
+    """Minimiza a maior violação das linhas de agentes; as ``num_hard`` primeiras não cedem."""
     distance = 0.0
-    proj_lines = np.empty((num_lines, 4), dtype=lines.dtype)
-    opt_dir = np.empty(2, dtype=v_pref.dtype)
+    projected = np.empty_like(lines)
+    for i in range(begin, count):
+        px, py, dx, dy = lines[i]
+        if dx * (py - result[1]) - dy * (px - result[0]) <= distance:
+            continue
+        projected[:num_hard] = lines[:num_hard]
+        size = num_hard
+        for j in range(num_hard, i):
+            qx, qy, ex, ey = lines[j]
+            determinant = dx * ey - dy * ex
+            if abs(determinant) <= RVO_EPSILON:
+                if dx * ex + dy * ey > 0.0:
+                    continue
+                ox, oy = 0.5 * (px + qx), 0.5 * (py + qy)
+            else:
+                s = (ex * (py - qy) - ey * (px - qx)) / determinant
+                ox, oy = px + s * dx, py + s * dy
+            gx, gy = ex - dx, ey - dy
+            norm = np.sqrt(gx * gx + gy * gy)
+            projected[size, 0], projected[size, 1] = ox, oy
+            projected[size, 2], projected[size, 3] = gx / norm, gy / norm
+            size += 1
 
-    for i in range(begin_line, num_lines):
-        p0_i_x, p0_i_y = lines[i, 0], lines[i, 1]
-        n_i_x,  n_i_y  = lines[i, 2], lines[i, 3]
+        saved_x, saved_y = result[0], result[1]
+        if _program2(projected, size, radius, -dy, dx, True, result) < size:
+            result[0], result[1] = saved_x, saved_y
+        distance = dx * (py - result[1]) - dy * (px - result[0])
 
-        viol = (p0_i_x - result_v[0]) * n_i_x + (p0_i_y - result_v[1]) * n_i_y
 
-        if viol > distance:
-            count = 0
-            d_i_x, d_i_y = -n_i_y, n_i_x
-
-            for j in range(i):
-                p0_j_x, p0_j_y = lines[j, 0], lines[j, 1]
-                n_j_x,  n_j_y  = lines[j, 2], lines[j, 3]
-
-                det = n_i_x * n_j_y - n_i_y * n_j_x
-
-                if abs(det) <= 1e-9:
-                    if n_i_x * n_j_x + n_i_y * n_j_y > 0.0:
-                        continue
-                    proj_p0_x = 0.5 * (p0_i_x + p0_j_x)
-                    proj_p0_y = 0.5 * (p0_i_y + p0_j_y)
-                else:
-                    t = ((p0_j_x - p0_i_x) * n_j_x +
-                         (p0_j_y - p0_i_y) * n_j_y) / det
-                    proj_p0_x = p0_i_x + t * d_i_x
-                    proj_p0_y = p0_i_y + t * d_i_y
-
-                nd_x = n_j_x - n_i_x
-                nd_y = n_j_y - n_i_y
-                len_n = np.sqrt(nd_x*nd_x + nd_y*nd_y)
-                if len_n > 1e-9:
-                    proj_n_x, proj_n_y = nd_x / len_n, nd_y / len_n
-                else:
-                    proj_n_x, proj_n_y = 0.0, 1.0
-
-                proj_lines[count, 0] = proj_p0_x
-                proj_lines[count, 1] = proj_p0_y
-                proj_lines[count, 2] = proj_n_x
-                proj_lines[count, 3] = proj_n_y
-                count += 1
-
-            temp_x, temp_y = result_v[0], result_v[1]
-            opt_dir[0] = n_i_x * v_max
-            opt_dir[1] = n_i_y * v_max
-
-            if linear_program_2d_jit(proj_lines, count, v_max, opt_dir, result_v) < count:
-                result_v[0], result_v[1] = temp_x, temp_y
-
-            distance = (result_v[0] - p0_i_x) * n_i_x + (result_v[1] - p0_i_y) * n_i_y
+@njit(cache=True)
+def solve(lines, num_hard, max_speed, pref_velocity, result):
+    """Velocidade mais próxima de ``pref_velocity``; devolve False se precisou relaxar."""
+    count = lines.shape[0]
+    fail = _program2(lines, count, max_speed, pref_velocity[0], pref_velocity[1], False, result)
+    if fail == count:
+        return True
+    if fail < num_hard:
+        # Parar sempre respeita as restrições duras (artigo, seção 5.4). Quando é a única
+        # saída, o arredondamento faz o programa 2-D parecer inviável: parte-se dela.
+        result[0], result[1] = 0.0, 0.0
+        fail = num_hard
+    _program3(lines, count, num_hard, fail, max_speed, result)
+    return False
 
 
 # ============================================================================
-@njit(fastmath=True)
-def select_velocity_jit(
-    pos_a, v_a, radius_a,
-    obs_pos, obs_v, obs_radii, obs_is_obstacle,
-    static_lines,
-    pos_goal, dt, a_max, v_max,
-    t_h, d_max, angle_bias
+# Restrições (Agent.cc: computeNewVelocity)
+# ============================================================================
+@njit(cache=True)
+def _agent_line(rel_x, rel_y, vx, vy, wx_other, wy_other, combined, tau, share, dt, line):
+    """Plano ORCA de um disco em ``rel`` com velocidade ``w``; ``share`` = responsabilidade."""
+    rvx, rvy = vx - wx_other, vy - wy_other
+    dist_sq = rel_x * rel_x + rel_y * rel_y
+    combined_sq = combined * combined
+
+    if dist_sq > combined_sq:
+        wx, wy = rvx - rel_x / tau, rvy - rel_y / tau
+        w_sq = wx * wx + wy * wy
+        dot = wx * rel_x + wy * rel_y
+        if dot < 0.0 and dot * dot > combined_sq * w_sq:  # círculo de corte
+            w = np.sqrt(w_sq)
+            nx, ny = wx / w, wy / w
+            dx, dy = ny, -nx
+            length = combined / tau - w
+            ux, uy = length * nx, length * ny
+        else:  # pernas do cone
+            leg = np.sqrt(dist_sq - combined_sq)
+            if rel_x * wy - rel_y * wx > 0.0:
+                dx = (rel_x * leg - rel_y * combined) / dist_sq
+                dy = (rel_x * combined + rel_y * leg) / dist_sq
+            else:
+                dx = -(rel_x * leg + rel_y * combined) / dist_sq
+                dy = -(-rel_x * combined + rel_y * leg) / dist_sq
+            dot = rvx * dx + rvy * dy
+            ux, uy = dot * dx - rvx, dot * dy - rvy
+    else:  # já em colisão: sair dela em um passo
+        wx, wy = rvx - rel_x / dt, rvy - rel_y / dt
+        w = np.sqrt(wx * wx + wy * wy)
+        if w < 1e-12:
+            nx, ny = 1.0, 0.0
+        else:
+            nx, ny = wx / w, wy / w
+        dx, dy = ny, -nx
+        length = combined / dt - w
+        ux, uy = length * nx, length * ny
+
+    line[0], line[1] = vx + share * ux, vy + share * uy
+    line[2], line[3] = dx, dy
+
+
+@njit(cache=True)
+def _obstacle_lines(
+    pos, vel, radius, max_speed, tau, points, directions, nexts, prevs, convex, lines
 ):
-    """
-    Selects the optimal velocity for an agent using ORCA.
-    """
-    # Preferred velocity: points toward the goal with magnitude v_max.
-    goal_dir_x = pos_goal[0] - pos_a[0]
-    goal_dir_y = pos_goal[1] - pos_a[1]
-    dist_goal_sq = goal_dir_x*goal_dir_x + goal_dir_y*goal_dir_y
+    """Restrições das arestas de polígonos. Preenche ``lines`` e devolve quantas são."""
+    reach_sq = (tau * max_speed + radius) ** 2
+    radius_sq = radius * radius
+    inv = 1.0 / tau
+    total = points.shape[0]
 
-    v_pref = np.zeros(2, dtype=pos_a.dtype)
-    if dist_goal_sq > 1e-9:
-        dist_goal = np.sqrt(dist_goal_sq)
-        vx_raw = (goal_dir_x / dist_goal) * v_max
-        vy_raw = (goal_dir_y / dist_goal) * v_max
+    # KdTree: só arestas com o robô do lado de fora, da mais próxima para a mais distante.
+    order = np.empty(total, dtype=np.int64)
+    dist_sq = np.empty(total)
+    found = 0
+    for e in range(total):
+        ax, ay = points[e]
+        bx, by = points[nexts[e]]
+        ex, ey = bx - ax, by - ay
+        left = (ax - pos[0]) * ey - (ay - pos[1]) * ex
+        if left >= 0.0:
+            continue
+        r = ((pos[0] - ax) * ex + (pos[1] - ay) * ey) / (ex * ex + ey * ey)
+        r = min(max(r, 0.0), 1.0)
+        qx, qy = ax + r * ex - pos[0], ay + r * ey - pos[1]
+        d = qx * qx + qy * qy
+        if d >= reach_sq:
+            continue
+        k = found
+        while k > 0 and d < dist_sq[k - 1]:
+            dist_sq[k], order[k] = dist_sq[k - 1], order[k - 1]
+            k -= 1
+        dist_sq[k], order[k] = d, e
+        found += 1
 
-        angle_noise = 0.02 * np.sin(pos_a[0] * 12.9898 + pos_a[1] * 78.233)
-        total_angle = angle_bias + angle_noise
+    count = 0
+    for k in range(found):
+        o1 = order[k]
+        o2 = nexts[o1]
+        r1x, r1y = points[o1, 0] - pos[0], points[o1, 1] - pos[1]
+        r2x, r2y = points[o2, 0] - pos[0], points[o2, 1] - pos[1]
 
-        cos_n, sin_n = np.cos(total_angle), np.sin(total_angle)
-        v_pref[0] = vx_raw * cos_n - vy_raw * sin_n
-        v_pref[1] = vx_raw * sin_n + vy_raw * cos_n
+        covered = False
+        for j in range(count):
+            px, py, dx, dy = lines[j]
+            side1 = (inv * r1x - px) * dy - (inv * r1y - py) * dx - inv * radius
+            side2 = (inv * r2x - px) * dy - (inv * r2y - py) * dx - inv * radius
+            if side1 >= -RVO_EPSILON and side2 >= -RVO_EPSILON:
+                covered = True
+                break
+        if covered:
+            continue
 
-    num_obs = obs_pos.shape[0]
-    num_lines = static_lines.shape[0]
-    lines = np.empty((num_obs + num_lines, 4), dtype=pos_a.dtype)
-    line_count = 0
-    d_max_sq = d_max * d_max
-    d_max_line_sq = (d_max + radius_a) * (d_max + radius_a)
+        dist1, dist2 = r1x * r1x + r1y * r1y, r2x * r2x + r2y * r2y
+        ex, ey = points[o2, 0] - points[o1, 0], points[o2, 1] - points[o1, 1]
+        s = (-r1x * ex - r1y * ey) / (ex * ex + ey * ey)
+        fx, fy = -r1x - s * ex, -r1y - s * ey
+        dist_line = fx * fx + fy * fy
 
-    # 1. Static line segments (with cheap distance culling)
-    for i in range(num_lines):
-        p1 = static_lines[i, 0]
-        p2 = static_lines[i, 1]
+        if s < 0.0 and dist1 <= radius_sq:  # em contato com o vértice esquerdo
+            if convex[o1]:
+                norm = np.sqrt(dist1)
+                lines[count, 0], lines[count, 1] = 0.0, 0.0
+                lines[count, 2], lines[count, 3] = -r1y / norm, r1x / norm
+                count += 1
+            continue
+        if s > 1.0 and dist2 <= radius_sq:  # em contato com o vértice direito
+            if convex[o2] and r2x * directions[o2, 1] - r2y * directions[o2, 0] >= 0.0:
+                norm = np.sqrt(dist2)
+                lines[count, 0], lines[count, 1] = 0.0, 0.0
+                lines[count, 2], lines[count, 3] = -r2y / norm, r2x / norm
+                count += 1
+            continue
+        if 0.0 <= s <= 1.0 and dist_line <= radius_sq:  # em contato com a aresta
+            lines[count, 0], lines[count, 1] = 0.0, 0.0
+            lines[count, 2], lines[count, 3] = -directions[o1, 0], -directions[o1, 1]
+            count += 1
+            continue
 
-        # Culling: skip if the closest point on the segment is too far.
-        seg_i = p2 - p1
-        seg_i_sq = seg_i[0]*seg_i[0] + seg_i[1]*seg_i[1]
-        if seg_i_sq > 1e-9:
-            t_i = ((pos_a[0] - p1[0]) * seg_i[0] +
-                   (pos_a[1] - p1[1]) * seg_i[1]) / seg_i_sq
-            if t_i < 0.0:
-                t_i = 0.0
-            elif t_i > 1.0:
-                t_i = 1.0
-            cx = p1[0] + t_i * seg_i[0] - pos_a[0]
-            cy = p1[1] + t_i * seg_i[1] - pos_a[1]
-            if cx*cx + cy*cy > d_max_line_sq:
+        # Pernas do cone (um único vértice define o cone quando visto obliquamente).
+        if s < 0.0 and dist_line <= radius_sq:
+            if not convex[o1]:
                 continue
+            o2 = o1
+            leg = np.sqrt(dist1 - radius_sq)
+            lx, ly = (r1x * leg - r1y * radius) / dist1, (r1x * radius + r1y * leg) / dist1
+            rx, ry = (r1x * leg + r1y * radius) / dist1, (-r1x * radius + r1y * leg) / dist1
+        elif s > 1.0 and dist_line <= radius_sq:
+            if not convex[o2]:
+                continue
+            o1 = o2
+            leg = np.sqrt(dist2 - radius_sq)
+            lx, ly = (r2x * leg - r2y * radius) / dist2, (r2x * radius + r2y * leg) / dist2
+            rx, ry = (r2x * leg + r2y * radius) / dist2, (-r2x * radius + r2y * leg) / dist2
+        else:
+            if convex[o1]:
+                leg = np.sqrt(dist1 - radius_sq)
+                lx, ly = (r1x * leg - r1y * radius) / dist1, (r1x * radius + r1y * leg) / dist1
+            else:
+                lx, ly = -directions[o1, 0], -directions[o1, 1]
+            if convex[o2]:
+                leg = np.sqrt(dist2 - radius_sq)
+                rx, ry = (r2x * leg + r2y * radius) / dist2, (-r2x * radius + r2y * leg) / dist2
+            else:
+                rx, ry = directions[o1, 0], directions[o1, 1]
 
-        p0_x, p0_y, n_x, n_y = compute_orca_segment_jit(
-            pos_a, v_a, radius_a, p1, p2, t_h, dt
-        )
-        lines[line_count, 0] = p0_x
-        lines[line_count, 1] = p0_y
-        lines[line_count, 2] = n_x
-        lines[line_count, 3] = n_y
-        line_count += 1
+        # Uma perna não pode entrar na aresta vizinha de um vértice convexo.
+        nx, ny = -directions[prevs[o1], 0], -directions[prevs[o1], 1]
+        left_foreign = False
+        if convex[o1] and lx * ny - ly * nx >= 0.0:
+            lx, ly = nx, ny
+            left_foreign = True
+        nx, ny = directions[o2, 0], directions[o2, 1]
+        right_foreign = False
+        if convex[o2] and rx * ny - ry * nx <= 0.0:
+            rx, ry = nx, ny
+            right_foreign = True
 
-    # 2. Circular agents and obstacles
-    for i in range(num_obs):
-        rel_x = obs_pos[i, 0] - pos_a[0]
-        rel_y = obs_pos[i, 1] - pos_a[1]
-        if rel_x*rel_x + rel_y*rel_y < d_max_sq:
-            p0_x, p0_y, n_x, n_y = compute_orca_line_jit(
-                pos_a, v_a, radius_a,
-                obs_pos[i], obs_v[i], obs_radii[i],
-                t_h, dt, bool(obs_is_obstacle[i])
+        # Centros de corte e projeção da velocidade atual no obstáculo de velocidade.
+        cax, cay = inv * (points[o1, 0] - pos[0]), inv * (points[o1, 1] - pos[1])
+        cbx, cby = inv * (points[o2, 0] - pos[0]), inv * (points[o2, 1] - pos[1])
+        ux, uy = cbx - cax, cby - cay
+        same = o1 == o2
+        t = 0.5 if same else ((vel[0] - cax) * ux + (vel[1] - cay) * uy) / (ux * ux + uy * uy)
+        t_left = (vel[0] - cax) * lx + (vel[1] - cay) * ly
+        t_right = (vel[0] - cbx) * rx + (vel[1] - cby) * ry
+
+        if (t < 0.0 and t_left < 0.0) or (same and t_left < 0.0 and t_right < 0.0):
+            wx, wy = vel[0] - cax, vel[1] - cay
+            norm = np.sqrt(wx * wx + wy * wy)
+            wx, wy = wx / norm, wy / norm
+            lines[count, 0], lines[count, 1] = cax + radius * inv * wx, cay + radius * inv * wy
+            lines[count, 2], lines[count, 3] = wy, -wx
+            count += 1
+            continue
+        if t > 1.0 and t_right < 0.0:
+            wx, wy = vel[0] - cbx, vel[1] - cby
+            norm = np.sqrt(wx * wx + wy * wy)
+            wx, wy = wx / norm, wy / norm
+            lines[count, 0], lines[count, 1] = cbx + radius * inv * wx, cby + radius * inv * wy
+            lines[count, 2], lines[count, 3] = wy, -wx
+            count += 1
+            continue
+
+        if t < 0.0 or t > 1.0 or same:
+            d_cut = np.inf
+        else:
+            d_cut = (vel[0] - cax - t * ux) ** 2 + (vel[1] - cay - t * uy) ** 2
+        if t_left < 0.0:
+            d_left = np.inf
+        else:
+            d_left = (vel[0] - cax - t_left * lx) ** 2 + (vel[1] - cay - t_left * ly) ** 2
+        if t_right < 0.0:
+            d_right = np.inf
+        else:
+            d_right = (vel[0] - cbx - t_right * rx) ** 2 + (vel[1] - cby - t_right * ry) ** 2
+
+        if d_cut <= d_left and d_cut <= d_right:
+            dx, dy = -directions[o1, 0], -directions[o1, 1]
+            bx, by = cax, cay
+        elif d_left <= d_right:
+            if left_foreign:
+                continue
+            dx, dy = lx, ly
+            bx, by = cax, cay
+        else:
+            if right_foreign:
+                continue
+            dx, dy = -rx, -ry
+            bx, by = cbx, cby
+        lines[count, 0], lines[count, 1] = bx - radius * inv * dy, by + radius * inv * dx
+        lines[count, 2], lines[count, 3] = dx, dy
+        count += 1
+    return count
+
+
+@njit(cache=True)
+def orca_lines(
+    index, pos, vel, radius, max_speed, dt,
+    hard_lines,
+    points, directions, nexts, prevs, convex, circle_pos, circle_radii, tau_obst,
+    other_pos, other_vel, other_radii, shares, neighbor_dist, max_neighbors, tau,
+):  # fmt: skip
+    """Todas as restrições de um robô: (linhas, quantas são duras)."""
+    n_others = other_pos.shape[0]
+    capacity = hard_lines.shape[0] + points.shape[0] + circle_pos.shape[0] + n_others
+    lines = np.empty((capacity, 4))
+    count = hard_lines.shape[0]
+    lines[:count] = hard_lines
+    count += _obstacle_lines(
+        pos, vel, radius, max_speed, tau_obst,
+        points, directions, nexts, prevs, convex, lines[count:],
+    )  # fmt: skip
+
+    for c in range(circle_pos.shape[0]):
+        rel_x, rel_y = circle_pos[c, 0] - pos[0], circle_pos[c, 1] - pos[1]
+        combined = radius + circle_radii[c]
+        dist = np.sqrt(rel_x * rel_x + rel_y * rel_y)
+        if dist >= tau_obst * max_speed + combined:
+            continue
+        if dist <= combined:  # em contato: só não avançar (como nos vértices da RVO2)
+            lines[count, 0], lines[count, 1] = 0.0, 0.0
+            lines[count, 2], lines[count, 3] = -rel_y / dist, rel_x / dist
+        else:
+            _agent_line(
+                rel_x, rel_y, vel[0], vel[1], 0.0, 0.0, combined, tau_obst, 1.0, dt, lines[count]
             )
-            lines[line_count, 0] = p0_x
-            lines[line_count, 1] = p0_y
-            lines[line_count, 2] = n_x
-            lines[line_count, 3] = n_y
-            line_count += 1
+        count += 1
+    num_hard = count
 
-    result_v = np.empty(2, dtype=pos_a.dtype)
-    fail_line = linear_program_2d_jit(lines, line_count, v_max, v_pref, result_v)
+    # Vizinhos: os ``max_neighbors`` mais próximos dentro de ``neighbor_dist``.
+    order = np.empty(n_others, dtype=np.int64)
+    dist_sq = np.empty(n_others)
+    found = 0
+    for j in range(n_others):
+        if j == index:
+            continue
+        rel_x, rel_y = other_pos[j, 0] - pos[0], other_pos[j, 1] - pos[1]
+        d = rel_x * rel_x + rel_y * rel_y
+        if d >= neighbor_dist * neighbor_dist:
+            continue
+        k = found
+        while k > 0 and d < dist_sq[k - 1]:
+            dist_sq[k], order[k] = dist_sq[k - 1], order[k - 1]
+            k -= 1
+        dist_sq[k], order[k] = d, j
+        found += 1
+    for k in range(min(found, max_neighbors)):
+        j = order[k]
+        _agent_line(
+            other_pos[j, 0] - pos[0], other_pos[j, 1] - pos[1], vel[0], vel[1],
+            other_vel[j, 0], other_vel[j, 1], radius + other_radii[j], tau, shares[j], dt,
+            lines[count],
+        )  # fmt: skip
+        count += 1
+    return lines[:count], num_hard
 
-    if fail_line < line_count:
-        linear_program_3d_jit(lines, line_count, v_max, v_pref, result_v, fail_line)
 
-    # Limit velocity change to a_max * dt.
-    dv_x = result_v[0] - v_a[0]
-    dv_y = result_v[1] - v_a[1]
-    dv_sq = dv_x*dv_x + dv_y*dv_y
-    dv_max = a_max * dt
-    if dv_sq > dv_max * dv_max:
-        scale = dv_max / np.sqrt(dv_sq)
-        result_v[0] = v_a[0] + dv_x * scale
-        result_v[1] = v_a[1] + dv_y * scale
-
-    return result_v
+def polygon_edges(polygons: list[np.ndarray]) -> tuple[np.ndarray, ...]:
+    """Vértices encadeados de ``RVOSimulator::addObstacle``: ponto, direção, vizinhos, convexo."""
+    points, directions, nexts, prevs, convex = [], [], [], [], []
+    for polygon in polygons:
+        base, n = len(points), len(polygon)
+        for i in range(n):
+            before, here, after = polygon[i - 1], polygon[i], polygon[(i + 1) % n]
+            edge = after - here
+            left = (before[0] - after[0]) * (here[1] - before[1]) - (before[1] - after[1]) * (
+                here[0] - before[0]
+            )
+            points.append(here)
+            directions.append(edge / np.linalg.norm(edge))
+            nexts.append(base + (i + 1) % n)
+            prevs.append(base + (i - 1) % n)
+            convex.append(n == 2 or left >= 0.0)
+    return (
+        np.array(points, dtype=np.float64).reshape(-1, 2),
+        np.array(directions, dtype=np.float64).reshape(-1, 2),
+        np.array(nexts, dtype=np.int64),
+        np.array(prevs, dtype=np.int64),
+        np.array(convex, dtype=np.bool_),
+    )
 
 
 # ============================================================================
-# Main class
 class PyORCA:
+    """Planejador ORCA. Cada robô decide sozinho, a partir de posições e velocidades atuais.
+
+    Os padrões são os da RVO2. ``base_bias`` e ``noise_scale`` (rad) não existem nela: giram a
+    velocidade preferida e só são usados com os valores calibrados do benchmark
+    (``CALIBRATED`` em ``src/bench/controllers.py``).
+    """
+
     def __init__(
         self,
-        dt=0.1,
-        v_max=1.5,
-        a_max=20.5,
-        t_h=1.0,
-        d_max=3.0,
-        max_neighbors=10,
-        base_bias=0.10,
-    ):
+        dt: float = 0.1,
+        v_max: float = 1.5,
+        t_h: float = TIME_HORIZON,
+        t_h_obst: float = TIME_HORIZON_OBST,
+        d_max: float = NEIGHBOR_DIST,
+        max_neighbors: int = MAX_NEIGHBORS,
+        perturbation: float = PERTURBATION,
+        base_bias: float = 0.0,
+        noise_scale: float = 0.0,
+    ) -> None:
         self.dt = float(dt)
         self.v_max = float(v_max)
-        self.a_max = float(a_max)
         self.t_h = float(t_h)
+        self.t_h_obst = float(t_h_obst)
         self.d_max = float(d_max)
         self.max_neighbors = int(max_neighbors)
+        self.perturbation = float(perturbation)
         self.base_bias = float(base_bias)
+        self.noise_scale = float(noise_scale)
+        self._polygons: list[np.ndarray] | None = None
+        self._edges = polygon_edges([])
+        self.reset()
+
+    def reset(self, seed: int | None = None) -> None:
+        self._rng = np.random.default_rng(int(seed or 0))
+
+    def _obstacle_edges(self, polygons: list[np.ndarray]) -> tuple[np.ndarray, ...]:
+        if self._polygons is not polygons:  # os polígonos só mudam de um episódio para outro
+            self._polygons = polygons
+            self._edges = polygon_edges(polygons)
+        return self._edges
+
+    def preferred_velocity(
+        self, position: np.ndarray, goal: np.ndarray, n_robots: int
+    ) -> np.ndarray:
+        """Aponta para a meta; a perturbação minúscula desfaz simetrias, como na RVO2."""
+        v_pref = preferred_velocity(position, goal, self.v_max)
+        angle = self._rng.uniform(0.0, 2.0 * np.pi)
+        size = self._rng.uniform(0.0, self.perturbation)
+        v_pref = v_pref + size * np.array([np.cos(angle), np.sin(angle)])
+        if self.base_bias == 0.0 and self.noise_scale == 0.0:
+            return v_pref
+        # Ruído angular determinístico: cada posição tem o seu valor em [-noise_scale, noise_scale].
+        noise = self.noise_scale * np.sin(12.9898 * position[0] + 78.233 * position[1])
+        return rotated(v_pref, angular_bias(self.base_bias, n_robots) + noise)
+
+    def constraints(
+        self,
+        index: int,
+        positions: np.ndarray,
+        velocities: np.ndarray,
+        radii: np.ndarray,
+        obstacles: Obstacles,
+        max_speed: float,
+    ) -> tuple[np.ndarray, int]:
+        """Restrições do robô ``index``: (linhas, quantas delas são duras)."""
+        n_robots = len(positions)
+        return orca_lines(
+            index, positions[index], velocities[index], float(radii[index]), max_speed, self.dt,
+            np.empty((0, 4)),
+            *self._obstacle_edges(obstacles.polygons),
+            obstacles.circle_pos, obstacles.circle_radii, self.t_h_obst,
+            np.concatenate([positions, obstacles.moving_pos]),
+            np.concatenate([velocities, obstacles.moving_vel]),
+            np.concatenate([radii, obstacles.moving_radii]),
+            np.concatenate([np.full(n_robots, 0.5), np.ones(len(obstacles.moving_pos))]),
+            self.d_max, self.max_neighbors, self.t_h,
+        )  # fmt: skip
+
+    def compute_velocity(
+        self,
+        index: int,
+        positions: np.ndarray,
+        velocities: np.ndarray,
+        goals: np.ndarray,
+        radii: np.ndarray,
+        obstacles: Obstacles = NO_OBSTACLES,
+    ) -> np.ndarray:
+        """Nova velocidade (no mundo) do robô ``index``."""
+        lines, num_hard = self.constraints(
+            index, positions, velocities, radii, obstacles, self.v_max
+        )
+        result = np.empty(2)
+        v_pref = self.preferred_velocity(positions[index], goals[index], len(positions))
+        solve(lines, num_hard, self.v_max, v_pref, result)
+        return result
 
     def compute_velocities(
         self,
-        positions: np.ndarray,      # (N, 2)
-        velocities: np.ndarray,     # (N, 2)
-        goals: np.ndarray,          # (N, 2)
-        radii: np.ndarray,          # (N,)
-        static_pos: np.ndarray = None,   # (M, 2), optional
-        static_radii: np.ndarray = None, # (M,), optional
-        static_lines: np.ndarray = None, # (K, 2, 2), optional
+        positions: np.ndarray,
+        velocities: np.ndarray,
+        goals: np.ndarray,
+        radii: np.ndarray,
+        obstacles: Obstacles = NO_OBSTACLES,
     ) -> np.ndarray:
-        """
-        Computes new velocities for any application based on NumPy arrays.
-        Returns an np.ndarray of shape (N, 2) with the computed velocities.
-        """
-        num_robots = len(positions)
-
-        # 1. Angle bias scaled by density.
-        angle_bias = float(
-            np.clip(self.base_bias / np.sqrt(num_robots / 10.0), 0.03, self.base_bias)
+        """Novas velocidades (N, 2) de todos os robôs."""
+        return np.stack(
+            [
+                self.compute_velocity(i, positions, velocities, goals, radii, obstacles)
+                for i in range(len(positions))
+            ]
         )
-
-        # 2. Combine robots with static point obstacles.
-        if static_pos is not None and len(static_pos) > 0:
-            num_obs = len(static_pos)
-            all_pos = np.vstack([positions, static_pos])
-            all_v = np.vstack([velocities, np.zeros((num_obs, 2), dtype=np.float64)])
-            all_radii = np.concatenate([radii, static_radii])
-            all_is_obs = np.concatenate([
-                np.zeros(num_robots, dtype=np.bool_),
-                np.ones(num_obs, dtype=np.bool_)
-            ])
-        else:
-            all_pos, all_v, all_radii = positions, velocities, radii
-            all_is_obs = np.zeros(num_robots, dtype=np.bool_)
-
-        lines_arr = static_lines if static_lines is not None else np.empty((0, 2, 2), dtype=np.float64)
-
-        # 3. Neighbor search + JIT kernel.
-        tree = cKDTree(all_pos)
-        new_velocities = np.empty((num_robots, 2), dtype=np.float64)
-
-        for i in range(num_robots):
-            neighbor_indices = tree.query_ball_point(positions[i], r=self.d_max)
-            idx = [k for k in neighbor_indices if k != i]
-
-            if len(idx) > self.max_neighbors:
-                idx_arr = np.array(idx, dtype=np.int64)
-                dists_sq = np.sum((all_pos[idx_arr] - positions[i]) ** 2, axis=1)
-                closest_k = np.argsort(dists_sq)[:self.max_neighbors]
-                idx = [idx[k] for k in closest_k]
-
-            if idx:
-                idx_arr = np.array(idx, dtype=np.int64)
-                obs_pos = all_pos[idx_arr]
-                obs_v = all_v[idx_arr]
-                obs_radii = all_radii[idx_arr]
-                obs_is_obs = all_is_obs[idx_arr]
-            else:
-                obs_pos = np.empty((0, 2), dtype=np.float64)
-                obs_v = np.empty((0, 2), dtype=np.float64)
-                obs_radii = np.empty(0, dtype=np.float64)
-                obs_is_obs = np.empty(0, dtype=np.bool_)
-
-            new_velocities[i] = select_velocity_jit(
-                positions[i], velocities[i], float(radii[i]),
-                obs_pos, obs_v, obs_radii, obs_is_obs,
-                lines_arr,
-                goals[i], self.dt, self.a_max, self.v_max,
-                float(self.t_h), float(self.d_max), float(angle_bias)
-            )
-
-        return new_velocities

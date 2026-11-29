@@ -126,11 +126,12 @@ def draw_custom_elements(env, ax) -> None:
                 zorder=10,
             )
 
+
 def resolve_output_filename(yaml_stem: str, folder_name: str) -> str:
     """Define o nome do arquivo final:
-    - No cenario1, 'env1' vira 'cenario1.png' e os demais mantêm o nome do YAML
-    - Nos outros cenários, 'H_env{algo}' vira 'cenario{algo}.png'
-    - Os demais mantêm o nome original
+- No cenario1, 'env1' vira 'cenario1.png' e os demais mantêm o nome do YAML
+- Nos outros cenários, 'H_env{algo}' vira 'cenario{algo}.png'
+- Os demais mantêm o nome original
     """
     if folder_name == "cenario1":
         return "cenario1.png" if yaml_stem == "env1" else f"{yaml_stem}.png"
@@ -140,6 +141,7 @@ def resolve_output_filename(yaml_stem: str, folder_name: str) -> str:
         return f"cenario{match.group(1)}.png"
 
     return f"{yaml_stem}.png"
+
 
 def run_scenario(environment_path: Path, simulate: bool = False) -> None:
     folder_name = environment_path.parent.name
@@ -187,6 +189,11 @@ def run_scenario(environment_path: Path, simulate: bool = False) -> None:
 
         clean_default_labels_goals_and_lidars(ax)
         draw_custom_elements(env, ax)
+
+        # Aumenta o tamanho dos rótulos dos eixos X e Y e dos números (ticks) para 16 pt
+        ax.set_xlabel(ax.get_xlabel() or "x [m]", fontsize=16)
+        ax.set_ylabel(ax.get_ylabel() or "y [m]", fontsize=16)
+        ax.tick_params(axis="both", which="major", labelsize=16)
 
         fig.savefig(screenshot_path, dpi=300, bbox_inches="tight")
         print(f"[{folder_name}] Screenshot salva em: {screenshot_path}")

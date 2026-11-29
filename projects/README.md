@@ -10,16 +10,17 @@ training and benchmarking.
 
 | Component | Responsibility |
 |---|---|
-| `environments/benchmark/cenarioN/` | Benchmark environment variants grouped by scenario (including `_low`, `_medium`, and `_high` sensor-noise variants); `worlds/` holds reusable paper worlds. |
+| `environments/benchmark/cenarioN/` | Benchmark scenarios 0 to 6 and their variants (see [`environments/README.md`](../environments/README.md)); `worlds/` holds reusable paper worlds. |
 | `environments/teste/` | Test YAMLs grouped by `homo` and `heter` robot teams. |
 | `src/gymnasium_env.py` (`IRSimGymEnv`) | Generic adapter translating an IR-Sim YAML world into the Gymnasium `reset()`/`step()` interface. |
 | `src/gymnasium_runner.py` (`run_gymnasium_policy`) | Shared episode loop that routes controller actions through `IRSimGymEnv`. |
 | `src/<planner>.py` or `src/nn/<policy>/` | Reusable algorithm implementation, organized around a planner/policy class. |
-| `src/adapter.py` (`IRSimAdapter`) | Adapts IR-Sim entities to existing ORCA-family/RVO planner APIs (with optional per-observer `PerceptionNoise` support); distinct from the Gymnasium adapter. |
-| `src/avocado.py` (`PyAVOCADO`) | Compiled multi-agent velocity-obstacle planner bindings for omnidirectional teams. |
+| `src/scene.py`, `src/adapter.py` (`IRSimAdapter`) | Read the IR-Sim world and connect it to the geometric planners (with optional per-observer `PerceptionNoise`); distinct from the Gymnasium adapter. |
+| `src/planner_entry.py` (`planner_main`) | Command line shared by the `entry.py` of the geometric planners. |
+| `src/onboard_converter.py` | Lets one method drive a team that mixes omnidirectional and differential robots (`IRSimGymEnv(command_kinematics=...)`). |
 | `src/nn/rlrvo/`, `src/nn/hpstn/`, `src/nn/rlraw/` | Reusable RL policy classes, specialized observation adapters, model support, runners, and tests. |
 | `projects/<project>/` | Thin experiment entrypoints and a README; reusable planner/policy logic belongs in `src/`. |
-| `src/bench/` | Reusable benchmark runner (`benchmark.py`), controller adapters (`controllers.py`), metrics (`metrics.py`), perception noise model (`perception.py`), and tests; `projects/BENCHMARK/entry.py` is its CLI. |
+| `src/bench/` | Reusable benchmark runner (`benchmark.py`), registry of methods (`controllers.py`), metrics (`metrics.py`), perception noise model (`perception.py`), and tests; `projects/BENCHMARK/entry.py` is its CLI. |
 | `entryGym.py` | Orchestrate RL training: create the environment, policy, and trainer; run training; save checkpoints. |
 | `entry.py` | Load a trained solution or classical planner and run/visualize it in IR-Sim; it does not train. |
 
@@ -46,8 +47,8 @@ settings in `projects/<project>/entry.py`.
 
 For new Gymnasium-based projects, use `IRSimGymEnv` from
 `src/gymnasium_env.py`. Its name is **`IRSimGymEnv`**, not
-“IRSimGymAdapter”. `IRSimAdapter` in `src/adapter.py` is a different helper for
-existing ORCA-family and RVO planner APIs. Supply an observation adapter to
+“IRSimGymAdapter”. `IRSimAdapter` in `src/adapter.py` is a different helper, for the
+geometric planners. Supply an observation adapter to
 `IRSimGymEnv` when a method requires custom observations or temporal history;
 convert policy actions before passing them to its shared native action space.
 Examples of specialized observers include `src/nn/hpstn/hpstn_observation.py`
@@ -157,15 +158,16 @@ shuts down IR-Sim. Always call `close()`, preferably in a `finally` block.
 * The observation is a dictionary: `robots` has shape `(N, 8)` with position,
 heading, goal, velocity, and radius; `obstacles` has shape `(M, 5)` with
 center, velocity, and radius.
-* The two action columns are `(vx, vy)` for holonomic robots or `(v, omega)`
-for differential-drive robots. The limits come from the YAML and must be
-respected.
+* The two action columns are `(forward, lateral)` in the body frame for holonomic
+robots or `(v, omega)` for differential-drive robots. The limits come from the
+YAML and must be respected.
 * The default generic reward encourages progress toward goals, rewards
 arrival, and penalizes collisions. Pass a `reward_function` callback to
 `IRSimGymEnv` to define an algorithm-specific reward; it receives previous
 and current observations, the action, termination flags, and `info`.
-`terminated` indicates success, collision, or the end of the simulation;
-`truncated` indicates that the step limit was reached. `info` includes
+`terminated` indicates success or the end of the simulation (and also a collision,
+if the environment was created with `stop_on_collision=True`); `truncated`
+indicates that the step limit was reached. `info` includes
 `is_success`, `collision`, `robot_collisions`, `goal_distances`, and `step`.
 
 This observation is intentionally generic; it is not a universally ideal
@@ -272,8 +274,8 @@ simulation lifecycle:
 simulated 2D LiDAR scans into obstacle features and neighboring robot states
 (optionally perturbed via `PerceptionNoise`) into temporal features.
 * `src/nn/rlraw/rl_raw_observation.py` (`RLRAWObservationAdapter`) builds
-temporal stacks of raw 2D LiDAR range scans directly from the robot's
-sensor.
+temporal stacks of 2D LiDAR scans cast over the true geometry, with the noise of the
+sensor declared in the YAML.
 
 ## 3. Organize an RL Project
 
@@ -399,7 +401,7 @@ environment in a `finally` block.
 ## 4. Create and Use Scenarios
 
 Reusable worlds belong in `environments/`, not in algorithm code. Store
-benchmark worlds in `environments/benchmark/cenario1/` through `cenario6/`
+benchmark worlds in `environments/benchmark/cenario0/` through `cenario6/`
 (or `environments/benchmark/worlds/` for standalone paper layouts) and test
 YAMLs under `environments/teste/<homo|heter>/<layout>/`, followed by kinematics
 and object type. First inspect a similar scenario to preserve the schema
@@ -481,16 +483,25 @@ implementation to avoid duplicating state conversion.
 To include a new planner or trained policy in automated multi-scenario
 evaluations (`src/bench/benchmark.py`):
 
-1. Implement a controller wrapper exposing `act(sim, observation) -> np.ndarray`
-(shape `(N, 2)`) and `reset() -> None`, and register it with
-`register_method("my_method", factory)` in `src/bench/controllers.py`.
-2. If the method relies on inter-agent state communication (positions/velocities
-of neighboring robots or dynamic obstacles), accept `options.get("perception")`
-(`PerceptionNoise` from `src/bench/perception.py`), reset it per episode
-seed via `set_episode_seed(seed)`, and add `"my_method"` to
-`PERCEPTION_WIRED` in `src/bench/controllers.py`. Ground-truth collision and
-clearance metrics in `MetricCollector` remain unaffected by perception
-noise.
+1. For a geometric planner, implement `reset(seed)` and `compute_velocity` /
+`compute_velocities` (holonomic) or `compute_control` (differential), as described in
+[`src/README.md`](../src/README.md#planner-apis), and add it to `_PLANNERS` in
+`src/bench/controllers.py`. The adapter takes care of the obstacles, the perception noise,
+and the conversion of commands. For anything else, implement a controller with
+`act(sim, observation) -> np.ndarray` (shape `(N, 2)`) and `reset() -> None`, and register
+it with `register_method("my_method", factory)`.
+2. Add the method to `HOLONOMIC_METHODS`, `NON_HOLONOMIC_METHODS`, or `DRL_METHODS` in
+`src/bench/benchmark.py`, according to the commands it returns (`[forward, lateral]`
+for the first, `[v, w]` for the others). This selects its default scenarios and makes
+the mixed-kinematics scenarios work without any extra code: there, the robots of the
+other kinematics receive an
+[onboard converter](../src/bench/README.md#mixed-kinematics-scenario-1). Check the
+kinematics with `_check_kinematics` so that incompatible scenarios are refused.
+3. A learned method that uses the state of other agents must accept
+`options.get("perception")` (`PerceptionNoise` from `src/bench/perception.py`) and read
+them through it; `PolicyController` resets it per episode seed. Ground-truth collision and
+clearance metrics in `MetricCollector` remain unaffected by perception noise.
+4. Add tests that compare the implementation with its authors to `src/test_methods.py`.
 
 Add `projects/<MyRL_proj>/README.md` describing the algorithm, dependencies,
 observation/action formats, scenario, training and inference commands,

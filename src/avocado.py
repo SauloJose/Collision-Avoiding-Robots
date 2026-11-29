@@ -1,5 +1,19 @@
-"""
-Wrapper reutilizável para o planejador AVOCADO (C++/Cython).
+"""AVOCADO (Martinez-Baselga et al., IEEE T-RO 2025): integração com o código C++ dos autores.
+
+O planejador é a biblioteca dos autores (``extras/AVOCADO``), sem alterações. Este arquivo
+repete ``AVOCADO_Actor`` (actors.py, do mesmo repositório), com os parâmetros da Tabela I:
+
+* ``const_alpha = 100``: acima de 1 liga a adaptação; o padrão da biblioteca, 0,5, é o ORCA puro;
+* velocidade preferida direto para a meta, sem viés de ângulo (o raio 1,1 vezes o do robô, que
+  os autores usam, é aplicado pelo adaptador a todos os planejadores: ``RADIUS_FACTOR``);
+* obstáculos móveis entram como agentes não cooperativos (``const_alpha = 0``) e os estáticos
+  como polígonos.
+
+Com percepção ruidosa cada robô vê um mundo diferente, então cada um tem o seu simulador; sem
+ruído, um só serve para todos, como no código dos autores.
+
+A biblioteca sorteia um ruído de até ``max_noise`` na velocidade percebida (seção IV do artigo)
+com ``std::random_device``, que não aceita semente: rodadas repetidas não saem idênticas.
 """
 
 from __future__ import annotations
@@ -9,23 +23,35 @@ from typing import Any
 import avocado
 import numpy as np
 
+from src.scene import NO_OBSTACLES, Obstacles, angular_bias, preferred_velocity, rotated
+
+ADAPTIVE = 100.0
+# Tabela I do artigo (b = bias) e simple_example.py.
+OPINION = {"a": 0.3, "b": 0.0, "c": 0.7, "d": 2.0, "kappa": 14.15, "epsilon": 3.22, "delta": 0.57}
+CIRCLE_SIDES = 16  # um círculo estático vira um polígono circunscrito com este número de lados
+
+
+def circle_polygon(center: np.ndarray, radius: float) -> np.ndarray:
+    """Polígono regular anti-horário circunscrito ao círculo (nenhum canto invade o disco)."""
+    angles = 2.0 * np.pi * np.arange(CIRCLE_SIDES) / CIRCLE_SIDES
+    outer = radius / np.cos(np.pi / CIRCLE_SIDES)
+    return np.asarray(center) + outer * np.stack([np.cos(angles), np.sin(angles)], axis=1)
+
 
 class PyAVOCADO:
-    """Gerencia uma instância stateful de avocado.PyRVOSimulator por episódio."""
-
     def __init__(
         self,
         dt: float = 0.1,
         v_max: float = 1.5,
-        neighbor_dist: float = 10.0,
+        neighbor_dist: float = 2.5,
         max_neighbors: int = 15,
-        time_horizon: float = 2.0,
-        time_horizon_obst: float = 4.0,
-        default_radius: float = 0.3,
-        arrival_threshold: float = 0.2,
-        base_bias: float = 0.15,
-        noise_scale: float = 0.02,
-        seed: int = 0,
+        time_horizon: float = 2.5,
+        time_horizon_obst: float = 2.5,
+        max_noise: float = 0.0005,
+        const_alpha: float = ADAPTIVE,
+        base_bias: float = 0.0,
+        noise_scale: float = 0.0,
+        **opinion: float,
     ) -> None:
         self.dt = float(dt)
         self.v_max = float(v_max)
@@ -33,191 +59,91 @@ class PyAVOCADO:
         self.max_neighbors = int(max_neighbors)
         self.time_horizon = float(time_horizon)
         self.time_horizon_obst = float(time_horizon_obst)
-        self.default_radius = float(default_radius)
-        self.arrival_threshold = float(arrival_threshold)
+        self.max_noise = float(max_noise)
+        self.const_alpha = float(const_alpha)
         self.base_bias = float(base_bias)
         self.noise_scale = float(noise_scale)
-        self._seed = int(seed)
-        self._rng = np.random.default_rng(self._seed)
-
-        self._sim: Any = None
-        self._robot_agent_ids: list[int] = []
-        self._dyn_obs_agent_ids: list[int] = []
+        unknown = set(opinion) - set(OPINION)
+        if unknown:
+            raise TypeError(f"Unknown AVOCADO parameters: {sorted(unknown)}")
+        self.opinion = {**OPINION, **{k: float(v) for k, v in opinion.items()}}
+        self.reset()
 
     def reset(self, seed: int | None = None) -> None:
-        """Descarta o simulador interno para que o próximo episódio reinicie as opiniões.
+        """Descarta os simuladores: as opiniões recomeçam a cada episódio."""
+        self._rng = np.random.default_rng(int(seed or 0))  # o gerador do C++ não aceita semente
+        self._sims: dict[int, Any] = {}
 
-        Se ``seed`` for dado, o RNG do desempate passa a seguir a seed do episódio
-        (antes ficava sempre na seed do construtor, repetindo o mesmo ruído).
-        """
-        if seed is not None:
-            self._seed = int(seed)
-        self._sim = None
-        self._robot_agent_ids = []
-        self._dyn_obs_agent_ids = []
-        self._rng = np.random.default_rng(self._seed)
-
-    @staticmethod
-    def _ensure_ccw(vertices: np.ndarray) -> list[tuple[float, float]]:
-        """Garante orientação anti-horária (CCW) exigida pelo RVO2/AVOCADO para obstáculos."""
-        x = vertices[:, 0]
-        y = vertices[:, 1]
-        signed_area = 0.5 * float(np.sum(x * np.roll(y, -1) - np.roll(x, -1) * y))
-        ordered = vertices[::-1] if signed_area < 0.0 else vertices
-        return [(float(px), float(py)) for px, py in ordered]
-
-    @staticmethod
-    def _circle_to_ccw_polygon(
-        center: np.ndarray, radius: float, num_sides: int = 12
-    ) -> list[tuple[float, float]]:
-        """Aproxima um obstáculo circular estático como polígono regular CCW."""
-        angles = np.linspace(0.0, 2.0 * np.pi, num_sides, endpoint=False)
-        return [
-            (
-                float(center[0] + radius * np.cos(a)),
-                float(center[1] + radius * np.sin(a)),
-            )
-            for a in angles
-        ]
-
-    def init_episode(
-        self,
-        positions: np.ndarray,
-        velocities: np.ndarray,
-        radii: np.ndarray,
-        max_speeds: np.ndarray | None = None,
-        static_polygons: list[np.ndarray] | None = None,
-        static_circles: list[tuple[np.ndarray, float]] | None = None,
-        dynamic_obstacles: list[tuple[np.ndarray, np.ndarray, float]] | None = None,
-    ) -> None:
-        """Constrói o mundo interno do AVOCADO no início de um episódio."""
-        num_robots = len(positions)
-        if max_speeds is None:
-            max_speeds = np.full(num_robots, self.v_max, dtype=np.float64)
-
+    def _make_sim(self, positions, velocities, radii, obstacles: Obstacles) -> Any:
         sim = avocado.PyRVOSimulator(
-            self.dt,
-            self.neighbor_dist,
-            self.max_neighbors,
-            self.time_horizon,
-            self.time_horizon_obst,
-            self.default_radius,
-            float(np.max(max_speeds)) if num_robots > 0 else self.v_max,
-        )
-
-        # 1. Obstáculos estáticos
-        for poly in static_polygons or []:
-            if len(poly) >= 3:
-                sim.addObstacle(self._ensure_ccw(poly))
-        for center, radius in static_circles or []:
-            sim.addObstacle(self._circle_to_ccw_polygon(center, radius))
+            self.dt, self.neighbor_dist, self.max_neighbors, self.time_horizon,
+            self.time_horizon_obst, float(np.max(radii)), self.v_max,
+        )  # fmt: skip
+        polygons = list(obstacles.polygons)
+        polygons += [circle_polygon(c, r) for c, r in zip(obstacles.circle_pos, obstacles.circle_radii)]
+        for polygon in polygons:
+            sim.addObstacle([(float(x), float(y)) for x, y in polygon])
         sim.processObstacles()
 
-        # 2. Robôs controlados pelo AVOCADO
-        robot_ids = []
-        for i in range(num_robots):
-            aid = sim.addAgent(
-                (float(positions[i, 0]), float(positions[i, 1])),
-                self.neighbor_dist,
-                self.max_neighbors,
-                self.time_horizon,
-                self.time_horizon_obst,
-                float(radii[i]),
-                float(max_speeds[i]),
-                (float(velocities[i, 0]), float(velocities[i, 1])),
+        def add(position, velocity, radius, alpha, **opinion):
+            sim.addAgent(
+                tuple(map(float, position)), self.neighbor_dist, self.max_neighbors,
+                self.time_horizon, self.time_horizon_obst, float(radius),
+                self.v_max, tuple(map(float, velocity)), const_alpha=alpha, **opinion,
+            )  # fmt: skip
+
+        for position, velocity, radius in zip(positions, velocities, radii):
+            add(
+                position, velocity, radius, self.const_alpha,
+                max_noise=self.max_noise, **self.opinion,
+            )  # fmt: skip
+        for position, velocity, radius in zip(
+            obstacles.moving_pos, obstacles.moving_vel, obstacles.moving_radii
+        ):
+            add(position, velocity, radius, 0.0)
+        return sim
+
+    def _step(self, key: int, positions, velocities, goals, radii, obstacles: Obstacles) -> Any:
+        if key not in self._sims:
+            self._sims[key] = self._make_sim(positions, velocities, radii, obstacles)
+        sim = self._sims[key]
+        for agent, (position, velocity) in enumerate(
+            zip(
+                np.concatenate([positions, obstacles.moving_pos]),
+                np.concatenate([velocities, obstacles.moving_vel]),
             )
-            robot_ids.append(aid)
+        ):
+            sim.setAgentPosition(agent, tuple(map(float, position)))
+            sim.setAgentVelocity(agent, tuple(map(float, velocity)))
+        bias = angular_bias(self.base_bias, len(positions))
+        noise = self._rng.uniform(-self.noise_scale, self.noise_scale, len(positions))
+        for agent, (position, goal) in enumerate(zip(positions, goals)):
+            v_pref = preferred_velocity(position, goal, self.v_max)
+            v_pref = rotated(v_pref, bias + noise[agent])
+            sim.setAgentPrefVelocity(agent, tuple(map(float, v_pref)))
+        sim.doStep()
+        return sim
 
-        # 3. Obstáculos dinâmicos
-        dyn_ids = []
-        for pos, vel, rad in dynamic_obstacles or []:
-            obs_speed = max(float(np.linalg.norm(vel)), self.v_max)
-            aid = sim.addAgent(
-                (float(pos[0]), float(pos[1])),
-                self.neighbor_dist,
-                self.max_neighbors,
-                self.time_horizon,
-                self.time_horizon_obst,
-                float(rad),
-                obs_speed,
-                (float(vel[0]), float(vel[1])),
-            )
-            dyn_ids.append(aid)
+    def _filtered(self, velocity: tuple[float, float]) -> np.ndarray:
+        """``filter_vel`` do código dos autores."""
+        result = np.array(velocity, dtype=np.float64)
+        speed = float(np.linalg.norm(result))
+        return result if speed <= self.v_max else result / speed * self.v_max
 
-        self._sim = sim
-        self._robot_agent_ids = robot_ids
-        self._dyn_obs_agent_ids = dyn_ids
-
-    def get_alphas(self) -> np.ndarray:
-        """Retorna o parâmetro adaptativo alpha de cada robô calculado pelo AVOCADO."""
-        if self._sim is None:
-            return np.empty(0, dtype=np.float64)
-        return np.array([self._sim.getAlpha(aid) for aid in self._robot_agent_ids], dtype=np.float64)
-
-    def step(
-        self,
-        positions: np.ndarray,
-        velocities: np.ndarray,
-        goals: np.ndarray,
-        max_speeds: np.ndarray | None = None,
-        dynamic_obstacles: list[tuple[np.ndarray, np.ndarray, float]] | None = None,
+    def compute_velocities(
+        self, positions, velocities, goals, radii, obstacles: Obstacles = NO_OBSTACLES
     ) -> np.ndarray:
-        """Sincroniza o estado atual, executa 1 passo de opinião + ORCA e retorna velocidades globais."""
-        if self._sim is None:
-            raise RuntimeError("PyAVOCADO.init_episode() deve ser chamado antes de step().")
+        """Novas velocidades (N, 2), com todos os robôs no mesmo simulador."""
+        sim = self._step(-1, positions, velocities, goals, radii, obstacles)
+        return np.stack([self._filtered(sim.getAgentVelocity(i)) for i in range(len(positions))])
 
-        num_robots = len(positions)
-        if max_speeds is None:
-            max_speeds = np.full(num_robots, self.v_max, dtype=np.float64)
+    def compute_velocity(
+        self, index: int, positions, velocities, goals, radii, obstacles: Obstacles = NO_OBSTACLES
+    ) -> np.ndarray:
+        """Nova velocidade do robô ``index``, no simulador próprio dele."""
+        sim = self._step(index, positions, velocities, goals, radii, obstacles)
+        return self._filtered(sim.getAgentVelocity(index))
 
-        # Mesmo escalonamento de viés por densidade usado no PyORCA para desempatar círculos
-        angle_bias = (
-            float(np.clip(self.base_bias / np.sqrt(max(num_robots, 1) / 10.0), 0.03, self.base_bias))
-            if self.base_bias > 0.0
-            else 0.0
-        )
-
-        for i, aid in enumerate(self._robot_agent_ids):
-            pos = positions[i]
-            vel = velocities[i]
-            goal = goals[i]
-
-            self._sim.setAgentPosition(aid, (float(pos[0]), float(pos[1])))
-            self._sim.setAgentVelocity(aid, (float(vel[0]), float(vel[1])))
-
-            to_goal = goal - pos
-            dist = float(np.linalg.norm(to_goal))
-            if dist <= self.arrival_threshold or dist < 1e-9:
-                v_pref = (0.0, 0.0)
-            else:
-                speed = min(float(max_speeds[i]), dist / self.dt)
-                vx_raw = (to_goal[0] / dist) * speed
-                vy_raw = (to_goal[1] / dist) * speed
-
-                angle_noise = (
-                    float(self._rng.uniform(-self.noise_scale, self.noise_scale))
-                    if self.noise_scale > 0.0
-                    else 0.0
-                )
-                total_angle = angle_bias + angle_noise
-                cos_a, sin_a = np.cos(total_angle), np.sin(total_angle)
-
-                v_pref = (
-                    float(vx_raw * cos_a - vy_raw * sin_a),
-                    float(vx_raw * sin_a + vy_raw * cos_a),
-                )
-            self._sim.setAgentPrefVelocity(aid, v_pref)
-
-        for aid, (pos, vel, _) in zip(self._dyn_obs_agent_ids, dynamic_obstacles or []):
-            self._sim.setAgentPosition(aid, (float(pos[0]), float(pos[1])))
-            self._sim.setAgentVelocity(aid, (float(vel[0]), float(vel[1])))
-            self._sim.setAgentPrefVelocity(aid, (float(vel[0]), float(vel[1])))
-
-        self._sim.doStep()
-
-        new_velocities = np.zeros((num_robots, 2), dtype=np.float64)
-        for i, aid in enumerate(self._robot_agent_ids):
-            vx, vy = self._sim.getAgentVelocity(aid)
-            new_velocities[i, 0] = vx
-            new_velocities[i, 1] = vy
-        return new_velocities
+    def cooperation(self, robot: int, other: int, *, own_simulator: bool = False) -> float:
+        """Grau de cooperação (alpha) que ``robot`` atribui a ``other``."""
+        return float(self._sims[robot if own_simulator else -1].getAlpha(robot, other))

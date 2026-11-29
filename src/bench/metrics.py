@@ -21,8 +21,10 @@ KINEMATIC_TOLERANCE = 1e-6
 def command_outside_limits(robot: Any, command: np.ndarray) -> bool:
     """u_i[n] fora de U_i (caixa [vel_min, vel_max] do robô), com tolerância numérica.
 
-    O comando deve ser o que o método (já convertido para a cinemática do robô, se for o
-    caso) pediu, ANTES de qualquer saturação, inclusive a do simulador.
+    O comando deve ser o que o método pediu, ANTES de qualquer saturação, inclusive a do
+    simulador. Num robô com conversor de bordo (cenário 1 misto), o comando e U_i são os da
+    cinemática do método: a VC mede o método, e o que o conversor precisa reduzir para caber
+    na cinemática real é contado à parte (``adapter_saturation_rate``).
     """
     low = _vector(robot.vel_min, 2)
     high = _vector(robot.vel_max, 2)

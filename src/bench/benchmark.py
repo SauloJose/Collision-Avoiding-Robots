@@ -13,21 +13,17 @@ from pathlib import Path
 import re
 import sys
 from time import perf_counter
-import warnings
 from typing import Any, TextIO
 from datetime import datetime
 
 import numpy as np
+import yaml
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
-from src.bench.controllers import (
-    PERCEPTION_WIRED,
-    available_methods,
-    create_controller,
-)
+from src.bench.controllers import CALIBRATED, available_methods, create_controller
 from src.bench.metrics import (
     EpisodeMetrics,
     MetricCollector,
@@ -39,6 +35,7 @@ from src.bench.perception import (
     PerceptionNoise,
 )
 from src.gymnasium_env import IRSimGymEnv, default_reward_function
+from src.onboard_converter import conversion_counts, drive_kinematics
 
 # --- Códigos de Cores ANSI ---
 CLR_RESET = "\033[0m"
@@ -138,6 +135,9 @@ NO_LIDAR_METHODS = {"orca", "nhorca", "avocado", "rlrvo"}
 WARMUP_STEPS = 5
 
 _SEED_MODULUS = 2**31 - 1  # mantém compatibilidade com numpy/IR-Sim
+# Deslocamento máximo (m) da partida de cada robô, sorteado a cada episódio. Sem ele, um
+# método determinístico repetiria o mesmo episódio N vezes.
+DEFAULT_START_JITTER = 0.05
 
 
 @dataclass
@@ -166,13 +166,13 @@ class BenchmarkConfig:
     perception: bool = True
     perception_pos_std: float | None = None  # None -> padrão do nível do cenário
     perception_vel_alpha: float = DEFAULT_VEL_ALPHA
-    # Adaptador de comando holonômico<->diferencial (só no cenário 1 de cinemática mista).
-    mixed_adapter: bool = True
+    start_jitter: float = DEFAULT_START_JITTER
 
     def __post_init__(self) -> None:
         self.method = self.method.strip().lower()  
         if self.show_lidar is None:
             self.show_lidar = self.method not in NO_LIDAR_METHODS
+        explicit_scenarios = self.scenarios is not None
         if self.cenarios is not None:
             if self.scenarios is not None:
                 raise ValueError("Use --cenario ou --scenarios, não os dois.")
@@ -206,20 +206,8 @@ class BenchmarkConfig:
         PerceptionConfig(
             pos_std=self.perception_pos_std or 0.0, vel_alpha=self.perception_vel_alpha
         )
-        if (
-            self.perception
-            and self.method not in PERCEPTION_WIRED
-            and self.method != "rlraw"  # único método puramente sensorial (só LiDAR)
-            and any(
-                PerceptionConfig.for_scenario(s, pos_std=self.perception_pos_std).enabled
-                for s in self.scenarios
-            )
-        ):
-            warnings.warn(
-                f"Percepção ruidosa ainda NÃO é aplicada ao método '{self.method}': "
-                "os resultados com ruído dele usam o estado verdadeiro.",
-                stacklevel=2,
-            )
+        if not np.isfinite(self.start_jitter) or self.start_jitter < 0:
+            raise ValueError("start_jitter must be finite and nonnegative.")
 
         self._validate_device()
         # Sufixo do dispositivo no nome dos resultados: CPU e GPU não se sobrescrevem.
@@ -232,9 +220,11 @@ class BenchmarkConfig:
             run_tag += f"_pstd{self.perception_pos_std:g}"
         if not self.perception:
             run_tag += "_semperc"
-        if not self.mixed_adapter:
-            run_tag += "_semadapt"
+        if self.start_jitter != DEFAULT_START_JITTER:
+            run_tag += f"_jit{self.start_jitter:g}"
         if self.output_path is None:
+            if explicit_scenarios:
+                run_tag += "_parcial"  # não sobrescreve a rodada completa
             self.output_path = Path(
                 f"output_dir/BENCHMARK/{self.method}/results_{self.method}{run_tag}.json"
             )
@@ -381,6 +371,24 @@ def scenarios_for_cenarios(method: str, cenarios: tuple[int, ...]) -> tuple[str,
     return tuple(dict.fromkeys(selected))
 
 
+def _command_kinematics(method: str, environment_path: Path) -> str | None:
+    """Cinemática dos comandos num YAML que mistura robôs omni e diff; None nos demais.
+
+    Nos mistos (cenário 1 e env6), os robôs da outra cinemática recebem um conversor de bordo
+    (src/onboard_converter.py). Fora deles nada muda: um método que não aceita a
+    cinemática do cenário continua sendo recusado.
+    """
+    robots = yaml.safe_load(environment_path.read_text(encoding="utf-8-sig"))["robot"]
+    robots = robots if isinstance(robots, list) else [robots]
+    if len({str(robot["kinematics"]["name"]) for robot in robots}) < 2:
+        return None
+    if method in HOLONOMIC_METHODS:
+        return "omni"
+    if method in NON_HOLONOMIC_METHODS | DRL_METHODS:
+        return "diff"
+    return None
+
+
 def _scenario_first_seed(base_seed: int, scenario: str) -> int:
     """Deriva uma seed determinística a partir do nome do cenário.
 
@@ -448,12 +456,32 @@ def _robot_count(metrics: dict[str, Any], episodes: list[dict[str, Any]]) -> int
     return 1
 
 
+def _adapted_kind(method: str) -> str:
+    """Robôs que recebem conversor: diff nos métodos holonômicos, omni nos demais."""
+    return "diff" if str(method).lower() in HOLONOMIC_METHODS else "omni"
+
+
+def _native_violation_rate(data: dict[str, Any], method: str) -> float | None:
+    """VC só dos robôs sem conversor de bordo (comandados na própria cinemática)."""
+    kinds = list(data.get("robot_kinematics") or [])
+    adapted = _adapted_kind(method)
+    native_ids = [i for i, k in enumerate(kinds) if k != adapted]
+    violations = decisions = 0
+    for ep in data.get("episode_results") or []:
+        robots = ep.get("robots") or []
+        for i in native_ids:
+            if i < len(robots):
+                violations += int(robots[i].get("kinematic_violations", 0))
+                decisions += int(robots[i].get("decision_count", 0))
+    return violations / decisions if decisions else None
+
+
 def _kinematic_violation_lines(data: dict[str, Any], method: str) -> list[str]:
     """Linhas do relatório com as violações cinemáticas (contagem, taxa e quebra por cinemática).
 
     Violação = comando fora de vel_min/vel_max ou acima do limite de aceleração, medido por
     robô e por decisão (ver MetricCollector.record_commands). Em cenário de cinemática mista,
-    detalha por tipo de robô e marca qual deles recebe comando adaptado.
+    detalha por tipo de robô e marca qual deles recebe o comando por um conversor de bordo.
     """
     episodes = data.get("episode_results") or []
     n_eps = int(data.get("episodes", len(episodes)))
@@ -480,12 +508,12 @@ def _kinematic_violation_lines(data: dict[str, Any], method: str) -> list[str]:
                     decision_total += int(robots[i].get("decision_count", 0))
         return violations, decision_total
 
-    adapted_kind = "diff" if str(method).lower() in HOLONOMIC_METHODS else "omni"
+    adapted_kind = _adapted_kind(method)
     for kind in sorted(set(kinds)):
         ids = [i for i, k in enumerate(kinds) if k == kind]
         violations, decision_total = robot_totals(ids)
         rate = 100.0 * violations / decision_total if decision_total else 0.0
-        tag = "adaptado" if data.get("kinematic_adapter") and kind == adapted_kind else "nativo"
+        tag = "convertido" if data.get("kinematic_adapter") and kind == adapted_kind else "nativo"
         lines.append(
             f"      - robôs {kind} ({tag}): {violations} em {decision_total} decisões ({rate:.2f}%)"
         )
@@ -493,6 +521,14 @@ def _kinematic_violation_lines(data: dict[str, Any], method: str) -> list[str]:
         f"r{i}[{kinds[i]}]={robot_totals([i])[0]}" for i in range(len(kinds))
     )
     lines.append(f"      - por robô (soma dos {n_eps} episódios): {per_robot}")
+    if data.get("kinematic_adapter"):
+        native = data.get("kinematic_violation_rate_native")
+        native_txt = "N/D" if native is None else f"{native * 100:.2f}%"
+        lines.append(
+            f"      - conversor de bordo: VC só dos nativos = {native_txt} | "
+            f"comandos convertidos que precisaram ser reduzidos = "
+            f"{float(data.get('adapter_saturation_rate') or 0.0) * 100:.2f}%"
+        )
     return lines
 
 
@@ -634,7 +670,8 @@ def export_to_csv(summary: BenchmarkSummary, output_json_path: Path) -> None:
         "distance_per_robot_mean", "distance_per_robot_std",
         "speed_mean", "speed_std",
         "freeze_time_per_robot_mean", "freeze_time_per_robot_std",
-        "kinematic_violation_rate_pct", "decision_median_ms", "decision_p95_ms",
+        "kinematic_violation_rate_pct", "kinematic_violation_rate_native_pct",
+        "adapter_saturation_rate_pct", "decision_median_ms", "decision_p95_ms",
         "total_time",                      # <-- novo
     ]
     with open(scenario_csv, "w", newline="", encoding="utf-8") as f:
@@ -677,6 +714,8 @@ def export_to_csv(summary: BenchmarkSummary, output_json_path: Path) -> None:
                 "freeze_time_per_robot_mean": frz_m,
                 "freeze_time_per_robot_std": frz_s,
                 "kinematic_violation_rate_pct": _pct(data.get("kinematic_violation_rate")),
+                "kinematic_violation_rate_native_pct": _pct(data.get("kinematic_violation_rate_native")),
+                "adapter_saturation_rate_pct": _pct(data.get("adapter_saturation_rate")),
                 "decision_median_ms": decision.get("median"),
                 "decision_p95_ms": decision.get("p95"),
                 "total_time": summary.total_time,   # <-- novo
@@ -754,112 +793,6 @@ def _set_lidar_visibility(env: IRSimGymEnv, show: bool) -> None:
                 if hasattr(artist, "set_visible"):
                     artist.set_visible(show)
 
-def _wrap_angle(angle: float) -> float:
-    return (angle + np.pi) % (2.0 * np.pi) - np.pi
-
-
-def _omni_uses_body_frame() -> bool:
-    """Detecta se o `omni` do IR-Sim instalado usa velocidade no referencial do corpo.
-
-    Versões antigas: [vx, vy] no mundo. Versões novas: [frente, lateral] relativo a theta.
-    Em vez de assumir a versão, aplica a própria cinemática do IR-Sim a um caso de teste.
-    """
-    try:
-        from irsim.lib.algorithm.kinematics import omni_kinematics
-
-        probe = omni_kinematics(
-            np.array([[0.0], [0.0], [np.pi / 2]]), np.array([[1.0], [0.0]]), 1.0
-        )
-        return bool(abs(float(probe[0, 0])) < 0.5)  # x não andou -> corpo
-    except Exception:  # noqa: BLE001
-        warnings.warn(
-            "Não foi possível detectar o referencial do omni; assumindo referencial do mundo.",
-            stacklevel=2,
-        )
-        return False
-
-
-class MixedKinematicsAdapter:
-    """Adapta o comando do método à cinemática de cada robô (só cenário 1, YAML misto).
-
-    * Método holonômico (orca, rvo, vo, avocado) -> robô diferencial:
-      o vetor de velocidade desejado u vira [v, w]:
-      w = erro_de_rumo / dt (limitado por vel_max) e v = |u| * max(0, cos(erro)).
-    * Método diferencial/DRL ([v, w]) -> robô omni:
-      o omni não tem guinada no simulador (theta fixo), então o rumo é emulado: theta
-      é integrado com w (e gravado no estado do robô, para o método enxergar o rumo
-      que ele próprio comandou) e a velocidade v é aplicada ao longo desse rumo.
-    * Robôs cuja cinemática já é a nativa do método passam sem alteração.
-    """
-
-    def __init__(self, sim: Any, method: str) -> None:
-        self.sim = sim
-        self.dt = float(sim.step_time)
-        self.holonomic_method = method in HOLONOMIC_METHODS
-        self.body_frame = _omni_uses_body_frame()
-
-    @staticmethod
-    def kinematics_of(sim: Any) -> list[str]:
-        return [str(getattr(r, "kinematics", "")).lower() for r in sim.robot_list]
-
-    @classmethod
-    def for_scenario(cls, sim: Any, method: str, scenario: str) -> "MixedKinematicsAdapter | None":
-        """Cria o adaptador só se: cenário 1, YAML com omni E diff, método de tipo conhecido."""
-        match = SCENARIO_PATTERN.fullmatch(scenario)
-        if match is None or _env_number(match) != 1:
-            return None
-        if method not in HOLONOMIC_METHODS | NON_HOLONOMIC_METHODS | DRL_METHODS:
-            return None
-        kinds = set(cls.kinematics_of(sim))
-        if not {"omni", "diff"} <= kinds:
-            return None
-        return cls(sim, method)
-
-    @staticmethod
-    def _limits(robot: Any) -> tuple[np.ndarray, np.ndarray]:
-        vmax = np.asarray(robot.vel_max, dtype=np.float64).reshape(-1)[:2]
-        vmin = np.asarray(robot.vel_min, dtype=np.float64).reshape(-1)[:2]
-        return vmin, vmax
-
-    def adapt(self, commands: np.ndarray) -> np.ndarray:
-        robots = list(self.sim.robot_list)
-        if commands.ndim != 2 or commands.shape[0] != len(robots) or commands.shape[1] < 2:
-            return commands
-        out = commands.copy()
-        for i, robot in enumerate(robots):
-            kind = str(getattr(robot, "kinematics", "")).lower()
-            theta = float(robot.state[2, 0])
-            if self.holonomic_method and kind == "diff":
-                out[i, :2] = self._omni_to_diff(commands[i, :2], theta, robot)
-            elif not self.holonomic_method and kind == "omni":
-                out[i, :2] = self._diff_to_omni(commands[i, :2], theta, robot)
-        return out
-
-    def _omni_to_diff(self, cmd: np.ndarray, theta: float, robot: Any) -> np.ndarray:
-        a, b = float(cmd[0]), float(cmd[1])
-        if self.body_frame:  # comando do método no corpo -> mundo
-            a, b = a * np.cos(theta) - b * np.sin(theta), a * np.sin(theta) + b * np.cos(theta)
-        speed = float(np.hypot(a, b))
-        if speed < 1e-6:
-            return np.zeros(2)
-        error = _wrap_angle(float(np.arctan2(b, a)) - theta)
-        # Comando que realiza a velocidade desejada em um passo (alinha o rumo em dt), SEM
-        # saturar: o record_commands mede a violação cinemática sobre este comando cru
-        # (u fora de U_i), e só o env.step satura. Se o robô não consegue girar tanto em
-        # dt (|w| > w_max), isso conta como violação e o robô executa o comando saturado.
-        w = float(error / self.dt)
-        v = float(speed * max(0.0, np.cos(error)))
-        return np.array([v, w])
-
-    def _diff_to_omni(self, cmd: np.ndarray, theta: float, robot: Any) -> np.ndarray:
-        v, w = float(cmd[0]), float(cmd[1])
-        new_theta = _wrap_angle(theta + w * self.dt)
-        x, y = float(robot.state[0, 0]), float(robot.state[1, 0])
-        robot.set_state([x, y, new_theta])  # o método passa a ver o rumo que comandou
-        if self.body_frame:  # theta já é new_theta no passo: frente = v, lateral = 0
-            return np.array([v, 0.0])
-        return np.array([v * np.cos(new_theta), v * np.sin(new_theta)])
-
 
 class BenchmarkRunner:
     def __init__(self, config: BenchmarkConfig) -> None:
@@ -872,8 +805,9 @@ class BenchmarkRunner:
         # Cache do RL-RAW: política + adaptador de observação (uma vez por execução).
         self._rlraw_policy = None
         self._rlraw_observation_adapter = None
-        # Cenários em que o adaptador de cinemática mista foi aplicado.
-        self._adapted_scenarios: set[str] = set()
+        # Cenários mistos: (comandos convertidos, reduzidos) somados entre os episódios.
+        self._conversions: dict[str, tuple[int, int]] = {}
+        # Cinemática real (a do YAML) de cada robô, por cenário.
         self._scenario_kinematics: dict[str, list[str]] = {}
 
     # ---------- HPSTN caching ----------
@@ -921,6 +855,7 @@ class BenchmarkRunner:
 
     def run(self) -> BenchmarkSummary:
         self.episodes.clear()
+        self._conversions.clear()
         grouped: dict[str, list[EpisodeMetrics]] = {}
         scenarios = self.config.scenarios
         if scenarios is None:
@@ -941,57 +876,89 @@ class BenchmarkRunner:
                         self.episodes.extend(scenario_episodes)
                         grouped.setdefault(scenario, []).extend(scenario_episodes)
 
-                    total_time = perf_counter() - start_benchmark_time
+                        summary = self._summarize(grouped, perf_counter() - start_benchmark_time)
+                        self._save_partial(summary)
 
-                    summary = BenchmarkSummary(
-                        method=self.config.method,
-                        config={
-                            **asdict(self.config),
-                            "output_path": (
-                                str(self.config.output_path)
-                                if self.config.output_path is not None
-                                else None
-                            ),
-                            "acceleration_limits": self.config.acceleration_limits,
-                            "perception_pos_std_by_scenario": {
-                                s: (
-                                    PerceptionConfig.for_scenario(
-                                        s, pos_std=self.config.perception_pos_std
-                                    ).pos_std
-                                    if self.config.perception
-                                    else 0.0
-                                )
-                                for s in scenarios
-                            },
-                        },
-                        scenarios={
-                            scenario: summarize_episodes(episodes)
-                            for scenario, episodes in grouped.items()
-                        },
-                        total_time=total_time,
-                    )
-
-                    for scenario_name, kinds in self._scenario_kinematics.items():
-                        if isinstance(summary.scenarios.get(scenario_name), dict):
-                            summary.scenarios[scenario_name]["robot_kinematics"] = list(kinds)
-
-                    for adapted in self._adapted_scenarios:
-                        if isinstance(summary.scenarios.get(adapted), dict):
-                            summary.scenarios[adapted]["kinematic_adapter"] = True
-
-                    if self.config.output_path is not None:
-                        output_path = Path(self.config.output_path).expanduser()
-                        if not output_path.is_absolute():
-                            output_path = ROOT_DIR / output_path
+                    summary = self._summarize(grouped, perf_counter() - start_benchmark_time)
+                    output_path = self._output_path()
+                    if output_path is not None:
                         output_path.parent.mkdir(parents=True, exist_ok=True)
-                        output_path.write_text(
-                            summary.to_json() + "\n", encoding="utf-8"
-                        )
+                        output_path.write_text(summary.to_json() + "\n", encoding="utf-8")
                         export_to_csv(summary, output_path)
+                        self._partial_path(output_path).unlink(missing_ok=True)
 
             return summary
         finally:
             progress.finish()
+
+    # ---------- resultados ----------
+    def _output_path(self) -> Path | None:
+        if self.config.output_path is None:
+            return None
+        output_path = Path(self.config.output_path).expanduser()
+        return output_path if output_path.is_absolute() else ROOT_DIR / output_path
+
+    @staticmethod
+    def _partial_path(output_path: Path) -> Path:
+        return output_path.with_name(f"{output_path.stem}.incompleto.json")
+
+    def _save_partial(self, summary: BenchmarkSummary) -> None:
+        """Grava o que já terminou: uma rodada interrompida não perde os cenários prontos.
+
+        O arquivo final só é escrito (e o incompleto, apagado) quando a rodada termina.
+        """
+        output_path = self._output_path()
+        if output_path is not None:
+            output_path.parent.mkdir(parents=True, exist_ok=True)
+            self._partial_path(output_path).write_text(
+                summary.to_json() + "\n", encoding="utf-8"
+            )
+
+    def _summarize(
+        self, grouped: dict[str, list[EpisodeMetrics]], total_time: float
+    ) -> BenchmarkSummary:
+        summary = BenchmarkSummary(
+            method=self.config.method,
+            config={
+                **asdict(self.config),
+                "output_path": (
+                    str(self.config.output_path)
+                    if self.config.output_path is not None
+                    else None
+                ),
+                "acceleration_limits": self.config.acceleration_limits,
+                "planner_calibration": CALIBRATED.get(self.config.method, {}),
+                "perception_pos_std_by_scenario": {
+                    s: (
+                        PerceptionConfig.for_scenario(
+                            s, pos_std=self.config.perception_pos_std
+                        ).pos_std
+                        if self.config.perception
+                        else 0.0
+                    )
+                    for s in self.config.scenarios or ()
+                },
+            },
+            scenarios={
+                scenario: summarize_episodes(episodes) for scenario, episodes in grouped.items()
+            },
+            total_time=total_time,
+        )
+
+        for scenario_name, kinds in self._scenario_kinematics.items():
+            if isinstance(summary.scenarios.get(scenario_name), dict):
+                summary.scenarios[scenario_name]["robot_kinematics"] = list(kinds)
+
+        for mixed, (conversions, saturated) in self._conversions.items():
+            data = summary.scenarios.get(mixed)
+            if not isinstance(data, dict):
+                continue
+            data["kinematic_adapter"] = True
+            data["adapter_saturation_rate"] = saturated / conversions if conversions else 0.0
+            data["kinematic_violation_rate_native"] = _native_violation_rate(
+                data, self.config.method
+            )
+        return summary
 
     def _run_scenario(
         self,
@@ -1010,18 +977,7 @@ class BenchmarkRunner:
         elif self.config.method == "rlraw":
             nn_policy, nn_observation_adapter = self._load_rlraw()
 
-        # A trava "só diferencial" do adaptador de observação (HPSTN) só é liberada no
-        # cenário 1; precisa ser definida antes do IRSimGymEnv, que chama reset(sim).
-        if nn_observation_adapter is not None and hasattr(
-            nn_observation_adapter, "allow_mixed_kinematics"
-        ):
-            _match = SCENARIO_PATTERN.fullmatch(scenario)
-            nn_observation_adapter.allow_mixed_kinematics = bool(
-                self.config.mixed_adapter
-                and _match is not None
-                and _env_number(_match) == 1
-            )
-
+        command_kinematics = _command_kinematics(self.config.method, environment_path)
         env = IRSimGymEnv(
             environment_path,
             render_mode="human" if self.config.render else None,
@@ -1032,6 +988,8 @@ class BenchmarkRunner:
             reward_function=reward_function or default_reward_function,
             observation_adapter=nn_observation_adapter,
             stop_on_collision=self.config.stop_on_collision,
+            command_kinematics=command_kinematics,
+            start_jitter=self.config.start_jitter,
         )
         perception = None
         if self.config.perception:
@@ -1046,7 +1004,6 @@ class BenchmarkRunner:
         if nn_observation_adapter is not None and hasattr(nn_observation_adapter, "perception"):
             nn_observation_adapter.perception = perception
         controller = None
-        adapter: MixedKinematicsAdapter | None = None
         try:
             options = {
                 **self.config.controller_options,
@@ -1064,24 +1021,12 @@ class BenchmarkRunner:
                     perception.reset(seed)
                 observation, _ = env.reset(seed=seed)
                 self._scenario_kinematics.setdefault(
-                    scenario, MixedKinematicsAdapter.kinematics_of(env.sim)
+                    scenario, [drive_kinematics(robot) for robot in env.sim.robot_list]
                 )
                 if self.config.render:
                     _set_lidar_visibility(env, bool(self.config.show_lidar))
                 if controller is None:
-                    # O adaptador é criado antes do controlador: só no cenário 1 misto ele
-                    # existe, e é ele que dispensa as travas de cinemática dos métodos.
-                    if self.config.mixed_adapter:
-                        adapter = MixedKinematicsAdapter.for_scenario(
-                            env.sim, self.config.method, scenario
-                        )
-                        if adapter is not None:
-                            self._adapted_scenarios.add(scenario)
-                    controller = create_controller(
-                        self.config.method,
-                        env,
-                        {**options, "mixed_kinematics": adapter is not None},
-                    )
+                    controller = create_controller(self.config.method, env, options)
                 set_episode_seed = getattr(controller, "set_episode_seed", None)
                 if callable(set_episode_seed):
                     set_episode_seed(seed)
@@ -1113,8 +1058,6 @@ class BenchmarkRunner:
                     collector.decision_times_ms.append(
                         (perf_counter() - started) * 1000.0
                     )
-                    if adapter is not None:
-                        commands = adapter.adapt(commands)
                     collector.record_commands(commands)
 
                     command_space = env.action_space
@@ -1128,6 +1071,10 @@ class BenchmarkRunner:
                     if terminated or truncated:
                         break
 
+                if command_kinematics is not None:
+                    total, reduced = self._conversions.get(scenario, (0, 0))
+                    conversions, saturated = conversion_counts(env.sim)
+                    self._conversions[scenario] = (total + conversions, reduced + saturated)
                 episodes.append(collector.finish(scenario, seed))
                 progress.advance(scenario, episode_index + 1)
             return episodes
@@ -1275,13 +1222,12 @@ def _parse_args() -> list[BenchmarkConfig]:
         help="Filtro exponencial da velocidade estimada (0<a<=1; 1 = sem filtro).",
     )
     parser.add_argument(
-        "--mixed-adapter",
-        choices=("auto", "off"),
-        default="auto",
+        "--start-jitter",
+        type=float,
+        default=DEFAULT_START_JITTER,
         help=(
-            "Cenário 1 com robôs omni e diff no mesmo YAML. 'auto' (default): adapta o "
-            "comando do método à cinemática de cada robô (holonômico->diferencial e "
-            "diferencial->omni). 'off': envia o comando sem adaptar."
+            "Deslocamento máximo (m) da partida de cada robô, sorteado pela seed do episódio "
+            f"e igual para todos os métodos (default: {DEFAULT_START_JITTER}; 0 desliga)."
         ),
     )
     args = parser.parse_args()
@@ -1317,8 +1263,8 @@ def _parse_args() -> list[BenchmarkConfig]:
                     perception=args.perception == "auto",
                     perception_pos_std=args.perception_pos_std,
                     perception_vel_alpha=args.perception_vel_alpha,
+                    start_jitter=args.start_jitter,
                     show_lidar=args.show_lidar,
-                    mixed_adapter=args.mixed_adapter == "auto",
                 )
             )
     except ValueError as exc:

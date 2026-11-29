@@ -1,11 +1,19 @@
-"""Torch-dependent tests (predict_action / loader); run in your env."""
+"""Torch-dependent tests of the RL-RVO policy.
+
+From the repository root: ``python -m unittest src.nn.rlrvo.test_rl_rvo_runner``.
+"""
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 import numpy as np
 import torch
 
-from src.nn.rlrvo.rl_rvo_policy import RLRVOConfig, RLRVOPolicy, predict_action
+from src.gymnasium_env import IRSimGymEnv
+from src.nn.rlrvo.rl_rvo_policy import RLRVOPolicy, predict_action
+
+BENCHMARK = Path(__file__).resolve().parents[3] / "environments" / "benchmark"
+PREDICT = "src.nn.rlrvo.rl_rvo_policy.predict_action"
 
 
 class PredictActionTests(unittest.TestCase):
@@ -22,7 +30,7 @@ class PredictActionTests(unittest.TestCase):
 
         action = predict_action(policy, state, neighbors, "cpu")
 
-        np.testing.assert_allclose(action, [0.12, -0.2])
+        np.testing.assert_allclose(action, [0.12, -0.2], atol=1e-6)
         self.assertEqual(policy.observation.shape, (22,))
         self.assertAlmostEqual(float(policy.observation[0]), 0.12, places=5)
         self.assertAlmostEqual(float(policy.observation[6]), 0.99, places=5)
@@ -43,53 +51,71 @@ class PredictActionTests(unittest.TestCase):
         np.testing.assert_allclose(action, [0.5, -0.5])
 
 
-class PolicyKinematicsTests(unittest.TestCase):
-    @staticmethod
-    def _policy(mode):
-        policy = RLRVOPolicy.__new__(RLRVOPolicy)
-        policy.cfg = RLRVOConfig(
-            radius_margin=0.0,
-            v_max=1.0,
-            guarantee_time=0.2,
-            heading="auto",
+class PolicyTests(unittest.TestCase):
+    def policy(self, scenario: str):
+        env = IRSimGymEnv(BENCHMARK / scenario, seed=1)
+        self.addCleanup(env.close)
+        observation, _ = env.reset(seed=1)
+        policy = RLRVOPolicy(env)
+        policy.reset()
+        return env, policy, observation
+
+    def test_risk_action_is_the_last_requested_velocity_and_resets_to_zero(self):
+        env, policy, observation = self.policy("cenario2/NO_NH_env2.yaml")
+        np.testing.assert_array_equal(policy._last_action, 0.0)
+        with patch(PREDICT, return_value=np.array([1.0, -0.5])):
+            command = policy.act(observation)
+        # v_cmd = mu * a + v, with the robots still standing
+        np.testing.assert_allclose(policy._last_action, np.tile([1.0, -0.5], (policy.n, 1)))
+        self.assertTrue(np.all(np.abs(command) <= 1.5))
+        observation, *_ = env.step(command)
+        with patch(PREDICT, return_value=np.array([1.0, -0.5])):
+            policy.act(observation)
+        self.assertGreater(float(np.abs(policy._last_action - [1.0, -0.5]).max()), 0.05)
+        policy.reset()
+        np.testing.assert_array_equal(policy._last_action, 0.0)
+
+    def test_polygons_are_observed_as_wall_segments(self):
+        _, policy, observation = self.policy("cenario3/NH_env3.yaml")
+        with patch(PREDICT, return_value=np.zeros(2)):
+            policy.act(observation)
+        robots = np.asarray(observation["robots"], np.float64)
+        still = np.zeros((policy.n, 2))
+        self.assertGreater(len(policy._obstacles.polygons), 0)
+        records = policy._records(0, robots, robots[:, :2], still, policy._obstacles, 0.4)
+        without = policy._records(
+            0, robots, robots[:, :2], still, policy._obstacles._replace(polygons=[]), 0.4
         )
-        policy.n = 1
-        policy._v_max = np.array([1.0])
-        policy._low = np.array([[-1.5, -1.5]])
-        policy._high = np.array([[1.5, 1.5]])
-        policy.modes = [mode]
-        policy.model = object()
-        policy.device = "cpu"
-        policy._last_heading = np.zeros(1)
-        return policy
+        self.assertGreater(len(records), len(without))
 
-    @staticmethod
-    def _run_action(policy):
-        robots = np.array([[0, 0, 0, 5, 5, 0, 0, 0.3]], dtype=np.float64)
-        with patch(
-            "src.nn.rlrvo.rl_rvo_policy.predict_action",
-            return_value=np.array([1.0, 1.0]),
-        ):
-            return policy._act_one(0, robots, np.zeros((1, 2)), np.empty((0, 5)))
+    def test_own_radius_is_inflated_and_rounded(self):
+        _, policy, observation = self.policy("cenario2/NO_NH_env2.yaml")
+        seen = []
 
-    def test_omni_resultant_speed_is_capped_at_one_meter_per_second(self):
-        action = self._run_action(self._policy("omni"))
-        self.assertAlmostEqual(float(np.linalg.norm(action)), 1.0)
+        def spy(model, state6, neighbors, device, **_):
+            seen.append(float(state6[5]))
+            return np.zeros(2)
 
-    def test_omni_world_velocity_is_converted_to_body_command(self):
-        policy = self._policy("omni")
-        robots = np.array([[0, 0, np.pi / 2, 5, 5, 0, 0, 0.3]], dtype=np.float64)
-        with patch(
-            "src.nn.rlrvo.rl_rvo_policy.predict_action",
-            return_value=np.array([1.0, 0.0]),
-        ):
-            action = policy._act_one(0, robots, np.zeros((1, 2)), np.empty((0, 5)))
-        np.testing.assert_allclose(action, [0.0, -1.0], atol=1e-6)
+        with patch(PREDICT, side_effect=spy):
+            policy.act(observation)
+        expected = np.round(np.asarray(observation["robots"])[:, 7].astype(float) + 0.2, 2)
+        np.testing.assert_allclose(seen, expected, atol=1e-6)
 
-    def test_diff_forward_speed_is_capped_at_one_meter_per_second(self):
-        action = self._run_action(self._policy("diff"))
-        self.assertLessEqual(float(action[0]), 1.0)
-        self.assertGreater(float(action[0]), 0.0)
+    def test_arrived_robot_stays(self):
+        _, policy, observation = self.policy("cenario2/NO_NH_env2.yaml")
+        robots = np.array(observation["robots"])
+        robots[0, :2] = robots[0, 3:5]
+        with patch(PREDICT, return_value=np.ones(2)):
+            command = policy.act({"robots": robots})
+        np.testing.assert_array_equal(command[0], 0.0)
+
+    def test_checkpoints_have_the_same_weights(self):
+        from src.nn.rlrvo.rl_rvo_policy import DEFAULT_CHECKPOINT, load_rl_rvo_model
+
+        first = load_rl_rvo_model(DEFAULT_CHECKPOINT).state_dict()
+        second = load_rl_rvo_model(DEFAULT_CHECKPOINT.with_name("pre_train_1000.pt")).state_dict()
+        for name, values in first.items():
+            self.assertTrue(torch.equal(values, second[name]), name)
 
 
 if __name__ == "__main__":

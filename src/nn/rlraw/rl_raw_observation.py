@@ -1,22 +1,13 @@
 """Observação do RL-RAW a partir do estado do IR-Sim, via ObservationAdapter do IRSimGymEnv.
 
-Entradas da CNNPolicy do autor (por robô):
-  * scan  (3, 512): últimas 3 leituras do laser, normalizadas como ``range/6 - 0.5``
+Entradas da CNNPolicy do autor (por robô), como em ``circle_world.py``:
+  * scan  (3, 512): últimas 3 leituras do laser, uma por passo, como ``range/6 - 0.5``
   * goal  (2,)    : meta no referencial do robô, em metros (sem normalizar)
   * speed (2,)    : [v, w] atuais (odometria)
 
-Dois ajustes em relação ao treino do autor (ambos configuráveis):
-
-* ``frame_dt``: no treino os 3 frames do laser são separados pelo período de
-  decisão do autor (``rospy.Rate`` dos scripts dele). Se o IR-Sim roda a um
-  passo menor, empilhar os frames consecutivos faz o movimento dos outros
-  robôs parecer mais lento do que é e a rede reage tarde. Aqui os frames são
-  amostrados a cada ``frame_dt`` segundos, mesmo que a política decida a cada
-  passo da simulação.
-* ``training_radius``: o laser mede do centro do robô até a superfície do
-  obstáculo, então a folga real é ``range - raio_do_robô``. A rede aprendeu
-  com o raio do robô do Stage; se o robô do IR-Sim for maior, a rede acha que
-  tem mais folga do que tem. Os ranges são deslocados para compensar.
+O laser do treino (Stage: 512 feixes, 180 graus, 6 m, no centro do robô) é calculado aqui
+sobre a geometria real dos obstáculos e dos outros robôs. Se o YAML configura um ``lidar2d``
+com ruído, o mesmo desvio-padrão é somado a cada feixe, com o gerador do IR-Sim.
 """
 
 from __future__ import annotations
@@ -25,15 +16,36 @@ from typing import Any
 
 import numpy as np
 from gymnasium import spaces
+from irsim.util.random import rng
 
 from src.nn.rlraw.utils.lidar import Lidar2D, polygon_to_segments
+from src.scene import is_circle, is_moving, vertices
 
 Observation = dict[str, np.ndarray]
 
 _EMPTY_CIRCLES = np.empty((0, 3), dtype=np.float64)
 _EMPTY_SEGMENTS = np.empty((0, 2, 2), dtype=np.float64)
 
-_DEFAULT_STEP_TIME = 0.1
+
+def _geometry(obj: Any) -> tuple[np.ndarray, np.ndarray]:
+    """Círculo analítico para ``circle``; arestas dos vértices para o resto."""
+    if is_circle(obj):
+        state = np.asarray(obj.state, dtype=np.float64).reshape(-1)
+        size = float(np.asarray(obj.radius).reshape(-1)[0])
+        return np.array([[state[0], state[1], size]]), _EMPTY_SEGMENTS
+    if obj.shape == "linestring":
+        points = np.asarray(obj.vertices, dtype=np.float64)
+        points = points.T if points.shape[0] == 2 else points
+        return _EMPTY_CIRCLES, polygon_to_segments(points, closed=False)
+    return _EMPTY_CIRCLES, polygon_to_segments(vertices(obj))
+
+
+def _collect(objects: list[Any]) -> tuple[np.ndarray, np.ndarray]:
+    pairs = [_geometry(obj) for obj in objects]
+    return (
+        np.concatenate([_EMPTY_CIRCLES, *(c for c, _ in pairs)]),
+        np.concatenate([_EMPTY_SEGMENTS, *(s for _, s in pairs)]),
+    )
 
 
 class RLRAWObservationAdapter:
@@ -46,31 +58,14 @@ class RLRAWObservationAdapter:
         history: int = 3,
         fov: float = np.pi,
         max_range: float = 6.0,
-        frame_dt: float | None = 0.2,
-        training_radius: float | None = 0.17,
     ) -> None:
-        """
-        frame_dt: intervalo (s) entre os frames empilhados. ``None`` = frames
-            consecutivos (1 por passo do simulador).
-            CONFIRA no repositório do autor (``rospy.Rate`` em circle_test.py).
-        training_radius: raio (m) do robô usado no treino do autor. ``None`` =
-            sem compensação. CONFIRA o tamanho do robô nos arquivos .world.
-        """
         self.history = int(history)
-        self.frame_dt = frame_dt
-        self.training_radius = training_radius
         self.lidar = Lidar2D(num_beams=num_beams, fov=fov, max_range=max_range)
-
-        self._stride = 1
-        self._ring_len = self.history
-        self._ring_idx = np.arange(self.history)
-        self._ring: np.ndarray | None = None
-        self._static_circles = _EMPTY_CIRCLES
-        self._static_segments = _EMPTY_SEGMENTS
-        self._dynamic_obstacles: list[Any] = []
+        self._stack: np.ndarray | None = None
+        self._static = (_EMPTY_CIRCLES, _EMPTY_SEGMENTS)
+        self._moving: list[Any] = []
         self._set_space(1)
 
-    # ------------------------------------------------------------------ espaço
     def _set_space(self, robot_count: int) -> None:
         inf = np.inf
         self.observation_space = spaces.Dict(
@@ -83,137 +78,47 @@ class RLRAWObservationAdapter:
             }
         )
 
-    def _configure_stride(self, sim: Any) -> None:
-        try:
-            step_time = float(getattr(sim, "step_time", _DEFAULT_STEP_TIME))
-        except (TypeError, ValueError):
-            step_time = _DEFAULT_STEP_TIME
-        if not np.isfinite(step_time) or step_time <= 0:
-            step_time = _DEFAULT_STEP_TIME
-
-        if self.frame_dt is None:
-            self._stride = 1
-        else:
-            self._stride = max(1, int(round(self.frame_dt / step_time)))
-        self._ring_len = (self.history - 1) * self._stride + 1
-        # índices do mais antigo -> mais novo (mesma ordem do deque do autor)
-        self._ring_idx = np.arange(self._ring_len - 1, -1, -self._stride)[::-1]
-
-    # ---------------------------------------------------------------- geometria
-    @staticmethod
-    def _speed(obstacle: Any) -> float:
-        value = getattr(obstacle, "velocity_xy", None)
-        if value is None:
-            value = getattr(obstacle, "velocity", None)
-        if value is None:
-            return 0.0
-        return float(np.linalg.norm(np.asarray(value, dtype=np.float64)))
-
-    def _is_dynamic(self, obstacle: Any) -> bool:
-        kinematics = getattr(obstacle, "kinematics", None)
-        return kinematics not in (None, "static") or self._speed(obstacle) > 1e-6
-
-    @staticmethod
-    def _obstacle_geometry(obstacle: Any) -> tuple[np.ndarray, np.ndarray]:
-        """Círculo analítico para ``circle``; arestas dos vértices para o resto."""
-        shape = getattr(obstacle, "shape", None)
-        state = np.asarray(obstacle.state, dtype=np.float64).reshape(-1)
-        radius = float(np.asarray(getattr(obstacle, "radius", 0.0)).reshape(-1)[0])
-        circle = np.array([[state[0], state[1], radius]], dtype=np.float64)
-        if shape == "circle":
-            return circle, _EMPTY_SEGMENTS
-
-        vertices = getattr(obstacle, "vertices", None)
-        if vertices is None:
-            vertices = getattr(obstacle, "vertex", None)
-        if vertices is not None:
-            vertices = np.asarray(vertices, dtype=np.float64)
-            if vertices.ndim == 2 and vertices.shape[0] == 2 and vertices.shape[1] >= 2:
-                segments = polygon_to_segments(vertices.T, closed=shape != "linestring")
-                return _EMPTY_CIRCLES, segments
-        return circle, _EMPTY_SEGMENTS  # fallback: círculo envolvente
-
-    def _collect(self, obstacles: list[Any]) -> tuple[np.ndarray, np.ndarray]:
-        circles, segments = [], []
-        for obstacle in obstacles:
-            c, s = self._obstacle_geometry(obstacle)
-            if len(c):
-                circles.append(c)
-            if len(s):
-                segments.append(s)
-        return (
-            np.concatenate(circles) if circles else _EMPTY_CIRCLES,
-            np.concatenate(segments) if segments else _EMPTY_SEGMENTS,
-        )
-
     # --------------------------------------------------- protocolo do IRSimGymEnv
     def reset(self, sim: Any) -> None:
-        """Chamado a cada (re)criação do simulador: zera o histórico e cacheia o estático."""
-        self._ring = None
+        """Chamado a cada (re)criação do simulador: zera o histórico e relê o mapa."""
+        self._stack = None
         self._set_space(len(sim.robot_list))
-        self._configure_stride(sim)
-        static = [o for o in sim.obstacle_list if not self._is_dynamic(o)]
-        self._dynamic_obstacles = [o for o in sim.obstacle_list if self._is_dynamic(o)]
-        self._static_circles, self._static_segments = self._collect(static)
+        self._static = _collect([o for o in sim.obstacle_list if not is_moving(o)])
+        self._moving = [o for o in sim.obstacle_list if is_moving(o)]
 
-    def _scan_robot(
-        self,
-        index: int,
-        robots: np.ndarray,
-        robot_circles: np.ndarray,
-        base_circles: np.ndarray,
-        base_segments: np.ndarray,
-    ) -> np.ndarray:
-        others = np.delete(robot_circles, index, axis=0)  # o próprio robô não se vê
+    def _ranges(self, sim: Any, index: int, around: tuple[np.ndarray, np.ndarray]) -> np.ndarray:
+        robot = sim.robot_list[index]
+        state = np.asarray(robot.state, dtype=np.float64).reshape(-1)
+        others = _collect([r for r in sim.robot_list if r is not robot])
         ranges = self.lidar.scan(
-            robots[index, :2],
-            robots[index, 2],
-            np.concatenate([base_circles, others]),
-            base_segments,
+            state[:2],
+            float(state[2]),
+            np.concatenate([around[0], others[0]]),
+            np.concatenate([around[1], others[1]]),
         )
-        if self.training_radius is not None:
-            # folga real = range - raio_real; a rede espera range' - raio_treino
-            offset = float(robots[index, 7]) - self.training_radius
-            hit = ranges < self.lidar.max_range
-            if offset != 0.0 and hit.any():
-                ranges[hit] = np.clip(ranges[hit] - offset, 0.0, self.lidar.max_range)
-        return ranges
+        sensor = getattr(robot, "lidar", None)
+        if sensor is not None and sensor.noise:
+            ranges = ranges + rng.normal(0.0, sensor.std, ranges.shape)
+        return np.clip(ranges, 0.0, self.lidar.max_range)
 
     def observe(self, sim: Any, observation: Observation) -> Observation:
         robots = np.asarray(observation["robots"], dtype=np.float64)  # x,y,th,gx,gy,vx,vy,r
-        count = len(robots)
+        moving = _collect(self._moving)
+        around = tuple(np.concatenate(pair) for pair in zip(self._static, moving))
+        frame = np.stack([self._ranges(sim, i, around) for i in range(len(robots))])
+        frame = (frame / self.lidar.max_range - 0.5).astype(np.float32)
 
-        dynamic_circles, dynamic_segments = self._collect(self._dynamic_obstacles)
-        base_circles = np.concatenate([self._static_circles, dynamic_circles])
-        base_segments = np.concatenate([self._static_segments, dynamic_segments])
-        robot_circles = robots[:, [0, 1, 7]]
-
-        frame = np.empty((count, self.lidar.num_beams), dtype=np.float32)
-        for index in range(count):
-            ranges = self._scan_robot(index, robots, robot_circles, base_circles, base_segments)
-            frame[index] = ranges / self.lidar.max_range - 0.5
-
-        # Buffer circular com os últimos frames do simulador; a pilha entregue à
-        # rede pega 1 a cada ``stride`` (separação temporal igual à do treino).
-        # No início, o 1º frame é repetido (igual ao deque do autor).
-        if self._ring is None or self._ring.shape[0] != count:
-            self._ring = np.repeat(frame[:, None, :], self._ring_len, axis=1)
+        # As três últimas leituras, da mais antiga para a mais nova; no começo, a primeira se
+        # repete (o ``deque`` do autor).
+        if self._stack is None or len(self._stack) != len(frame):
+            self._stack = np.repeat(frame[:, None], self.history, axis=1)
         else:
-            self._ring[:, :-1] = self._ring[:, 1:]
-            self._ring[:, -1] = frame
-        scan = self._ring[:, self._ring_idx]  # (N, history, beams), copia
+            self._stack = np.concatenate([self._stack[:, 1:], frame[:, None]], axis=1)
 
         dx, dy = robots[:, 3] - robots[:, 0], robots[:, 4] - robots[:, 1]
         cos_t, sin_t = np.cos(robots[:, 2]), np.sin(robots[:, 2])
         goal = np.stack([dx * cos_t + dy * sin_t, -dx * sin_t + dy * cos_t], axis=1)
-
-        speed = np.zeros((count, 2), dtype=np.float32)
-        for index, robot in enumerate(sim.robot_list):
-            velocity = np.asarray(robot.velocity, dtype=np.float64).reshape(-1)  # [v, w] (diff)
-            speed[index, : min(2, velocity.size)] = velocity[:2]
-
-        return {
-            "scan": scan,
-            "goal": goal.astype(np.float32),
-            "speed": speed,
-        }
+        speed = np.stack(
+            [np.asarray(r.velocity, dtype=np.float32).reshape(-1)[:2] for r in sim.robot_list]
+        )
+        return {"scan": self._stack.copy(), "goal": goal.astype(np.float32), "speed": speed}

@@ -1,15 +1,14 @@
 # ORCA: Optimal Reciprocal Collision Avoidance
 
-ORCA constructs reciprocal collision-avoidance half-planes for nearby agents
-and obstacles, then solves a low-dimensional linear program to choose the
-feasible velocity closest to each robot's goal-directed preferred velocity.
-For robot pairs, the implementation assigns half of the avoidance correction
-to each agent; static obstacles receive the full correction. It also supports
-static polygon edges, neighbor filtering, and acceleration/speed constraints.
+ORCA builds, for each neighbor, the half-plane of velocities that takes half of the effort
+of avoiding it, and picks the velocity of the intersection closest to the preferred one
+with a 2-D linear program. Static obstacles are hard constraints, for which the robot takes
+the whole effort; if the program is infeasible, a 3-D program gives the velocity that
+violates the constraints of the other robots the least.
 
-The core implementation is `PyORCA` in `src/orca.py`; `src/adapter.py`
-translates IR-Sim robot and obstacle state into the planner's NumPy interface.
-`projects\ORCA_proj\entry.py` runs the multi-robot simulation.
+`PyORCA` in `src/orca.py` is a Numba port of the authors' RVO2 library, checked against the
+original C++ in `src/test_methods.py`. The parameters are the ones of the official examples;
+see [`src/bench/README.md`](../../src/bench/README.md#orca-orca).
 
 ## Run
 
@@ -20,13 +19,19 @@ pip install -r requirements.txt
 python projects\ORCA_proj\entry.py
 ```
 
-The default world is
-`environments\teste\homo\circular\holonomic\objects\none\homo_env_50.yaml`. The
-scenario and planner settings are constants in `entry.py`; there is currently
-no `--world` CLI option. To run a different scenario, change `ENV_NAME` (or
-the corresponding path constants) and check that the world uses holonomic
-robots. The principal tuning parameters are `T_H`, `D_MAX`, `MAX_NEIGHBORS`,
-`V_MAX`, `A_MAX`, `BASE_BIAS`, and `SAFETY_MARGIN`.
+The default scenario is `environments\benchmark\cenario4\env4.yaml`. Choose another one,
+always with holonomic robots, with `--world`, `--benchmark`, `--path`, or the
+`--teste`/`--congested` options:
+
+```powershell
+python projects\ORCA_proj\entry.py --benchmark H_env3
+python projects\ORCA_proj\entry.py --path environments\benchmark\cenario0\H_R14_env0.yaml
+python projects\ORCA_proj\entry.py --congested --num-robots 20 --no-render
+```
+
+The planner runs with the same values as in the benchmark; `--t-h`, `--t-h-obst`,
+`--d-max`, `--max-neighbors`, `--v-max`, and `--radius-factor` change them, and `--help`
+lists all the options.
 
 `test.py` is a separate IR-Sim object-inspection utility; it is not the ORCA
 controller test suite:
@@ -35,14 +40,14 @@ controller test suite:
 python projects\ORCA_proj\test.py
 ```
 
-The entrypoint runs the planner through `IRSimAdapter` and the shared
-`IRSimGymEnv` episode lifecycle. ORCA does not require policy training.
+The entrypoint runs the planner through the shared `IRSimGymEnv` episode lifecycle. ORCA
+does not require policy training.
 
 ## Original project and references
 
-- [RVO2 official repository](https://github.com/snape/RVO2) — the authors'
-  open-source ORCA implementation and the upstream algorithm reference for
-  this project. This repository contains an independent Python implementation,
-  not a wrapper around the RVO2 library.
+- [RVO2 official repository](https://github.com/snape/RVO2) — the authors' library, of which
+  `src/orca.py` is a port (Copyright 2008 University of North Carolina at Chapel Hill, Apache
+  License 2.0).
+- [van den Berg et al., “Reciprocal n-Body Collision Avoidance,” 2011](https://gamma.cs.unc.edu/ORCA/publications/ORCA.pdf).
 - [ORCA project and publications](https://gamma.cs.unc.edu/ORCA/) — the
   authors' project page.

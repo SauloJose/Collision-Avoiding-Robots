@@ -4,6 +4,9 @@ venv/
 env/
 ENV/
 output_dir/
+.pytest_cache/
+.claude/
+.results/
 
 # Caches e arquivos compilados do Python
 __pycache__/

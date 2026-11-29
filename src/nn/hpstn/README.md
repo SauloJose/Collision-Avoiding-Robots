@@ -15,7 +15,6 @@ python projects\HPSTN_proj\entry.py --checkpoint R_HPSTN --world world_ro --no-r
 python projects\HPSTN_proj\entry.py --checkpoint O_HPSTN --world world_ro --no-render
 python projects\HPSTN_proj\entry.py --checkpoint C_HPSTN --world world_ro --no-render
 python projects\HPSTN_proj\entry.py --checkpoint O_HPSTN --world world_ro --lidar-display
-python src\nn\hpstn\test.py --checkpoint O_HPSTN --world world_ro --episodes 100 --seed 7
 ```
 
 `entry.py` is for running a trained checkpoint in IR-Sim; it shows the
@@ -49,19 +48,18 @@ python projects\HPSTN_proj\entry.py --checkpoint O_HPSTN --world world_ro
 python projects\HPSTN_proj\entry.py --checkpoint C_HPSTN --world world_ro
 ```
 
-Compare a checkpoint over a reproducible set of 100 episodes. Each episode
-uses the next seed, starting at `--seed`:
+Compare the checkpoints over a reproducible set of 100 episodes with the
+[benchmark runner](../../bench/README.md), which accepts any YAML path. Each
+episode uses the next seed:
 
 ```powershell
-python src\nn\hpstn\test.py --checkpoint R_HPSTN --world world_ro --episodes 100 --seed 7
-python src\nn\hpstn\test.py --checkpoint O_HPSTN --world world_ro --episodes 100 --seed 7
-python src\nn\hpstn\test.py --checkpoint C_HPSTN --world world_ro --episodes 100 --seed 7
+python -m src.bench.benchmark --method hpstn --checkpoint R_HPSTN --scenarios environments\benchmark\worlds\world_ro.yaml --episodes 100 --seed 7 --output output_dir\BENCHMARK\hpstn\world_ro_R.json
+python -m src.bench.benchmark --method hpstn --checkpoint O_HPSTN --scenarios environments\benchmark\worlds\world_ro.yaml --episodes 100 --seed 7 --output output_dir\BENCHMARK\hpstn\world_ro_O.json
+python -m src.bench.benchmark --method hpstn --checkpoint C_HPSTN --scenarios environments\benchmark\worlds\world_ro.yaml --episodes 100 --seed 7 --output output_dir\BENCHMARK\hpstn\world_ro_C.json
 ```
 
-Evaluation prints success, collision, and timeout rates, mean episode length,
-and mean return. For reproducible comparisons, use the same world, episode
-count, and seed for each checkpoint. `--no-render` can be added to run without
-opening a simulation window.
+For reproducible comparisons, use the same world, episode count, and seed for
+each checkpoint.
 
 LiDAR beams are hidden in the `entry.py` plot by default. Add
 `--lidar-display` to show them; this changes visualization only and does not
@@ -92,19 +90,26 @@ python projects\HPSTN_proj\entryGym.py --config-checkpoint O_HPSTN --benchmark N
 
 The recognized `--world` shortcuts are `world`, `world_c`, `world_co`,
 `world_do`, `world_r`, and `world_ro`; they resolve to the matching YAML
-files in `environments\benchmark\worlds\`. The `--benchmark` shortcuts are
-`env1`, `H_env2`–`H_env5`, `NH_env2`–`NH_env5`, and `env6`; they resolve to
-`environments\benchmark\cenarioN\`. The default is `world_ro`.
+files in `environments\benchmark\worlds\`. The `--benchmark` shortcuts resolve to
+`environments\benchmark\cenarioN\`; the ones with differential-drive robots, as
+HPSTN requires, are `NH_env2`–`NH_env5` and `NO_NH_env2`. Use `--path` for the
+other scenarios. The default is `world_ro`.
 `--world`, `--benchmark`, and `--path` are mutually exclusive. To choose a
 different trained policy, replace `O_HPSTN` with `R_HPSTN`, `C_HPSTN`, or a
 training-run directory containing `config.yaml` and `latest_model.pt` (or
 `best_model.pt`).
 
-The checkpoint's network expects the HPSTN observation layout. The current
-adapter therefore supports circular differential-drive robots and requires
-the configured LiDAR/feature geometry and observation limits to match the
-checkpoint. A YAML file may load successfully yet still be incompatible with
-the trained network; use a compatible world and matching checkpoint config.
+The checkpoint's network expects the HPSTN observation layout. The adapter therefore supports
+robots that accept differential-drive commands and requires the configured LiDAR/feature
+geometry and observation limits to match the checkpoint. Circular robots are observed as
+circles and rectangular ones as polygons, as in the authors' environment; the supplied
+checkpoints were trained with circular robots only. A YAML file may load successfully yet
+still be incompatible with the trained network; use a compatible world and matching
+checkpoint config.
+
+In the mixed-kinematics scenarios of the benchmark, the omnidirectional robots
+receive an [onboard converter](../../bench/README.md#mixed-kinematics-scenario-1)
+and accept differential-drive commands, so HPSTN runs on them without changes.
 Use `--max-steps`, `--seed`, `--arrival-threshold`, and `--render-interval` to
 adjust the inference run. Rendering is enabled by default; pass `--no-render`
 for a headless run.
@@ -176,11 +181,12 @@ python projects\HPSTN_proj\entry.py `
   --path environments\benchmark\worlds\hpstn_random_static_10.yaml `
   --no-render
 
-python src\nn\hpstn\test.py `
+python -m src.bench.benchmark --method hpstn `
   --checkpoint src\nn\hpstn\models\runs\hpstn_random_static_seed7 `
-  --path environments\benchmark\worlds\hpstn_random_static_10.yaml `
+  --scenarios environments\benchmark\worlds\hpstn_random_static_10.yaml `
   --episodes 100 `
-  --seed 7
+  --seed 7 `
+  --output output_dir\BENCHMARK\hpstn\random_static_seed7.json
 ```
 
 `--path` selects a YAML for that run; it does not create a permanent shortcut.
@@ -202,8 +208,7 @@ included.
 `entryGym.py` is the HPSTN training entrypoint. It trains the existing HPSTN
 actor-critic architecture with PPO through `IRSimGymEnv`; the checkpoint-
 specific observation adapter preserves the exact learned observation shape.
-Training runs headless by default. `src/nn/hpstn/test.py` evaluates a trained
-checkpoint over multiple episodes.
+Training runs headless by default, on the CPU.
 
 The default training run uses 1,200,000 environment steps and writes a unique
 run directory under `src/nn/hpstn/models/runs/`, with `config.yaml` and
@@ -230,8 +235,7 @@ another supplied HPSTN configuration.
 For inference and training, `--world` selects a paper world,
 `--benchmark` selects a benchmark alias, and `--path` selects any IR-Sim YAML.
 Relative paths are resolved from the repository root and absolute paths are
-also accepted. The HPSTN adapter currently requires circular differential-drive
-robots. For example, use
+also accepted. For example, use
 `--path environments\teste\homo\circular\non_holonomic\objects\none\homo_env_2.yaml`
 to select a compatible catalog environment. For inference, use `--max-steps`,
 `--seed`, and `--arrival-threshold`. Training also accepts these world names
@@ -244,20 +248,21 @@ or `--path`, plus `--total-steps`, `--rollout-steps`, `--update-epochs`, and
 from src.gymnasium_env import IRSimGymEnv
 from src.nn.hpstn.hpstn_observation import HPSTNObservationAdapter
 from src.nn.hpstn.hpstn_reward import hpstn_reward_function
+from src.nn.hpstn.hpstn_runner import HPSTNPolicy
 
-observation_adapter = HPSTNObservationAdapter()
+policy = HPSTNPolicy("O_HPSTN", device="cpu")  # or "cuda", "cuda:N"
 env = IRSimGymEnv(
     "environments/benchmark/worlds/world_ro.yaml",
     reward_function=hpstn_reward_function,
-    observation_adapter=observation_adapter,
+    observation_adapter=HPSTNObservationAdapter(
+        observation_radius=float(policy.config["observation_radius"]),
+        max_obstacles=int(policy.config["max_obstacles"]),
+        max_neighbors=int(policy.config["max_neighbors"]),
+    ),
 )
 observation, info = env.reset(seed=0)
-policy_action = env.action_space.sample()
-action = observation_adapter.to_native_actions(
-    env.sim,
-    policy_action,
-    env.action_space.high,
-)
+normalized = policy.act(observation)                 # (robots, 2), in [-1, 1]
+action = policy.native_actions(env.sim, normalized)  # (robots, 2), [v, omega]
 observation, reward, terminated, truncated, info = env.step(action)
 env.close()
 ```
@@ -276,8 +281,9 @@ The project reward callback is in `hpstn_reward.py`. Its default follows the
 paper: each robot gets a collision/proximity term (`-20` for a robot collision,
 or a smooth penalty when clearance is below `0.5`) plus a goal term (`+20` within
 `0.1` of the goal, otherwise progress weighted by the change in heading error).
-The team reward is the mean of the per-robot rewards. Clearance is estimated
-from the wrapper's obstacle/robot center and radius observations. Edit
+A robot that had already arrived or collided gets `0`. The team reward is the mean
+of the per-robot rewards. Clearance is the LiDAR/RVO distance published by the
+observation adapter, with a center/radius estimate as a fallback. Edit
 `hpstn_reward_function` there or provide another function with the same
 signature when constructing `IRSimGymEnv`; it receives generic previous/current
 IR-Sim observations, native velocity commands, termination flags, and `info`.
@@ -288,10 +294,9 @@ The observation adapter builds policy-specific features while
 the temporal input expected by the trained network. Feature arrays are
 zero-padded to fixed Gymnasium observation-space
 shapes. The adapter uses IR-Sim's native 2D LiDAR with the checkpoint's
-180-beam, 180-degree, 5 m scan geometry, then applies the HPSTN LO/RVO feature
-calculations. Normalized actions are mapped to goal-aligned Cartesian velocities and
-converted to the native differential-drive `(linear, angular)` commands. The
-adapter currently requires circular differential-drive robots.
+180-beam, 180-degree, 5 m scan geometry, clips the noisy ranges to the limits of the sensor
+as the original one does, and then applies the HPSTN LO/RVO feature calculations. Normalized actions are mapped to goal-aligned Cartesian velocities and
+converted to the native differential-drive `(linear, angular)` commands.
 
 The adapter can also be passed to compatible RL algorithms. The whole robot
 team is controlled by one shared policy, which emits an action for each robot.
@@ -300,22 +305,13 @@ observation directly; others can apply their normal Gymnasium flattening
 wrappers. All simulator lifecycle and native action validation stay in
 `IRSimGymEnv`.
 
-```python
-from src.nn.hpstn.hpstn_runner import HPSTNPolicy
-
-policy = HPSTNPolicy("O_HPSTN")
-observation, _ = env.reset(seed=0)
-action = policy.act(observation)
-```
-
-The unified requirements file selects the official PyTorch CPU wheel index.
-The checkpoint adapter always loads weights with `map_location="cpu"` and does
-not require CUDA or TorchScale.
+Inference runs on the CPU by default and does not require CUDA or TorchScale.
+`HPSTNPolicy(..., device="cuda")`, or `--device` in `entry.py` and in the benchmark,
+selects a GPU; asking for one that is not available raises an error instead of
+silently falling back to the CPU.
 
 The old HPSTN-specific simulator (`env_base`, custom robots/obstacles/rendering,
 and `components`) has been removed. IR-Sim now owns simulation and rendering.
 The `src/nn/hpstn/utils/` modules calculate the legacy LO/RVO feature geometry
 required to preserve the trained networks' observation contract. Reusable
 scenarios are stored in the shared `environments/benchmark/worlds/` catalog.
-`src/nn/hpstn/test.py` evaluates checkpoints through the same Gymnasium
-adapter; pass `--episodes` to choose the evaluation count.

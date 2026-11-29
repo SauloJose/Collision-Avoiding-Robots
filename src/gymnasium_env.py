@@ -10,6 +10,10 @@ import irsim
 import numpy as np
 from gymnasium import spaces
 
+from src.onboard_converter import install_onboard_converters
+
+
+_JITTER_SALT = 0x57A7_0E57  # separa este sorteio do ruído de percepção e do IR-Sim
 
 Observation = dict[str, np.ndarray]
 RewardFunction = Callable[
@@ -63,6 +67,14 @@ class IRSimGymEnv(gym.Env):
     For differential-drive robots the columns are linear and angular speed;
     for holonomic robots they are forward and lateral body-frame velocity.
     Observation velocities are always expressed in world coordinates.
+
+    ``command_kinematics`` ("omni" or "diff") lets a single method drive a team
+    that mixes both: every robot takes commands in that kinematics, and the robots
+    of the other type get an onboard converter (``src/onboard_converter.py``).
+
+    ``start_jitter`` (m) moves the start of each robot by a random vector of at most that
+    length, drawn from the episode seed. The same seed gives the same starts to every
+    method; the goals never change.
     """
 
     metadata = {"render_modes": ["human"], "render_fps": 10}
@@ -79,6 +91,8 @@ class IRSimGymEnv(gym.Env):
         reward_function: RewardFunction = default_reward_function,
         observation_adapter: ObservationAdapter | None = None,
         stop_on_collision: bool = False,
+        command_kinematics: str | None = None,
+        start_jitter: float = 0.0,
     ) -> None:
         super().__init__()
         if render_mode not in (None, "human"):
@@ -89,6 +103,10 @@ class IRSimGymEnv(gym.Env):
             raise ValueError("arrival_threshold must be positive")
         if not callable(reward_function):
             raise TypeError("reward_function must be callable.")
+        if command_kinematics not in (None, "omni", "diff"):
+            raise ValueError(f"Unsupported command_kinematics: {command_kinematics!r}")
+        if not np.isfinite(start_jitter) or start_jitter < 0:
+            raise ValueError("start_jitter must be finite and nonnegative")
 
         self.environment_path = Path(environment_path).resolve()
         if not self.environment_path.is_file():
@@ -99,6 +117,8 @@ class IRSimGymEnv(gym.Env):
         self.arrival_threshold = arrival_threshold
         self.reward_function = reward_function
         self.observation_adapter = observation_adapter
+        self.command_kinematics = command_kinematics
+        self.start_jitter = float(start_jitter)
         self.sim = self._make_sim(seed)
         self._episode_steps = 0
         self._has_reset = False
@@ -155,6 +175,10 @@ class IRSimGymEnv(gym.Env):
         if seed is not None:
             options["seed"] = seed
         sim = irsim.make(str(self.environment_path), **options)
+        if self.command_kinematics is not None:
+            install_onboard_converters(sim, self.command_kinematics)
+        if self.start_jitter > 0.0 and seed is not None:
+            self._jitter_starts(sim, seed)
         scenario_dir = self.environment_path.parent
         if (
             scenario_dir.name.startswith("cenario")
@@ -164,6 +188,26 @@ class IRSimGymEnv(gym.Env):
 
             label_benchmark_robots(sim)
         return sim
+
+    def _jitter_starts(self, sim: Any, seed: int) -> None:
+        """Desloca a partida de cada robô, sem criar contato com outro robô ou obstáculo."""
+        rng = np.random.default_rng([_JITTER_SALT, int(seed)])
+        for robot in sim.robot_list:
+            start = np.array(robot.state, dtype=np.float64)
+            others = [o for o in sim.objects if o is not robot and not o.unobstructed]
+            for _ in range(100):
+                length = self.start_jitter * np.sqrt(rng.random())
+                angle = 2.0 * np.pi * rng.random()
+                moved = start.copy()
+                moved[:2, 0] += length * np.array([np.cos(angle), np.sin(angle)])
+                robot.set_state(moved, init=True)
+                if all(robot.geometry.distance(o.geometry) > 0.0 for o in others):
+                    break
+            else:  # não há folga: o robô parte do ponto original
+                robot.set_state(start, init=True)
+        sim.build_tree()
+        for robot in sim.robot_list:
+            robot.sensor_step()
 
     def _restart_sim(self, seed: int | None) -> None:
         if seed is None:

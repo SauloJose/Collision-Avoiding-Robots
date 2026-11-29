@@ -1,24 +1,110 @@
 # Environment catalog
 
-IR-Sim YAML environments are split into benchmark scenarios and test
-scenarios:
+IR-Sim YAML environments are split into benchmark scenarios and test scenarios:
 
 ```text
 environments/
 ├── benchmark/
-│   ├── bench/
-│   └── worlds/
+│   ├── cenario0/ ... cenario6/   # scenarios run by src/bench/benchmark.py
+│   ├── worlds/                   # worlds shared by HPSTN and projects/basic_proj
+│   ├── images.py                 # renders every scenario to results/cenarios/
+│   └── test.py                   # previews one YAML and saves a screenshot
 └── teste/
     ├── homo/<layout>/<kinematics>/objects/<type>/
     └── heter/<layout>/<kinematics>/objects/<type>/
 ```
 
-`benchmark/worlds/` contains the shared worlds used by HPSTN and the preview
-in `projects/basic_proj/entry.py`. `benchmark/bench/` is reserved for
-benchmark assets. Test scenarios are grouped first by robot homogeneity:
-`homo_env_*.yaml` files belong under `teste/homo/`, and heterogeneous
-`heter_env_*.yaml` files belong under `teste/heter/`. Within each group, keep
-the layout, kinematics, and object categories:
+## Benchmark scenarios
+
+### Naming
+
+`[NO_][H_|NH_|C_|COR_]env<N>[_low|_medium|_high]`, or `[NO_]{H,NH}_R<n>_env0` in
+scenario 0. The file name without the extension is the name used by the benchmark.
+
+| Part | Meaning |
+|---|---|
+| `H_`, `NH_` | Every robot is omnidirectional (holonomic) / differential (non-holonomic) |
+| `C_` | Circular robots only, with mixed kinematics (scenario 1) |
+| `COR_` | Corridor with mixed kinematics and geometries (scenario 1) |
+| no prefix | Original version of the scenario |
+| `NO_` | Same robots without the obstacles; in scenario 2, only without the moving ones |
+| `R<n>` | Number of robots (scenario 0) |
+| `_low`, `_medium`, `_high` | Noise level (scenario 5) |
+
+### Contents
+
+| Scenario | World (m) | Robots | Layout |
+|---|---|---|---|
+| 0 | 12 × 12 | 6, 8, 10, or 14 circles (0.2 m), one kinematics | Antipodal circle, with or without 13 static obstacles |
+| 1 | 12 × 12 | 14 (see below) | Antipodal circle, with or without the same 13 obstacles |
+| 1 (`COR_`) | 8 × 8 | 8 (see below) | Corridor of scenario 3: four lanes, head-on |
+| 2 | 12 × 12 | 6 circles (0.2 m) | Crossroads between four blocks, with or without four moving obstacles placed at random in the center |
+| 3 | 8 × 8 | 8 circles (0.2 m) | Corridor between two walls: four lanes, head-on |
+| 4 | 14 × 14 | 10 circles (0.3 m), with LiDAR | Two groups swap sides through a 2.4 m door |
+| 5 | 12 × 12 | 10 circles (0.2 m) | Antipodal circle with the same 13 obstacles, clean and with three noise levels |
+| 6 | 20 × 20 | 8, mixed kinematics and geometries | Warehouse: shelves, boxes, and five moving obstacles |
+
+The 13 obstacles are nine circles and four squares. Scenarios 2 to 5 have an `H_` and an
+`NH_` version of each layout. Two YAMLs are outside the default lists of the benchmark:
+`SO_env2` (crossroads without any obstacle, differential) and `NH_S_env3` (two groups of
+five differential robots swap sides as in scenario 4, without walls).
+
+Limits: omnidirectional robots use `vel_min: [-1.5, -1.5]` and `vel_max: [1.5, 1.5]`
+(forward, lateral); differential robots use `vel_min: [0, -1.5]` and
+`vel_max: [1.5, 1.5]` (linear, angular), so they cannot reverse. The goals of scenario 6
+are a permutation of its starts.
+
+### Scenario 1: heterogeneity
+
+The same 14 starts and goals are used in every file; only the robots change. Each file
+has a `NO_` version without obstacles.
+
+| Scenario | Kinematics | Geometry | Question |
+|---|---|---|---|
+| `H_env1` | 14 omni | 7 circles, 7 rectangles | Same kinematics, different geometries (holonomic) |
+| `NH_env1` | 14 diff | 7 circles, 7 rectangles | Same kinematics, different geometries (non-holonomic) |
+| `C_env1` | 7 omni, 7 diff | 14 circles | Same geometry, different kinematics |
+| `env1` | 7 omni, 7 diff | 7 circles, 7 rectangles | Both different |
+| `COR_env1` | 4 omni, 4 diff | 4 circles, 4 rectangles | Both different, in a corridor: in each lane, the two robots differ in both |
+
+Circles have a radius of 0.2 m and rectangles are 0.65 × 0.4 m. Green robots are
+omnidirectional and blue ones are differential. `C_env1`, `env1`, `COR_env1`, their
+`NO_` versions, and `env6` mix kinematics: the benchmark runs **every** method on them
+through the [onboard converter](../src/bench/README.md#mixed-kinematics-scenario-1).
+
+The starts are the ones of the YAML only with `--start-jitter 0`: by default, the benchmark
+displaces each of them by at most 5 cm, drawn from the episode seed.
+
+### Noise levels (scenario 5)
+
+The `_low`, `_medium`, and `_high` YAMLs add a `lidar2d` sensor with noise
+(`std` / `angle_std`): 0.01 / 0.005, 0.05 / 0.02, and 0.15 / 0.05. IR-Sim 2.11 applies only
+`std`, to the range of each beam; `angle_std` has no effect. The suffix also sets the
+communication noise of the benchmark: see
+[Error Modeling](../src/bench/README.md#error-modeling-sensors-and-communication).
+
+### Previews
+
+```powershell
+python environments\benchmark\images.py
+python environments\benchmark\test.py --environment environments\benchmark\cenario1\C_env1.yaml
+```
+
+The first command saves one PNG per YAML in `results/cenarios/cenario<N>/` without
+opening windows. The second opens the scenario and saves a screenshot in
+`output_dir/print_scenearios/`.
+
+## Shared worlds
+
+`benchmark/worlds/` contains the worlds used by HPSTN and by the preview in
+`projects/basic_proj/entry.py`: `world`, `world_c`, `world_r`, `world_co`, `world_ro`, and
+`world_do`.
+
+## Test scenarios
+
+Test scenarios are grouped first by robot homogeneity: `homo_env_*.yaml` files belong
+under `teste/homo/`, and heterogeneous `heter_env_*.yaml` files belong under
+`teste/heter/`. Within each group, keep the layout, kinematics, and object categories:
 
 - Layouts include `circular`, `random`, `dense`, `narrow`, `linear`, and
   `custom`.
@@ -58,6 +144,6 @@ arguments retains the original circular batch generation.
 
 `_wide`, `_small`, and `_alternate` suffixes distinguish existing layouts with
 the same format and robot count but different world dimensions or trajectories.
-Project entrypoints select a test YAML using `ROBOT_GROUP`, `ENVIRONMENT_FORMAT`,
-`ROBOT_KINEMATICS`, `OBJECT_TYPE`, and `ENVIRONMENT_FILE`; update these values
-to choose another file without hard-coding its full path.
+The entrypoints select these YAMLs with `--teste` or `--congested` (plus `--num-robots`,
+`--env-format`, `--robot-group`, `--kinematics`, `--object-type`, and `--wide`) or with
+`--path`.

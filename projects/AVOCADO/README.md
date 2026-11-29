@@ -1,6 +1,54 @@
-# AVOCADO project scaffold
+# AVOCADO: Adaptive Optimal Collision Avoidance Driven by Opinion
 
-This folder is reserved for an AVOCADO experiment. It currently contains no
-runnable implementation or entrypoint. When the method is added, put reusable
-planner/policy logic in a class under `src/` and keep this project's `entry.py`
-as the scenario/configuration runner. See the [project architecture guide](../README.md#add-a-reusable-planner-or-policy).
+AVOCADO is a velocity-obstacle planner for holonomic robots. Instead of assuming that
+every neighbor shares the avoidance effort, it adapts to the cooperation it observes
+through a nonlinear opinion model, which also breaks the deadlocks of symmetric scenes.
+
+The planner is the authors' C++ library (Python package `pyavocado`, sources in
+`extras/AVOCADO`), unmodified. `PyAVOCADO` in `src/avocado.py` drives it as the authors'
+scripts do, with the values of Table I of the paper: adaptive responsibility, moving obstacles
+as non-cooperative agents, and static ones as polygons. `entry.py` uses the same planner and
+parameters as the benchmark.
+
+The adaptation is only active with `const_alpha > 1` (the authors use 100). The default value
+of the library, 0.5, turns it into plain ORCA.
+
+## Run
+
+From the repository root:
+
+```powershell
+pip install -r requirements.txt
+python projects\AVOCADO\entry.py
+```
+
+`requirements.txt` installs `pyavocado` from a local path of the author's machine. On
+another computer, replace that line by the path of your checkout, or remove it and run
+`pip install .\extras\AVOCADO` (it compiles C++ through Cython and CMake).
+
+The default scenario is `environments\benchmark\cenario2\env2.yaml`. Choose another one,
+always with holonomic robots, with `--world`, `--benchmark`, `--path`, or the
+`--teste`/`--congested` options:
+
+```powershell
+python projects\AVOCADO\entry.py --benchmark H_env4
+python projects\AVOCADO\entry.py --path environments\benchmark\cenario0\H_R14_env0.yaml
+python projects\AVOCADO\entry.py --teste --num-robots 50 --no-render
+```
+
+`--time-horizon`, `--time-horizon-obst`, `--neighbor-dist`, `--max-neighbors`,
+`--max-noise`, `--const-alpha`, `--v-max`, the opinion parameters (`--a`, `--b`, `--c`, `--d`,
+`--kappa`, `--epsilon`, `--delta`), and `--radius-factor` change the values used in the
+benchmark; see [`src/bench/README.md`](../../src/bench/README.md#avocado-avocado).
+
+The library adds a small noise to the perceived velocities, as the paper proposes, with a
+generator that cannot be seeded: two runs with the same seed are not identical. AVOCADO does
+not require policy training.
+
+## Original project and reference
+
+- [Official AVOCADO repository](https://github.com/dmartinezbaselga/AVOCADO)
+- Martinez-Baselga et al., “AVOCADO: Adaptive Optimal Collision Avoidance Driven by
+  Opinion,” IEEE Transactions on Robotics, 2025
+  ([DOI](https://doi.org/10.1109/TRO.2025.3552350),
+  [arXiv:2407.00507](https://arxiv.org/abs/2407.00507)).

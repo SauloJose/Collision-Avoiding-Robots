@@ -24,15 +24,19 @@ import gymnasium as gym
 import numpy as np
 import torch
 
+from src.scene import Obstacles, read_obstacles, update_moving
+
 from .project.drl_rvo_nav import policy_rnn_ac as policy_module
 from .rl_rvo_obs import (
     MAX_COLLISION_TIME,
     MAX_NEIGHBORS,
     NEIGHBOR_REGION,
     build_self_state,
+    clip_segment,
     get_robot_mode,
     get_world_velocity,
     is_in_neighbor_region,
+    line_features,
     neighbor_features,
     omni_to_diff,
     select_neighbors,
@@ -160,8 +164,11 @@ def predict_action(model, state6, neigh_arr, device, *, std_factor=1e-5, determi
 class RLRVOPolicy:
     """Wraps checkpoint + observation building + differential-drive conversion."""
 
-    def __init__(self, env, checkpoint=DEFAULT_CHECKPOINT, *, device="cpu", config=None):
+    def __init__(
+        self, env, checkpoint=DEFAULT_CHECKPOINT, *, device="cpu", config=None, perception=None
+    ):
         self.cfg = config or RLRVOConfig()
+        self.perception = perception
         if torch.device(device).type == "cuda" and not torch.cuda.is_available():
             print("[rl-rvo] CUDA requested but unavailable; using CPU.")
             device = "cpu"
@@ -186,37 +193,88 @@ class RLRVOPolicy:
             self._v_max = np.maximum(np.abs(low[:, 0]), np.abs(high[:, 0])).astype(np.float64)
 
         self.model = load_rl_rvo_model(checkpoint, self.device)
+        self.reset()
 
     # -- planner interface -------------------------------------------------
     def reset(self):
-        pass
+        """Start of an episode: the previous action is zero and the map is read again."""
+        self._last_action = np.zeros((self.n, 2))
+        self._obstacles = None
 
     def act(self, observation) -> np.ndarray:
         robots = np.asarray(observation["robots"], np.float64)
-        obstacles = np.asarray(
-            observation.get("obstacles", np.empty((0, 5))), np.float64
-        ).reshape(-1, 5)
         if robots.shape[0] != self.n:
             raise ValueError(f"Expected {self.n} robots, got {robots.shape[0]}.")
 
         # Never cache robot objects: IRSimGymEnv rebuilds the sim on reset.
-        sim_robots = self._env.sim.robot_list
-        world_v = np.array(
-            [get_world_velocity(r) for r in sim_robots], np.float64
-        )
+        sim = self._env.sim
+        world_v = np.array([get_world_velocity(r) for r in sim.robot_list], np.float64)
+        if self._obstacles is None:
+            self._obstacles = read_obstacles(sim)
+        else:
+            self._obstacles = update_moving(sim, self._obstacles)
+        obstacles = self._obstacles
 
+        noisy = self.perception is not None and self.perception.enabled
+        if noisy:
+            seen_pos, seen_vel = self.perception.observe_per_observer(
+                np.concatenate([robots[:, :2], obstacles.moving_pos]),
+                np.concatenate([world_v, obstacles.moving_vel]),
+                self.n,
+            )
         actions = np.zeros((self.n, 2), np.float32)
         for i in range(self.n):
-            actions[i] = self._act_one(i, robots, world_v, obstacles)
+            positions, velocities, around = robots[:, :2], world_v, obstacles
+            if noisy:
+                positions, velocities = seen_pos[i, : self.n], seen_vel[i, : self.n]
+                around = obstacles._replace(
+                    moving_pos=seen_pos[i, self.n :], moving_vel=seen_vel[i, self.n :]
+                )
+            actions[i] = self._act_one(i, robots, positions, velocities, around)
         return actions
 
     # -- internals ---------------------------------------------------------
-    def _act_one(self, i: int, robots: np.ndarray, world_v: np.ndarray, obstacles: np.ndarray) -> np.ndarray:
+    def _records(self, i: int, robots, positions, velocities, obstacles: Obstacles, r_self: float):
+        """Neighbor records: robots (RVO), circles (VO) and polygon edges (lines)."""
         cfg = self.cfg
-        p, v = robots[i, :2], world_v[i]
+        p, v, action = positions[i], velocities[i], self._last_action[i]
+        records = []
+        for j in range(self.n):
+            if j != i and is_in_neighbor_region(p, positions[j], cfg.neighbor_region):
+                records.append(
+                    neighbor_features(
+                        p, v, r_self, positions[j], velocities[j], robots[j, 7],
+                        reciprocal=True, action=action, ctime_threshold=cfg.ctime_threshold,
+                    )
+                )
+        still = np.zeros((len(obstacles.circle_pos), 2))
+        for center, velocity, size in zip(
+            np.concatenate([obstacles.circle_pos, obstacles.moving_pos]),
+            np.concatenate([still, obstacles.moving_vel]),
+            np.concatenate([obstacles.circle_radii, obstacles.moving_radii]),
+        ):
+            if is_in_neighbor_region(p, center, cfg.neighbor_region):
+                records.append(
+                    neighbor_features(
+                        p, v, r_self, center, velocity, size,
+                        reciprocal=False, action=action, ctime_threshold=cfg.ctime_threshold,
+                    )
+                )
+        for polygon in obstacles.polygons:
+            for k in range(len(polygon) if len(polygon) > 2 else 1):
+                part = clip_segment(
+                    p, polygon[k], polygon[(k + 1) % len(polygon)], cfg.neighbor_region
+                )
+                if part is not None:
+                    records.append(line_features(p, r_self, *part, action=action))
+        return records
+
+    def _act_one(self, i: int, robots, positions, velocities, obstacles: Obstacles) -> np.ndarray:
+        cfg = self.cfg
+        p, v = positions[i], velocities[i]
         theta = float(robots[i, 2])
         goal = robots[i, 3:5]
-        r_self = robots[i, 7] + cfg.radius_margin
+        r_self = round(float(robots[i, 7]) + cfg.radius_margin, 2)
 
         state6 = build_self_state(
             v[0], v[1], theta, goal[0], goal[1], p[0], p[1], r_self,
@@ -225,31 +283,13 @@ class RLRVOPolicy:
         if state6[2] == 0.0 and state6[3] == 0.0:      # arrived: hold still
             return np.zeros(2, np.float32)
 
-        records = []
-        for j in range(self.n):
-            if j != i and is_in_neighbor_region(p, robots[j, :2], cfg.neighbor_region):
-                records.append(
-                    neighbor_features(
-                        p, v, r_self, robots[j, :2], world_v[j],
-                        robots[j, 7], reciprocal=True, action=v,
-                        ctime_threshold=cfg.ctime_threshold,
-                    )
-                )
-        for ox, oy, ovx, ovy, orad in obstacles:
-            if is_in_neighbor_region(p, (ox, oy), cfg.neighbor_region):
-                records.append(
-                    neighbor_features(
-                        p, v, r_self, (ox, oy), (ovx, ovy),
-                        orad, reciprocal=False, action=v,
-                        ctime_threshold=cfg.ctime_threshold,
-                    )
-                )
-
+        records = self._records(i, robots, positions, velocities, obstacles, r_self)
         a_inc = predict_action(
             self.model, state6, select_neighbors(records, cfg.max_neighbors), self.device,
             std_factor=cfg.std_factor, deterministic=cfg.deterministic,
         )
         vn = cfg.mu * np.clip(a_inc, -1.0, 1.0) + v
+        self._last_action[i] = vn
         cmd = omni_to_diff(
             float(vn[0]),
             float(vn[1]),

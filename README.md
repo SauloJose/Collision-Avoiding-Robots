@@ -170,7 +170,7 @@ Available choices are `world`, `world-r`, `world-c`, `world-ro`, `world-co`, and
 
 ## Benchmarking and noise evaluation
 
-The repository includes an automated benchmark suite (`src/bench/benchmark.py`, also accessible via `projects/BENCHMARK/entry.py`) that evaluates all registered methods across standardized scenarios (`cenario0` through `cenario6`) and exports summary tables, per-scenario CSVs (`*_resumo_<date>.csv`), per-episode CSVs (`*_completo_<date>.csv`), and full JSON logs under `output_dir/BENCHMARK/<method>/`.
+The repository includes an automated benchmark suite (`src/bench/benchmark.py`, also accessible via `projects/BENCHMARK/entry.py`) that evaluates all registered methods across standardized scenarios (`cenario0` through `cenario6`) and exports summary tables, per-scenario CSVs (`*_summary_<date>.csv`), per-episode CSVs (`*_episodes_<date>.csv`), and full JSON logs under `output_dir/BENCHMARK/<method>/`.
 
 | Document | Contents |
 | --- | --- |
@@ -188,10 +188,10 @@ Run a single method or multiple methods sequentially from the repository root:
 python -m src.bench.benchmark --method hpstn --episodes 50 --device cuda
 
 # Circular scenario 0 (with and without obstacles), holonomic method
-python -m src.bench.benchmark --method orca --cenario 0
+python -m src.bench.benchmark --method orca --environment 0
 
 # Scenario 1 (heterogeneity), several methods of both types
-python -m src.bench.benchmark --many-methods orca avocado nhorca dwa hpstn --cenario 1
+python -m src.bench.benchmark --many-methods orca avocado nhorca dwa hpstn --environment 1
 
 # Any specific scenarios
 python -m src.bench.benchmark --method dwa --scenarios NH_R14_env0 C_env1 --output output_dir\BENCHMARK\dwa\partial.json
@@ -206,7 +206,7 @@ Each scenario is a YAML in `environments/benchmark/cenario<N>/`, and its name is
 | Command | Scenarios executed |
 | --- | --- |
 | `--method <m>` | The 24 default scenarios of the method's type (environments 0 to 5) |
-| `--cenario N [N ...]` | Only the scenarios of environment N, already filtered for the method's type |
+| `--environment N [N ...]` | Only the scenarios of environment N, already filtered for the method's type |
 | `--scenarios name ...` | Exactly the listed names or YAML paths, **without** checking the type of the method |
 
 **Scenario 0 — circular, varying the number of robots.** Robots are equally spaced on a circle with antipodal goals, all circles (radius 0.2) with a single kinematics per scenario, with 6, 8, 10, or 14 robots. With obstacles, it uses the same 13 static obstacles as `env1`.
@@ -248,7 +248,7 @@ To evaluate controller robustness under perception uncertainty without distortin
 
 ```powershell
 # Custom position noise (0.05 m std) on any scenario
-python -m src.bench.benchmark --method avocado --cenario 3 --perception-pos-std 0.05
+python -m src.bench.benchmark --method avocado --environment 3 --perception-pos-std 0.05
 
 # HPSTN with LiDAR noise only (no communication noise)
 python -m src.bench.benchmark --method hpstn --scenarios NH_env5_high --perception off

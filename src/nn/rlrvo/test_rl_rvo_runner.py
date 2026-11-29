@@ -63,7 +63,7 @@ class PolicyTests(unittest.TestCase):
         return env, policy, observation
 
     def test_risk_is_computed_for_the_current_velocity(self):
-        # Artigo, seção III: "expected collision time [...] under the current velocity".
+        # Paper, section III: "expected collision time [...] under the current velocity".
         env, policy, observation = self.policy("cenario2/NO_NH_env2.yaml")
         used = []
         original = neighbor_features

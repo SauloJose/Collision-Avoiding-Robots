@@ -21,7 +21,7 @@ def make_argument_parser(
 ) -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=description)
 
-    # --- Modelo e Dispositivo ---
+    # --- Model and device ---
     model_group = parser.add_argument_group("HPSTN model & device settings")
     model_group.add_argument(
         "--checkpoint",
@@ -37,7 +37,7 @@ def make_argument_parser(
         help="Inference device: cpu, cuda or cuda:N (default: cpu).",
     )
 
-    # --- Seleção de Cenário ---
+    # --- Scenario selection ---
     add_environment_arguments(
         parser,
         default_num_robots=50,
@@ -45,7 +45,7 @@ def make_argument_parser(
         default_wide=False,
     )
 
-    # --- Parâmetros de Simulação ---
+    # --- Simulation parameters ---
     sim_group = parser.add_argument_group("Simulation settings")
     sim_group.add_argument("--max-steps", type=int, default=300)
     sim_group.add_argument("--seed", type=int, default=0)

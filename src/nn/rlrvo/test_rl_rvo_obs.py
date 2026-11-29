@@ -36,7 +36,7 @@ class SelfStateTests(unittest.TestCase):
 
 class NeighborTests(unittest.TestCase):
     def test_reciprocal_head_on_record(self):
-        # Right after a reset the action is zero; the distance is real_dis - r_other.
+        # The risk is for a zero velocity (the default); the distance is real_dis - r_other.
         rec = neighbor_features(
             [0, 0], [0, 0], 0.4, [4, 0], [-1, 0], 0.2, reciprocal=True
         )

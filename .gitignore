@@ -1,4 +1,4 @@
-# Ambiente virtual
+# Virtual environment
 venv/
 .venv/
 env/
@@ -8,16 +8,16 @@ output_dir/
 .claude/
 .results/
 
-# Caches e arquivos compilados do Python
+# Python caches and compiled files
 __pycache__/
 *.py[cod]
 *$py.class
 
-# IDEs e configurações locais
+# IDEs and local settings
 .vscode/
 .idea/
 
-# Arquivos do sistema operacional
+# Operating system files
 Thumbs.db
 desktop.ini
 .DS_Store

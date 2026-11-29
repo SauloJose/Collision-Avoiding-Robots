@@ -1,8 +1,8 @@
-"""Lidar 2D sintético (ray casting vetorizado em NumPy).
+"""Synthetic 2D LiDAR (vectorized ray casting in NumPy).
 
-O RL-RAW foi treinado com um laser do Stage: 512 feixes, FOV de 180° e alcance
-de 6 m. Aqui o scan é calculado a partir da geometria do IR-Sim, sem exigir que
-cada YAML do benchmark declare um sensor ``lidar2d``.
+RL-RAW was trained with a Stage laser: 512 beams, FOV of 180°, and range of 6 m. Here the scan is
+computed from the geometry of IR-Sim, without requiring each YAML of the benchmark to declare a
+``lidar2d`` sensor.
 """
 
 from __future__ import annotations
@@ -11,7 +11,7 @@ import numpy as np
 
 
 def polygon_to_segments(vertices_xy: np.ndarray, *, closed: bool = True) -> np.ndarray:
-    """Converte vértices (N, 2) em segmentos (M, 2, 2)."""
+    """Converts vertices (N, 2) into segments (M, 2, 2)."""
     vertices_xy = np.asarray(vertices_xy, dtype=np.float64)
     if len(vertices_xy) < 2:
         return np.empty((0, 2, 2), dtype=np.float64)
@@ -21,11 +21,11 @@ def polygon_to_segments(vertices_xy: np.ndarray, *, closed: bool = True) -> np.n
 
 
 class Lidar2D:
-    """Ordem dos feixes igual à do Stage/ROS: de ``-fov/2`` a ``+fov/2`` (CCW)."""
+    """Order of the beams equal to the one of Stage/ROS: from ``-fov/2`` to ``+fov/2`` (CCW)."""
 
     def __init__(self, num_beams: int = 512, fov: float = np.pi, max_range: float = 6.0) -> None:
         if num_beams < 2 or fov <= 0 or max_range <= 0:
-            raise ValueError("num_beams >= 2, fov > 0 e max_range > 0 são obrigatórios.")
+            raise ValueError("num_beams >= 2, fov > 0, and max_range > 0 are required.")
         self.num_beams = int(num_beams)
         self.max_range = float(max_range)
         self.relative_angles = np.linspace(-fov / 2.0, fov / 2.0, self.num_beams)
@@ -37,7 +37,7 @@ class Lidar2D:
         circles: np.ndarray,
         segments: np.ndarray,
     ) -> np.ndarray:
-        """Distâncias (num_beams,) em metros, saturadas em ``max_range``.
+        """Distances (num_beams,) in meters, saturated at ``max_range``.
 
         circles:  (C, 3) = [cx, cy, r]
         segments: (S, 2, 2) = [[x1, y1], [x2, y2]]
@@ -55,7 +55,7 @@ class Lidar2D:
             hit = disc >= 0.0
             root = np.sqrt(np.where(hit, disc, 0.0))
             t_near, t_far = -b - root, -b + root
-            # origem dentro do círculo (t_near < 0 <= t_far) -> distância 0
+            # origin inside the circle (t_near < 0 <= t_far) -> distance 0
             t = np.where(t_near >= 0.0, t_near, np.where(t_far >= 0.0, 0.0, np.inf))
             t = np.where(hit, t, np.inf)
             best = np.minimum(best, t.min(axis=1))

@@ -1,24 +1,24 @@
-"""RVO (Reciprocal Velocity Obstacles), van den Berg, Lin e Manocha, ICRA 2008.
+"""RVO (Reciprocal Velocity Obstacles), van den Berg, Lin, and Manocha, ICRA 2008.
 
-Cada robô escolhe, sozinho e ao mesmo tempo que os outros, a velocidade v' de menor
+Each robot chooses, on its own and at the same time as the others, the velocity v' of lowest
 
-    penalidade(v') = w / tc(v') + ||v_pref - v'||
+    penalty(v') = w / tc(v') + ||v_pref - v'||
 
-entre N velocidades amostradas no disco de raio v_max (artigo, seção V-C). O tempo até a
-colisão tc vem do raio com velocidade relativa
+among N velocities sampled in the disc of radius v_max (paper, section V-C). The time to
+collision tc comes from the ray with relative velocity
 
-    2 v' - v_A - v_B   para outro robô (o RVO: metade do esforço de cada um)
-    v' - v_O           para obstáculos, parados ou móveis (o VO original)
+    2 v' - v_A - v_B   for another robot (the RVO: half of the effort each)
+    v' - v_O           for obstacles, still or moving (the original VO)
 
-O que o artigo deixa em aberto segue o código dos autores, a RVO Library 1.1.1
-(https://gamma.cs.unc.edu/RVO2/downloads/): v_pref é a primeira amostra, as outras são
-sorteadas no disco, segmentos viram dois discos e duas retas deslocadas, e um robô já em
-contato procura sair o mais rápido possível (``Agent::computeNewVelocity``).
-``src/test_methods.py`` compara este arquivo com uma transcrição direta daquele código.
+What the paper leaves open follows the code of the authors, the RVO Library 1.1.1
+(https://gamma.cs.unc.edu/RVO2/downloads/): v_pref is the first sample, the others are drawn in
+the disc, segments become two discs and two offset lines, and a robot already in contact tries to
+leave it as fast as possible (``Agent::computeNewVelocity``). ``src/test_methods.py`` compares
+this file with a direct transcription of that code.
 
-Uma diferença deliberada: a biblioteca só penaliza um obstáculo estático quando já não dá
-tempo de frear, porque lá um roadmap contorna os obstáculos. Aqui não há roadmap, então vale
-o artigo: os obstáculos entram no tc como qualquer outro objeto.
+One deliberate difference: the library only penalizes a static obstacle when it is too late to
+brake, because there a roadmap goes around the obstacles. Here there is no roadmap, so the paper
+holds: the obstacles enter tc as any other object.
 
 RVO Library: Copyright 2008 University of North Carolina at Chapel Hill, Apache License 2.0.
 """
@@ -30,7 +30,7 @@ from numba import njit
 
 from src.scene import NO_OBSTACLES, Obstacles
 
-# Valores do exemplo oficial (example.cpp); N = 250 é também o do artigo (seção VI).
+# Values of the official example (example.cpp); N = 250 is also the one of the paper (section VI).
 N_SAMPLES = 250
 NEIGHBOR_DIST = 15.0  # m
 MAX_NEIGHBORS = 10
@@ -39,7 +39,7 @@ SAFETY_FACTOR = 7.5  # w
 
 @njit(cache=True)
 def time_to_disc(dx, dy, vx, vy, radius, collision):
-    """Tempo do raio até (ou, se ``collision``, para fora de) um disco em (dx, dy)."""
+    """Time of the ray to (or, if ``collision``, out of) a disc at (dx, dy)."""
     speed_sq = vx * vx + vy * vy
     det = vx * dy - vy * dx
     discriminant = radius * radius * speed_sq - det * det
@@ -55,7 +55,7 @@ def time_to_disc(dx, dy, vx, vy, radius, collision):
 
 @njit(cache=True)
 def time_to_line(vx, vy, ax, ay, bx, by, collision):
-    """Tempo do raio que sai da origem até o segmento a-b."""
+    """Time of the ray that leaves the origin until the segment a-b."""
     ex, ey = bx - ax, by - ay
     determinant = vx * ey - vy * ex
     if determinant != 0.0:
@@ -68,7 +68,7 @@ def time_to_line(vx, vy, ax, ay, bx, by, collision):
 
 @njit(cache=True)
 def time_to_segment(ax, ay, bx, by, vx, vy, radius, collision):
-    """Tempo até um segmento engordado de ``radius``: duas pontas e duas retas deslocadas."""
+    """Time to a segment thickened by ``radius``: two ends and two offset lines."""
     ex, ey = bx - ax, by - ay
     length = np.sqrt(ex * ex + ey * ey)
     nx, ny = -ey / length * radius, ex / length * radius
@@ -83,7 +83,7 @@ def time_to_segment(ax, ay, bx, by, vx, vy, radius, collision):
 
 @njit(cache=True)
 def segment_distance(ax, ay, bx, by):
-    """Distância da origem ao segmento a-b."""
+    """Distance from the origin to the segment a-b."""
     ex, ey = bx - ax, by - ay
     t = min(max(-(ax * ex + ay * ey) / (ex * ex + ey * ey), 0.0), 1.0)
     return np.sqrt((ax + t * ex) ** 2 + (ay + t * ey) ** 2)
@@ -95,11 +95,11 @@ def select_velocity(
     disc_rel, disc_vel, disc_radii, disc_reciprocal, segments, radius,
     neighbor_dist, max_neighbors, result,
 ):  # fmt: skip
-    """Candidata de menor penalidade. ``disc_rel`` e ``segments`` são relativos ao robô."""
+    """Candidate of lowest penalty. ``disc_rel`` and ``segments`` are relative to the robot."""
     n_discs, n_segments = disc_rel.shape[0], segments.shape[0]
     total = n_discs + n_segments
 
-    # Vizinhos do mais próximo ao mais distante; em colisão, só os que colidem (biblioteca).
+    # Neighbors from the nearest to the farthest; in collision, only the colliding ones (library).
     distance = np.empty(total)
     touching = np.zeros(total, dtype=np.bool_)
     for k in range(total):
@@ -157,14 +157,14 @@ def select_velocity(
 
 
 def polygon_segments(polygons: list[np.ndarray]) -> np.ndarray:
-    """Arestas (S, 4) de todos os polígonos."""
+    """Edges (S, 4) of all the polygons."""
     edges = [np.concatenate([p, np.roll(p, -1, axis=0)], axis=1) for p in polygons]
     edges = [e if len(e) > 2 else e[:1] for e in edges]
     return np.concatenate(edges) if edges else np.empty((0, 4))
 
 
 class PyRVO:
-    """Planejador RVO. ``safety_factor`` é o peso w da penalidade."""
+    """RVO planner. ``safety_factor`` is the weight w of the penalty."""
 
     reciprocal = True
 
@@ -193,7 +193,7 @@ class PyRVO:
         self._rng = np.random.default_rng(int(seed or 0))
 
     def preferred_velocity(self, position: np.ndarray, goal: np.ndarray) -> np.ndarray:
-        """v_max na direção da meta; nula perto dela (seção V-C)."""
+        """v_max in the direction of the goal; null near it (section V-C)."""
         to_goal = goal - position
         distance = float(np.linalg.norm(to_goal))
         if distance <= self.goal_tolerance:
@@ -201,7 +201,7 @@ class PyRVO:
         return to_goal / distance * min(self.v_max, distance / self.dt)
 
     def candidates(self, v_pref: np.ndarray) -> np.ndarray:
-        """v_pref e N - 1 velocidades sorteadas uniformemente no disco de raio v_max."""
+        """v_pref and N - 1 velocities drawn uniformly in the disc of radius v_max."""
         speeds = self.v_max * np.sqrt(self._rng.random(self.n_samples - 1))
         angles = 2.0 * np.pi * self._rng.random(self.n_samples - 1)
         disc = np.stack([speeds * np.cos(angles), speeds * np.sin(angles)], axis=1)
@@ -215,7 +215,7 @@ class PyRVO:
         radii: np.ndarray,
         obstacles: Obstacles,
     ) -> tuple[np.ndarray, ...]:
-        """(discos relativos, velocidades, raios somados, recíprocos, segmentos, raio)."""
+        """(relative discs, velocities, summed radii, reciprocal, segments, radius)."""
         if self._polygons is not obstacles.polygons:
             self._polygons = obstacles.polygons
             self._segments = polygon_segments(obstacles.polygons)
@@ -244,7 +244,7 @@ class PyRVO:
         radii: np.ndarray,
         obstacles: Obstacles = NO_OBSTACLES,
     ) -> np.ndarray:
-        """Nova velocidade (no mundo) do robô ``index``."""
+        """New velocity (in the world) of robot ``index``."""
         v_pref = self.preferred_velocity(positions[index], goals[index])
         discs = self.neighborhood(index, positions, velocities, radii, obstacles)
         result = np.empty(2)
@@ -262,7 +262,7 @@ class PyRVO:
         radii: np.ndarray,
         obstacles: Obstacles = NO_OBSTACLES,
     ) -> np.ndarray:
-        """Novas velocidades (N, 2) de todos os robôs, decididas ao mesmo tempo."""
+        """New velocities (N, 2) of all the robots, decided at the same time."""
         return np.stack(
             [
                 self.compute_velocity(i, positions, velocities, goals, radii, obstacles)

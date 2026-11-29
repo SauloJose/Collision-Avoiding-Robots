@@ -1,5 +1,5 @@
-# NH_env5_high: mesmo cenario de NH_env5.yaml + lidar 2D (180 feixes, 5 m, 180 graus) com ruido 'high'
-#   std = 0.15 m (distancia) | angle_std = 0.05 rad (angulo)
+# NH_env5_high: same scenario as NH_env5.yaml + 2D lidar (180 beams, 5 m, 180 degrees) with 'high' noise
+#   std = 0.15 m (distance) | angle_std = 0.05 rad (angle)
 world:
   width: 12
   height: 12

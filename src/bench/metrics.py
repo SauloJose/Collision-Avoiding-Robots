@@ -13,18 +13,18 @@ def _vector(value: Any, size: int) -> np.ndarray:
     return np.asarray(value, dtype=np.float64).reshape(-1)[:size]
 
 
-# Tolerância numérica da violação cinemática: um comando 1e-12 acima de vel_max por
-# arredondamento de ponto flutuante não é uma violação real.
+# Numeric tolerance of the kinematic violation: a command 1e-12 above vel_max because of
+# floating-point rounding is not a real violation.
 KINEMATIC_TOLERANCE = 1e-6
 
 
 def command_outside_limits(robot: Any, command: np.ndarray) -> bool:
-    """u_i[n] fora de U_i (caixa [vel_min, vel_max] do robô), com tolerância numérica.
+    """u_i[n] outside U_i (box [vel_min, vel_max] of the robot), with a numeric tolerance.
 
-    O comando deve ser o que o método pediu, ANTES de qualquer saturação, inclusive a do
-    simulador. Num robô com conversor de bordo (cenário 1 misto), o comando e U_i são os da
-    cinemática do método: a VC mede o método, e o que o conversor precisa reduzir para caber
-    na cinemática real é contado à parte (``adapter_saturation_rate``).
+    The command must be the one the method asked for, BEFORE any saturation, including the one of
+    the simulator. In a robot with an onboard converter (mixed scenario 1), the command and U_i
+    are the ones of the method's kinematics: the VC measures the method, and what the converter
+    has to reduce to fit the real kinematics is counted apart (``adapter_saturation_rate``).
     """
     low = _vector(robot.vel_min, 2)
     high = _vector(robot.vel_max, 2)
@@ -159,10 +159,10 @@ class EpisodeMetrics:
             float(successful_count / len(robot_data)) if robot_data else 0.0
         )
 
-        # Colisões do EPISÓDIO = eventos de contato únicos.
-        # Um contato robô-robô incrementa o contador dos DOIS robôs envolvidos,
-        # então a soma por robô conta cada evento duas vezes -> divide por 2.
-        # Contatos com obstáculos incrementam só o robô envolvido (sem duplicação).
+        # Collisions of the EPISODE = unique contact events.
+        # A robot-robot contact increments the counter of BOTH robots involved,
+        # so the sum per robot counts each event twice -> divide by 2.
+        # Contacts with obstacles only increment the robot involved (no duplication).
         episode_collisions_robot = (
             sum(item["collisions_robot"] for item in robot_data) // 2
         )
@@ -354,8 +354,8 @@ class MetricCollector:
 
         for robot, metric, command in zip(self.sim.robot_list, self.robots, values):
             if metric.arrival_time is None:
-                # VC = (soma_i soma_n 1[u_i[n] not in U_i]) / (soma_i K_i): comando cru, antes
-                # de qualquer saturação; K_i conta só as decisões até o robô chegar.
+                # VC = (sum_i sum_n 1[u_i[n] not in U_i]) / (sum_i K_i): raw command, before
+                # any saturation; K_i only counts the decisions until the robot arrives.
                 violation = command_outside_limits(robot, command)
                 limits = self._robot_acceleration_limits(robot)
                 if metric._previous_command is not None and limits is not None:
@@ -448,10 +448,10 @@ class MetricCollector:
 
 
 def _mean_std(values: Any) -> dict[str, float | None]:
-    """Média e desvio-padrão amostral (ddof=1), na MESMA unidade dos valores.
+    """Mean and sample standard deviation (ddof=1), in the SAME unit as the values.
 
-    Ignora None/NaN/inf. Sem valores válidos -> None (e não 0.0, que seria
-    confundido com um resultado real). Com um único valor, dp = 0.0.
+    Ignores None/NaN/inf. Without valid values -> None (and not 0.0, which would be mistaken for
+    a real result). With a single value, std = 0.0.
     """
     items = [float(v) for v in values if v is not None and np.isfinite(v)]
     if not items:
@@ -461,14 +461,14 @@ def _mean_std(values: Any) -> dict[str, float | None]:
 
 
 def summarize_episodes(episodes: list[EpisodeMetrics]) -> dict[str, Any]:
-    """Agrega os episódios de UM cenário.
+    """Aggregates the episodes of ONE scenario.
 
-    Convenções:
-      * Métricas contínuas/contagens (colisões, tempos, distância, velocidade,
-        clearance, congelamento): {"mean", "std"} calculados ENTRE EPISÓDIOS.
-      * Taxas (sucesso, congelamento, violação cinemática): fração 0-1, sem dp
-        (são proporções; o dp não agrega informação útil).
-      * Colisões são "por episódio" (eventos de contato únicos).
+    Conventions:
+      * Continuous metrics/counts (collisions, times, distance, speed, clearance, freeze):
+        {"mean", "std"} computed BETWEEN EPISODES.
+      * Rates (success, freeze, kinematic violation): fraction 0-1, without std (they are
+        proportions; the std adds no useful information).
+      * Collisions are "per episode" (unique contact events).
     """
     if not episodes:
         raise ValueError("At least one episode is required to calculate statistics.")
@@ -524,8 +524,8 @@ def summarize_episodes(episodes: list[EpisodeMetrics]) -> dict[str, Any]:
     clr_stats = _mean_std(ep["min_clearance"] for ep in episode_data)
     frz_stats = _mean_std(ep["mean_freeze_time_per_robot"] for ep in episode_data)
 
-    # Taxas (fração 0-1). Como todos os episódios têm o mesmo nº de robôs, a média
-    # das taxas individuais por episódio == robôs bem-sucedidos / robôs totais.
+    # Rates (fraction 0-1). As every episode has the same number of robots, the mean
+    # of the individual rates per episode == successful robots / total robots.
     individual_success_rate = _mean(ep["individual_success_rate"] for ep in episode_data)
     mean_successful_robots = _mean(ep["successful_robots"] for ep in episode_data)
 
@@ -534,7 +534,7 @@ def summarize_episodes(episodes: list[EpisodeMetrics]) -> dict[str, Any]:
         "episodes": len(episodes),
         "robot_count": robot_count,
 
-        # Taxas (fração 0-1, sem desvio-padrão)
+        # Rates (fraction 0-1, without standard deviation)
         "success_rate": _mean(float(episode.success) for episode in episodes),
         "individual_success_rate": individual_success_rate,
         "freeze_incident_rate": _mean(
@@ -544,8 +544,8 @@ def summarize_episodes(episodes: list[EpisodeMetrics]) -> dict[str, Any]:
             violation_count / decision_count if decision_count else 0.0
         ),
 
-        # Métricas com média e desvio-padrão entre episódios
-        "collisions_total": col_tot_stats,  # colisões POR EPISÓDIO (eventos únicos)
+        # Metrics with mean and standard deviation between episodes
+        "collisions_total": col_tot_stats,  # collisions PER EPISODE (unique events)
         "arrival_time": arr_stats,
         "time_to_completion": ttc_stats,
         "distance_per_robot": dst_stats,
@@ -553,13 +553,13 @@ def summarize_episodes(episodes: list[EpisodeMetrics]) -> dict[str, Any]:
         "min_clearance_system": clr_stats,
         "freeze_time_per_robot": frz_stats,
 
-        # Médias por episódio da decomposição das colisões (eventos únicos)
+        # Means per episode of the breakdown of the collisions (unique events)
         "mean_collisions_total": col_tot_stats["mean"],
         "mean_collisions_robot": _mean(ep["collisions_robot"] for ep in episode_data),
         "mean_collisions_static": _mean(ep["collisions_static"] for ep in episode_data),
         "mean_collisions_dynamic": _mean(ep["collisions_dynamic"] for ep in episode_data),
 
-        # Chaves escalares legadas / auxiliares
+        # Legacy / auxiliary scalar keys
         "mean_individual_success_rate": individual_success_rate,
         "mean_successful_robots": mean_successful_robots,
         "mean_freeze_time_per_robot": frz_stats["mean"],
@@ -572,7 +572,7 @@ def summarize_episodes(episodes: list[EpisodeMetrics]) -> dict[str, Any]:
             metric["min_clearance"] for metric in robot_means
         ),
 
-        # Tempo de decisão (agregado sobre todos os passos de todos os episódios)
+        # Decision time (aggregated over all the steps of all the episodes)
         "decision_time_ms": {
             "median": _percentile(decision_times, 50),
             "p95": _percentile(decision_times, 95),

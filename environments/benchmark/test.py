@@ -47,7 +47,7 @@ def main() -> None:
         env.render(0.05)
         fig = getattr(getattr(env, "_env_plot", None), "fig", None) or plt.gcf()
         fig.savefig(screenshot_path, dpi=300, bbox_inches="tight")
-        print(f"Screenshot salva em: {screenshot_path}")
+        print(f"Screenshot saved to: {screenshot_path}")
 
         for _ in range(1000):
             env.step()

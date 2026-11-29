@@ -5,8 +5,8 @@ exports tables, CSVs, and JSON. `entry.py` forwards to `src/bench/benchmark.py`,
 these two commands are equivalent (from the repository root):
 
 ```powershell
-python projects\BENCHMARK\entry.py --method orca --cenario 1
-python -m src.bench.benchmark --method orca --cenario 1
+python projects\BENCHMARK\entry.py --method orca --environment 1
+python -m src.bench.benchmark --method orca --environment 1
 ```
 
 The sources and parameters of each method, how the scenarios are chosen, how
@@ -23,7 +23,7 @@ Registered methods: `orca`, `rvo`, `vo`, `avocado` (holonomic), `sorca`, `nhorca
 python -m src.bench.benchmark --method avocado --episodes 30
 
 # Several methods in sequence, only on environment 1
-python -m src.bench.benchmark --many-methods orca nhorca dwa --cenario 1
+python -m src.bench.benchmark --many-methods orca nhorca dwa --environment 1
 
 # Specific scenarios (names or YAML paths)
 python -m src.bench.benchmark --method dwa --scenarios NH_R14_env0 C_env1
@@ -32,10 +32,11 @@ python -m src.bench.benchmark --method dwa --scenarios NH_R14_env0 C_env1
 | Option | Scenarios executed |
 |---|---|
 | (none) | The 24 default scenarios of the method's type |
-| `--cenario N [N ...]` | Only environment `N` (0 to 5), already filtered for the method's type |
+| `--environment N [N ...]` | Only environment `N` (0 to 5), already filtered for the method's type |
 | `--scenarios name ...` | Exactly the listed names or YAML paths, without filtering |
 
-`--cenario` and `--scenarios` are mutually exclusive. In environment 1, the selection
+`--environment` (formerly `--cenario`, still accepted) and `--scenarios` are mutually exclusive.
+In environment 1, the selection
 includes the mixed-kinematics scenarios (`env1`, `C_env1`, `COR_env1`, and their `NO_`
 versions); they and `env6` (`--scenarios env6`) are run by every method through the
 [onboard converter](../../src/bench/README.md#mixed-kinematics-scenario-1), with no
@@ -71,16 +72,16 @@ the end. Files go to `output_dir/BENCHMARK/<method>/`, which is not versioned:
 | File | Contents |
 |---|---|
 | `results_<method><tags>.json` | Configuration, aggregates, and every episode and robot. **Overwritten** by the next run with the same tags. |
-| `results_<method><tags>_resumo_<date>_<time>.csv` | One row per scenario |
-| `results_<method><tags>_completo_<date>_<time>.csv` | One row per episode |
+| `results_<method><tags>_summary_<date>_<time>.csv` | One row per scenario |
+| `results_<method><tags>_episodes_<date>_<time>.csv` | One row per episode |
 
 The tags separate runs that must not overwrite each other: `_cuda…` (device),
-`_cenarioN`, `_pstd<value>`, `_semperc` (`--perception off`), `_jit<value>`
-(`--start-jitter`), and `_parcial` (`--scenarios`, which without `--output` always writes to
+`_envN`, `_pstd<value>`, `_noperc` (`--perception off`), `_jit<value>`
+(`--start-jitter`), and `_partial` (`--scenarios`, which without `--output` always writes to
 the same partial files).
 
 While a method is running, the scenarios that have finished are in
-`results_<method><tags>.incompleto.json`. The final files are written, and that one is
+`results_<method><tags>.incomplete.json`. The final files are written, and that one is
 removed, when the last scenario finishes: an interrupted run does not lose what was ready.
 
 The JSON records the configuration of the run, and `config.planner_calibration` has the

@@ -1,6 +1,6 @@
-"""Fidelidade dos métodos aos autores: código oficial, equações dos artigos e casos conhecidos.
+"""Fidelity of the methods to their authors: official code, paper equations, and known cases.
 
-Rodar com ``python -m unittest src.test_methods``.
+Run with ``python -m unittest src.test_methods``.
 """
 
 from __future__ import annotations
@@ -25,7 +25,7 @@ from src.vo import PyVO
 
 try:
     import avocado
-except ImportError:  # o módulo C++ é opcional
+except ImportError:  # the C++ module is optional
     avocado = None
 
 EMPTY = np.empty((0, 2))
@@ -46,15 +46,15 @@ def rectangle(x, y, width, height, angle=0.0) -> np.ndarray:
 
 
 class FixedPreference(PyORCA):
-    """ORCA com v_pref dada diretamente (no lugar da meta), para comparar com o C++."""
+    """ORCA with v_pref given directly (in place of the goal), to compare with the C++ code."""
 
     def preferred_velocity(self, position, goal, n_robots):
         return goal
 
 
-@unittest.skipIf(avocado is None, "módulo avocado (C++) não instalado")
+@unittest.skipIf(avocado is None, "avocado module (C++) is not installed")
 class ORCAReferenceTests(unittest.TestCase):
-    """PyORCA contra a RVO2 em C++ (a do AVOCADO, com a adaptação desligada)."""
+    """PyORCA against RVO2 in C++ (the one of AVOCADO, with the adaptation turned off)."""
 
     @staticmethod
     def cpp(positions, velocities, preferences, radii, polygons, v_max, t_h, t_h_obst):
@@ -95,7 +95,7 @@ class ORCAReferenceTests(unittest.TestCase):
         self.compare(100, 8, 6.0, lambda rng: [], 1)
 
     def test_dense_robots(self):
-        # O programa 3-D do C++ usa float32 e, em sobreposição, chega a passar de v_max.
+        # The 3-D program of the C++ code uses float32 and, in overlap, may even exceed v_max.
         self.compare(100, 12, 1.5, lambda rng: [], 2, allowed=8)
 
     def test_polygon(self):
@@ -109,7 +109,7 @@ class ORCAReferenceTests(unittest.TestCase):
 
     def test_non_convex_polygon(self):
         shape = np.array([[0, 0], [2, 0], [2, 1], [1, 1], [1, 2], [0, 2]], dtype=np.float64)
-        # A kd-tree do C++ divide arestas, o que às vezes acrescenta uma restrição.
+        # The kd-tree of the C++ code splits edges, which sometimes adds a constraint.
         self.compare(100, 4, 3.0, lambda rng: [shape + rng.uniform(-2, 1, 2)], 5, allowed=2)
 
     def test_walls(self):
@@ -126,14 +126,14 @@ class ORCATests(unittest.TestCase):
             np.zeros((1, 2)), np.zeros((1, 2)), np.array([[6.0, 8.0]]), np.array([0.2])
         )
         np.testing.assert_allclose(v, [[0.9, 1.2]], atol=1e-9)
-        # RVO2: perto da meta a velocidade preferida é a distância que falta (em 1 s).
+        # RVO2: near the goal the preferred velocity is the distance left to travel (in 1 s).
         np.testing.assert_allclose(preferred_velocity([0, 0], [0.3, 0.0], 1.5), [0.3, 0.0])
 
     def test_angular_bias_shrinks_with_the_team(self):
         self.assertEqual(angular_bias(0.0, 10), 0.0)
-        self.assertEqual(angular_bias(0.10, 6), 0.10)  # nunca passa do valor de base
+        self.assertEqual(angular_bias(0.10, 6), 0.10)  # never exceeds the base value
         self.assertAlmostEqual(angular_bias(0.10, 14), 0.10 / np.sqrt(1.4))
-        self.assertEqual(angular_bias(0.10, 1000), 0.03)  # nem fica abaixo de 0,03
+        self.assertEqual(angular_bias(0.10, 1000), 0.03)  # nor goes below 0.03
 
     def test_angular_bias_and_noise_turn_the_preferred_velocity(self):
         planner = PyORCA(0.1, 1.5, perturbation=0.0, base_bias=0.10, noise_scale=0.02)
@@ -159,7 +159,7 @@ class ORCATests(unittest.TestCase):
             0, positions[:1], velocities[:1], radii[:1],
             obstacles(moving=[(4.0, 0.3, -1.0, 0.0, 0.2)]), 1.5,
         )  # fmt: skip
-        # Mesma reta, deslocada o dobro: ponto = v + c u, com c = 1 no lugar de 1/2.
+        # Same line, displaced by twice as much: point = v + c u, with c = 1 in place of 1/2.
         np.testing.assert_allclose(shared[0, 2:], alone[0, 2:], atol=1e-12)
         np.testing.assert_allclose(
             alone[0, :2] - velocities[0], 2.0 * (shared[0, :2] - velocities[0]), atol=1e-12
@@ -170,7 +170,7 @@ class ORCATests(unittest.TestCase):
         _, num_hard = self.planner.constraints(
             0, np.array([[0.0, 0.0], [-1.0, 0.0]]), np.zeros((2, 2)), np.array([0.2, 0.2]), world, 1.5
         )
-        self.assertEqual(num_hard, 2)  # o círculo e a aresta visível do polígono
+        self.assertEqual(num_hard, 2)  # the circle and the visible edge of the polygon
 
     def test_touching_a_static_obstacle_only_blocks_the_way_in(self):
         world = obstacles(circles=[(0.6, 0.0, 0.5)])
@@ -180,7 +180,7 @@ class ORCATests(unittest.TestCase):
         np.testing.assert_allclose(v[0], [-1.5, 0.0], atol=1e-9)
 
     def test_infeasible_hard_constraints_stop_the_robot(self):
-        # v >= 1 para a direita e v <= -1: impossível; a saída é parar.
+        # v >= 1 to the right and v <= -1: impossible; the way out is to stop.
         lines = np.array([[1.0, 0.0, 0.0, -1.0], [-1.0, 0.0, 0.0, 1.0]])
         result = np.ones(2)
         self.assertFalse(solve(lines, 2, 1.5, np.array([1.5, 0.0]), result))
@@ -202,14 +202,14 @@ class SORCATests(unittest.TestCase):
             theta, D, L = rng.uniform(-3, 3), rng.uniform(0.1, 0.4), rng.uniform(0.2, 0.8)
             v = rng.uniform(-1, 1, 2)
             left, right = PySORCA.wheel_speeds(v, theta, D, L)
-            # Derivada do centro efetivo p = q + D (cos, sin) com as rodas (left, right).
+            # Derivative of the effective center p = q + D (cos, sin) with the wheels (left, right).
             speed, turn = 0.5 * (left + right), (right - left) / L
             forward = np.array([np.cos(theta), np.sin(theta)])
             side = np.array([-np.sin(theta), np.cos(theta)])
             np.testing.assert_allclose(speed * forward + D * turn * side, v, atol=1e-12)
 
     def test_wheels_never_saturate(self):
-        """Seção III-B: com D = r e L = 2r, o limite v_max / sqrt(2) cabe nas rodas."""
+        """Section III-B: with D = r and L = 2r, the limit v_max / sqrt(2) fits the wheels."""
         rng = np.random.default_rng(1)
         planner = PySORCA(0.1, 1.5)
         for _ in range(200):
@@ -245,7 +245,7 @@ class SORCATests(unittest.TestCase):
 
 
 class NHORCATests(unittest.TestCase):
-    EPUCK = dict(E=0.01, T=0.35, v_max=0.13, w_max=4.96)  # seção 5 do artigo
+    EPUCK = dict(E=0.01, T=0.35, v_max=0.13, w_max=4.96)  # section 5 of the paper
 
     def test_theorem_2_is_the_fastest_trackable_speed(self):
         for E, T, v_max, w_max in ((0.01, 0.35, 0.13, 4.96), (0.04, 0.35, 1.5, 1.5)):
@@ -261,7 +261,7 @@ class NHORCATests(unittest.TestCase):
     def test_region_matches_figure_3(self):
         region = allowed_region(**self.EPUCK, wheel_base=0.0525, reverse=True)
         self.assertAlmostEqual(region[:, 0].max(), 0.13)  # v_max
-        self.assertTrue(0.050 < region[:, 1].max() < 0.057)  # pico da curva E = 0,01 m
+        self.assertTrue(0.050 < region[:, 1].max() < 0.057)  # peak of the curve E = 0.01 m
 
     def test_region_is_convex_and_inside_the_allowed_set(self):
         rng = np.random.default_rng(0)
@@ -323,7 +323,7 @@ class NHORCATests(unittest.TestCase):
 
 
 def library_penalty(candidate, v_pref, vel, v_max, dt, weight, discs, lines, radius, collision):
-    """Transcrição de ``Agent::computeNewVelocity`` da RVO Library 1.1.1 para uma candidata."""
+    """Transcription of ``Agent::computeNewVelocity`` of RVO Library 1.1.1 for one candidate."""
 
     def to_disc(v, d, r):
         speed, det = v @ v, v[0] * d[1] - v[1] * d[0]
@@ -380,7 +380,7 @@ class RVOTests(unittest.TestCase):
             n = int(rng.integers(1, 7))
             offsets = rng.uniform(-3, 3, (n, 2))
             if trial % 5 == 0:
-                offsets[0] = rng.uniform(-0.2, 0.2, 2)  # em contato
+                offsets[0] = rng.uniform(-0.2, 0.2, 2)  # in contact
             velocities = rng.uniform(-1.5, 1.5, (n, 2))
             sizes = rng.uniform(0.3, 0.6, n)
             reciprocal = rng.random(n) < 0.7
@@ -410,7 +410,7 @@ class RVOTests(unittest.TestCase):
             self.assertAlmostEqual(penalty, min(expected), places=9)
 
     def test_reciprocal_velocity_obstacle_has_the_averaged_apex(self):
-        """Definição 5: 2v' - v_A no VO de B equivale ao cone com ápice em (v_A + v_B) / 2."""
+        """Definition 5: 2v' - v_A in the VO of B is equivalent to the cone with apex (v_A + v_B) / 2."""
         planner = PyRVO(0.1, 1.5)
         positions = np.array([[0.0, 0.0], [3.0, 0.0]])
         velocities = np.array([[1.0, 0.0], [-1.0, 0.0]])
@@ -487,7 +487,7 @@ class VOTests(unittest.TestCase):
     def test_tg_slows_down_on_the_line_to_the_goal(self):
         velocity = self.one(obstacles([(2.0, 0.0, 0.4)]), heuristic="TG", t_h=5.0)
         self.assertAlmostEqual(float(velocity[1]), 0.0)
-        # A colisão (a 1,4 m) só não é iminente abaixo de 1,4 / 5 m/s.
+        # The collision (at 1.4 m) is only non-imminent below 1.4 / 5 m/s.
         self.assertTrue(0.0 < velocity[0] <= 1.4 / 5.0)
 
     def test_collision_beyond_the_horizon_is_not_an_obstacle(self):
@@ -499,7 +499,7 @@ class VOTests(unittest.TestCase):
         velocity = self.one(others=[(3.0, 0.0, -1.5, 0.0)])
         relative = velocity - [-1.5, 0.0]
         miss = abs(relative[0] * 0.0 - relative[1] * 3.0) / np.linalg.norm(relative)
-        self.assertGreaterEqual(miss, 0.4 - 1e-9)  # sozinho, já evita toda a colisão
+        self.assertGreaterEqual(miss, 0.4 - 1e-9)  # on its own, it already avoids the whole collision
 
     def test_reachable_velocities_respect_the_acceleration(self):
         velocity = self.one(a_max=2.0)
@@ -541,7 +541,7 @@ class DWATests(unittest.TestCase):
                 self.assertAlmostEqual(actual, expected, delta=0.01)
 
     def drive(self, world, goal, dt=0.25, radius=0.27, limit=240, **parameters):
-        """Simula um robô com os limites do RHINO (seção 5.4 do artigo)."""
+        """Simulates a robot with the limits of RHINO (section 5.4 of the paper)."""
         planner = PyDWA(
             dt, 0.95, np.deg2rad(90.0), goal_tolerance=0.3, **parameters
         )
@@ -563,7 +563,7 @@ class DWATests(unittest.TestCase):
         return False, clearance, float(np.mean(speeds)), command[0, 0]
 
     def test_reproduces_the_corridor_experiments(self):
-        """Figs. 21 e 22: médias de 0,72 e 0,65 m/s no artigo."""
+        """Figs. 21 and 22: averages of 0.72 and 0.65 m/s in the paper."""
 
         def walls(low, high):
             return [
@@ -599,16 +599,16 @@ class DWATests(unittest.TestCase):
 
     def test_rotates_away_when_translation_is_not_admissible(self):
         planner = PyDWA(0.1, 1.5, 1.5)
-        world = obstacles([(0.5, 0.1, 0.3)])  # em contato, à frente e à esquerda
+        world = obstacles([(0.5, 0.1, 0.3)])  # in contact, ahead and to the left
         control = planner.compute_control(
             0, np.zeros((1, 2)), np.zeros(1), np.zeros((1, 2)), np.zeros((1, 2)),
             np.array([[5.0, 0.0]]), np.array([0.22]), world,
         )  # fmt: skip
         self.assertEqual(control[0], 0.0)
-        self.assertLess(control[1], 0.0)  # gira para a direita, para longe do obstáculo
+        self.assertLess(control[1], 0.0)  # turns to the right, away from the obstacle
 
 
-@unittest.skipIf(avocado is None, "módulo avocado (C++) não instalado")
+@unittest.skipIf(avocado is None, "avocado module (C++) is not installed")
 class AVOCADOTests(unittest.TestCase):
     @staticmethod
     def planner(**parameters):
@@ -618,7 +618,7 @@ class AVOCADOTests(unittest.TestCase):
 
     def test_table_1_and_adaptation_are_the_defaults(self):
         planner = self.planner()
-        self.assertGreater(planner.const_alpha, 1.0)  # abaixo de 1 seria ORCA com fração fixa
+        self.assertGreater(planner.const_alpha, 1.0)  # below 1 it would be ORCA with a fixed share
         self.assertEqual(
             planner.opinion,
             {"a": 0.3, "b": 0.0, "c": 0.7, "d": 2.0, "kappa": 14.15, "epsilon": 3.22, "delta": 0.57},
@@ -645,7 +645,7 @@ class AVOCADOTests(unittest.TestCase):
         self.assertLess(blind[0], cooperative[0])
 
     def test_angular_bias_and_noise_turn_the_preferred_velocity(self):
-        # Um robô sozinho executa a própria velocidade preferida.
+        # A robot alone executes its own preferred velocity.
         def angles(seed):
             planner = self.planner(base_bias=0.15, noise_scale=0.02, max_noise=0.0)
             planner.reset(seed)
@@ -656,7 +656,7 @@ class AVOCADOTests(unittest.TestCase):
         values = angles(1)
         self.assertTrue((np.abs(values - 0.15) <= 0.02 + 1e-6).all())
         self.assertGreater(values.std(), 0.0)
-        np.testing.assert_array_equal(values, angles(1))  # o ruído segue a seed do episódio
+        np.testing.assert_array_equal(values, angles(1))  # the noise follows the seed of the episode
         self.assertFalse(np.array_equal(values, angles(2)))
 
     def test_fixed_half_responsibility_is_plain_orca(self):
@@ -684,7 +684,7 @@ class AVOCADOTests(unittest.TestCase):
         distance = (edges[:, 0] * toward[:, 1] - edges[:, 1] * toward[:, 0]) / np.linalg.norm(
             edges, axis=1
         )
-        np.testing.assert_allclose(distance, 0.5)  # positivo: anti-horário e tangente ao disco
+        np.testing.assert_allclose(distance, 0.5)  # positive: counter-clockwise and tangent to the disc
 
     def test_each_observer_can_have_its_own_world(self):
         planner = self.planner(max_noise=0.0)

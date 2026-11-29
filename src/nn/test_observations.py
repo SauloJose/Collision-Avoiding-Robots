@@ -1,4 +1,4 @@
-"""Observações do RL-RAW e do HPSTN. Da raiz: python -m unittest src.nn.test_observations"""
+"""Observations of RL-RAW and HPSTN. From the root: python -m unittest src.nn.test_observations"""
 
 from __future__ import annotations
 
@@ -25,7 +25,7 @@ class RLRAWTests(unittest.TestCase):
         return env, adapter, observation
 
     def test_stack_has_the_last_three_consecutive_scans(self):
-        # Regressão: os quadros eram separados por 0,2 s; o autor usa um por passo.
+        # Regression: the frames were 0.2 s apart; the authors use one per step.
         env, _, observation = self.env("cenario0/NH_R6_env0.yaml")
         self.assertEqual(observation["scan"].shape, (6, 3, 512))
         np.testing.assert_array_equal(observation["scan"][:, 0], observation["scan"][:, 2])
@@ -37,7 +37,7 @@ class RLRAWTests(unittest.TestCase):
             np.testing.assert_array_equal(observation["scan"][:, 2 - age], frames[-1 - age])
 
     def test_rectangular_robots_are_seen_with_their_real_shape(self):
-        # Regressão: os outros robôs apareciam como o círculo envolvente.
+        # Regression: the other robots appeared as their bounding circle.
         env, adapter, _ = self.env("cenario1/NH_env1.yaml")
         robots = env.sim.robot_list
         target = next(i for i, r in enumerate(robots) if not is_circle(r))
@@ -48,16 +48,16 @@ class RLRAWTests(unittest.TestCase):
         robots[observer].set_state(np.array([[58.0], [50.0], [0.0]]))
         around = (np.empty((0, 3)), np.empty((0, 2, 2)))
         ranges = adapter._ranges(env.sim, observer, around)
-        # De frente, o retângulo 0,65 x 0,4 começa a 2 - 0,325 m; o círculo, a 2 - 0,38 m.
+        # Head-on, the 0.65 x 0.4 rectangle starts at 2 - 0.325 m; the circle, at 2 - 0.38 m.
         self.assertAlmostEqual(float(ranges[255]), 2.0 - 0.325, places=3)
 
     def test_noise_of_the_yaml_lidar_reaches_the_scan(self):
-        # Regressão: o LiDAR sintético não tinha o ruído do cenário 5.
+        # Regression: the synthetic LiDAR did not have the noise of scenario 5.
         clean = self.env("cenario5/NH_env5.yaml")[2]["scan"][:, -1]
         noisy = self.env("cenario5/NH_env5_high.yaml")[2]["scan"][:, -1]
         hit = (clean > -0.35) & (clean < 0.4)
         spread = float(np.std((noisy - clean)[hit]) * 6.0)
-        self.assertTrue(0.12 < spread < 0.18, spread)  # std = 0,15 m no YAML
+        self.assertTrue(0.12 < spread < 0.18, spread)  # std = 0.15 m in the YAML
         self.assertTrue(np.all((noisy >= -0.5) & (noisy <= 0.5)))
 
     def test_goal_and_speed_are_in_the_robot_frame(self):
@@ -79,9 +79,9 @@ class RLRAWTests(unittest.TestCase):
         action = policy.act(observation)
         self.assertTrue(np.all((action[:, 0] >= 0.0) & (action[:, 0] <= 1.0)))
         self.assertTrue(np.all(np.abs(action[:, 1]) <= 1.0))
-        np.testing.assert_array_equal(action[1], [0.0, 0.0])  # chegou: parado
+        np.testing.assert_array_equal(action[1], [0.0, 0.0])  # arrived: stopped
         self.assertTrue(np.all(np.abs(action[[0, 2, 3]]).max(axis=1) > 0.0))
-        self.assertGreater(action[3, 0], 0.0)  # sem fase terminal a 0,5 m da meta
+        self.assertGreater(action[3, 0], 0.0)  # no final phase at 0.5 m from the goal
 
 
 class HPSTNTests(unittest.TestCase):

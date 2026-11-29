@@ -1,22 +1,21 @@
-"""Percepção ruidosa de outros agentes para os métodos de nível agente.
+"""Noisy perception of other agents for the agent-level methods.
 
-Os planejadores geométricos (ORCA, RVO, VO, AVOCADO, S-ORCA, NH-ORCA, DWA) e o RL-RVO leem o
-estado de ``env.sim``; HPSTN e RL-RAW enxergam o mundo por LiDAR (com o ruído do YAML), e o
-HPSTN também recebe o estado dos vizinhos. Para a comparação ser justa, os métodos que usam
-o estado dos OUTROS agentes o recebem daqui, com erro, sem tocar no ambiente: o
-``MetricCollector`` continua medindo colisões com o estado verdadeiro. O RL-RAW, que só usa o
-LiDAR, é o único que não passa por aqui.
+The geometric planners (ORCA, RVO, VO, AVOCADO, S-ORCA, NH-ORCA, DWA) and RL-RVO read the state
+of ``env.sim``; HPSTN and RL-RAW see the world through LiDAR (with the noise of the YAML), and
+HPSTN also receives the state of the neighbors. For the comparison to be fair, the methods that
+use the state of the OTHER agents receive it from here, with an error, without touching the
+environment: ``MetricCollector`` keeps measuring collisions with the true state. RL-RAW, which
+only uses the LiDAR, is the only one that does not go through here.
 
-Modelo (o mesmo para todos os métodos):
-  * posição percebida = posição real + N(0, pos_std²) por eixo;
-  * velocidade percebida = diferença finita das posições percebidas, filtrada
-    por média móvel exponencial (``vel_alpha``; 1.0 = sem filtro);
-  * cada robô tem a sua própria visão, com a pose dele exata;
-  * obstáculos estáticos ficam exatos (mapa conhecido); só robôs e obstáculos
-    dinâmicos são perturbados.
+Model (the same for every method):
+  * perceived position = true position + N(0, pos_std²) per axis;
+  * perceived velocity = finite difference of the perceived positions, filtered by an
+    exponential moving average (``vel_alpha``; 1.0 = no filter);
+  * each robot has its own view, with its exact pose;
+  * static obstacles stay exact (known map); only robots and dynamic obstacles are perturbed.
 
-O ruído vem de um RNG próprio, derivado da seed do episódio, separado do RNG
-interno dos planejadores.
+The noise comes from its own RNG, derived from the seed of the episode and separate from the
+internal RNG of the planners.
 """
 
 from __future__ import annotations
@@ -29,17 +28,17 @@ import numpy as np
 NOISE_LEVELS = ("low", "medium", "high")
 _LEVEL_RE = re.compile(r"_(" + "|".join(NOISE_LEVELS) + r")$")
 
-# DEFAULT_POS_STD: desvio-padrão (m) da posição percebida por nível.
-# >>> VALORES PROVISÓRIOS: substitua pelo erro de posição equivalente ao ruído
-# do LiDAR configurado nos YAMLs (std de alcance + efeito do erro angular). <<<
+# DEFAULT_POS_STD: standard deviation (m) of the perceived position per level.
+# >>> PROVISIONAL VALUES: replace them with the position error equivalent to the LiDAR
+# noise configured in the YAMLs (range std + effect of the angular error). <<<
 DEFAULT_POS_STD = {"low": 0.02, "medium": 0.05, "high": 0.10}
 DEFAULT_VEL_ALPHA = 0.3
 
-_SALT = 0x5EED_0B5E  # separa o RNG de percepção dos demais
+_SALT = 0x5EED_0B5E  # keeps the perception RNG apart from the others
 
 
 def noise_level_of(scenario: str) -> str | None:
-    """'H_env5_high' -> 'high'; cenários sem sufixo -> None."""
+    """'H_env5_high' -> 'high'; scenarios without a suffix -> None."""
     match = _LEVEL_RE.search(str(scenario))
     return match.group(1) if match else None
 
@@ -67,7 +66,7 @@ class PerceptionConfig:
         pos_std: float | None = None,
         vel_alpha: float = DEFAULT_VEL_ALPHA,
     ) -> "PerceptionConfig":
-        """Override explícito vale para todos os cenários; senão, vem do nível."""
+        """An explicit override is valid for every scenario; otherwise it comes from the level."""
         if pos_std is None:
             level = noise_level_of(scenario)
             pos_std = DEFAULT_POS_STD[level] if level else 0.0
@@ -75,7 +74,7 @@ class PerceptionConfig:
 
 
 class PerceptionNoise:
-    """Gera visões ruidosas. Chamar uma vez por passo de simulação."""
+    """Generates noisy views. Call it once per simulation step."""
 
     def __init__(self, config: PerceptionConfig, dt: float) -> None:
         self.config = config
@@ -96,7 +95,7 @@ class PerceptionNoise:
     def _track(self, key: str, noisy: np.ndarray) -> np.ndarray:
         prev = self._prev.get(key)
         if prev is None or prev.shape != noisy.shape:
-            vel = np.zeros_like(noisy)  # sem histórico no 1º passo
+            vel = np.zeros_like(noisy)  # no history in the 1st step
         else:
             raw = (noisy - prev) / self.dt
             a = self.config.vel_alpha
@@ -108,12 +107,12 @@ class PerceptionNoise:
     def observe_per_observer(
         self, positions: np.ndarray, velocities: np.ndarray, n_observers: int
     ) -> tuple[np.ndarray, np.ndarray]:
-        """Visão independente de cada robô (cada um com seu "LiDAR").
+        """Independent view of each robot (each one with its own "LiDAR").
 
-        ``positions``/``velocities``: (E, 2), com os ``n_observers`` robôs nas
-        primeiras linhas, seguidos dos obstáculos dinâmicos.
-        Retorna P, V de forma (n_observers, E, 2); a linha do próprio
-        observador (P[o, o]) é exata.
+        ``positions``/``velocities``: (E, 2), with the ``n_observers`` robots in the first rows,
+        followed by the dynamic obstacles.
+        Returns P, V of shape (n_observers, E, 2); the row of the observer itself (P[o, o]) is
+        exact.
         """
         pos = np.asarray(positions, dtype=np.float64).reshape(-1, 2)
         vel = np.asarray(velocities, dtype=np.float64).reshape(-1, 2)

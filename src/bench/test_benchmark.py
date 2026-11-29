@@ -1,4 +1,4 @@
-"""Testes do benchmark. Da raiz: python -m unittest src.bench.test_benchmark"""
+"""Tests of the benchmark. From the root: python -m unittest src.bench.test_benchmark"""
 
 from __future__ import annotations
 
@@ -64,7 +64,7 @@ class _Sim:
 
 
 class _Recorder:
-    """Planejador holonômico que só guarda o que recebeu e manda todos para leste."""
+    """Holonomic planner that only keeps what it received and sends every robot to the east."""
 
     def reset(self, seed=None):
         self.calls = []
@@ -80,7 +80,7 @@ class _Recorder:
 
 class SceneTests(unittest.TestCase):
     def test_circles_are_circles_although_they_expose_vertices(self) -> None:
-        # Regressão: o círculo do IR-Sim tem 64 vértices e virava polígono.
+        # Regression: the circle of IR-Sim has 64 vertices and became a polygon.
         env = make_env("H_R6_env0")
         self.addCleanup(env.close)
         world = read_obstacles(env.sim)
@@ -97,7 +97,7 @@ class SceneTests(unittest.TestCase):
             self.assertAlmostEqual(float(area), 2.0)
 
     def test_moving_obstacles_are_read_again_every_step(self) -> None:
-        # Regressão: na família ORCA eles ficavam congelados na posição inicial.
+        # Regression: in the ORCA family they stayed frozen at their initial position.
         env = make_env("H_env2", seed=3)
         self.addCleanup(env.close)
         first = read_obstacles(env.sim)
@@ -141,7 +141,7 @@ class AdapterTests(unittest.TestCase):
         self.assertGreater(len(world.polygons) + len(world.circle_pos), 0)
 
     def test_perception_noise_reaches_every_planner(self) -> None:
-        # Regressão: o ruído não chegava a ORCA, RVO, S-ORCA, NH-ORCA e DWA.
+        # Regression: the noise did not reach ORCA, RVO, S-ORCA, NH-ORCA, and DWA.
         for method in PLANNERS:
             with self.subTest(method=method):
                 omni = method in HOLONOMIC_METHODS
@@ -198,9 +198,9 @@ class AdapterTests(unittest.TestCase):
                 planner = create_controller(method, env, {}).planner
                 used = {k: getattr(planner, k) for k in CALIBRATED.get(method, {})}
                 self.assertEqual(used, CALIBRATED.get(method, {}))
-                if method in ("sorca", "nhorca"):  # são subclasses do ORCA
+                if method in ("sorca", "nhorca"):  # they are subclasses of ORCA
                     self.assertEqual((planner.base_bias, planner.d_max), (0.0, 15.0))
-                if method == "avocado":  # abaixo de 1 a adaptação desliga e vira ORCA puro
+                if method == "avocado":  # below 1 the adaptation is off and it becomes plain ORCA
                     self.assertGreater(planner.const_alpha, 1.0)
 
     def test_planner_parameters_can_be_overridden(self) -> None:
@@ -234,7 +234,7 @@ class EnvironmentTests(unittest.TestCase):
             displacement = np.linalg.norm(moved[:, :2] - original[:, :2], axis=1)
             self.assertTrue(np.all(displacement <= 0.05 + 1e-9))
             self.assertGreater(float(displacement.max()), 0.0)
-            np.testing.assert_allclose(moved[:, 2], original[:, 2])  # o rumo não muda
+            np.testing.assert_allclose(moved[:, 2], original[:, 2])  # the heading does not change
             for robot, goal in zip(jittered.sim.robot_list, goals):
                 np.testing.assert_allclose(robot.goal, goal)
             seen.append(moved)
@@ -353,19 +353,19 @@ class RunnerTests(unittest.TestCase):
             files = sorted(p.name for p in Path(folder).iterdir())
             self.assertIn("results_orca.json", files)
             self.assertEqual(sum(name.endswith(".csv") for name in files), 2)
-            self.assertFalse(any("incompleto" in name for name in files))
+            self.assertFalse(any("incomplete" in name for name in files))
 
     def test_interrupted_run_keeps_the_finished_scenarios(self) -> None:
         with tempfile.TemporaryDirectory() as folder:
-            config = self.config(folder, scenarios=("H_env3", "cenario_inexistente"))
+            config = self.config(folder, scenarios=("H_env3", "missing_scenario"))
             with self.assertRaises(FileNotFoundError):
                 BenchmarkRunner(config).run()
-            partial = Path(folder) / "results_orca.incompleto.json"
+            partial = Path(folder) / "results_orca.incomplete.json"
             self.assertIn("H_env3", partial.read_text(encoding="utf-8"))
             self.assertFalse((Path(folder) / "results_orca.json").exists())
 
     def test_episodes_differ_from_each_other(self) -> None:
-        # Regressão: um método determinístico repetia o mesmo episódio N vezes.
+        # Regression: a deterministic method repeated the same episode N times.
         with tempfile.TemporaryDirectory() as folder:
             config = self.config(folder, method="nhorca", scenarios=("NH_R6_env0",))
             data = BenchmarkRunner(config).run().scenarios["NH_R6_env0"]["episode_results"]
@@ -373,8 +373,8 @@ class RunnerTests(unittest.TestCase):
             self.assertNotEqual(distances[0], distances[1])
 
     def test_explicit_scenarios_do_not_overwrite_the_full_run(self) -> None:
-        self.assertIn("_parcial", str(BenchmarkConfig(method="orca", scenarios=("H_env3",)).output_path))
-        self.assertNotIn("_parcial", str(BenchmarkConfig(method="orca").output_path))
+        self.assertIn("_partial", str(BenchmarkConfig(method="orca", scenarios=("H_env3",)).output_path))
+        self.assertNotIn("_partial", str(BenchmarkConfig(method="orca").output_path))
         self.assertIn("_jit0", str(BenchmarkConfig(method="orca", start_jitter=0.0).output_path))
         self.assertNotIn("_jit", str(BenchmarkConfig(method="orca").output_path))
 
@@ -400,7 +400,7 @@ class RunnerTests(unittest.TestCase):
             },
         )
         table = format_summary_table(summary)
-        self.assertIn("Método: ORCA", table)
+        self.assertIn("Method: ORCA", table)
         self.assertIn("H_env2", table)
         self.assertIn("5.00 ± 1.41", table)
         self.assertIn("75.0", table)

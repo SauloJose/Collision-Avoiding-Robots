@@ -13,7 +13,7 @@ from gymnasium import spaces
 from src.onboard_converter import install_onboard_converters
 
 
-_JITTER_SALT = 0x57A7_0E57  # separa este sorteio do ruído de percepção e do IR-Sim
+_JITTER_SALT = 0x57A7_0E57  # keeps this draw apart from the perception noise and from IR-Sim
 
 Observation = dict[str, np.ndarray]
 RewardFunction = Callable[
@@ -190,7 +190,7 @@ class IRSimGymEnv(gym.Env):
         return sim
 
     def _jitter_starts(self, sim: Any, seed: int) -> None:
-        """Desloca a partida de cada robô, sem criar contato com outro robô ou obstáculo."""
+        """Displaces the start of each robot without creating contact with another robot or obstacle."""
         rng = np.random.default_rng([_JITTER_SALT, int(seed)])
         for robot in sim.robot_list:
             start = np.array(robot.state, dtype=np.float64)
@@ -203,7 +203,7 @@ class IRSimGymEnv(gym.Env):
                 robot.set_state(moved, init=True)
                 if all(robot.geometry.distance(o.geometry) > 0.0 for o in others):
                     break
-            else:  # não há folga: o robô parte do ponto original
+            else:  # there is no room: the robot starts from the original point
                 robot.set_state(start, init=True)
         sim.build_tree()
         for robot in sim.robot_list:
@@ -346,7 +346,7 @@ class IRSimGymEnv(gym.Env):
         if self.stop_on_collision:
             terminated = success or collision or simulation_done
         else:
-            terminated = success or simulation_done  # Encerra apenas por sucesso ou fim da simulação
+            terminated = success or simulation_done  # Ends only on success or at the end of the simulation
 
         truncated = self._episode_steps >= self.max_episode_steps and not terminated
 

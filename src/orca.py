@@ -1,19 +1,20 @@
 """ORCA (Optimal Reciprocal Collision Avoidance), van den Berg et al., ISRR 2009/2011.
 
-Porte para Python/Numba da biblioteca RVO2 (https://github.com/snape/RVO2), a implementação
-oficial dos autores: ``_obstacle_lines`` + ``_agent_line`` são ``Agent::computeNewVelocity`` e
-``_program1/2/3`` são ``linearProgram1/2/3``, com os mesmos nomes e a mesma ordem de casos.
-``src/test_methods.py`` compara este arquivo com o C++ da RVO2 (que vem dentro do AVOCADO).
+Python/Numba port of the RVO2 library (https://github.com/snape/RVO2), the official
+implementation of the authors: ``_obstacle_lines`` + ``_agent_line`` are
+``Agent::computeNewVelocity`` and ``_program1/2/3`` are ``linearProgram1/2/3``, with the same
+names and the same order of cases. ``src/test_methods.py`` compares this file with the C++ code
+of RVO2 (which comes inside AVOCADO).
 
-Três casos não existem na API da RVO2 e seguem os artigos:
+Three cases do not exist in the API of RVO2 and follow the papers:
 
-* obstáculo móvel: plano ORCA com responsabilidade 1 (c = 1 em Alonso-Mora et al., 2010);
-* círculo estático: o plano de um disco parado, com responsabilidade 1 e restrição dura, como
-  os segmentos (artigo, seção 5.4);
-* ``hard_lines``: restrições extras que também nunca são relaxadas (usadas pelo NH-ORCA).
+* moving obstacle: ORCA plane with responsibility 1 (c = 1 in Alonso-Mora et al., 2010);
+* static circle: the plane of a still disc, with responsibility 1 and as a hard constraint, like
+  the segments (paper, section 5.4);
+* ``hard_lines``: extra constraints that are never relaxed either (used by NH-ORCA).
 
-Uma restrição (linha) é [ponto_x, ponto_y, direção_x, direção_y]; o lado permitido é o da
-esquerda da direção, como na RVO2.
+A constraint (line) is [point_x, point_y, direction_x, direction_y]; the allowed side is the one
+to the left of the direction, as in RVO2.
 
 RVO2 Library: Copyright 2008 University of North Carolina at Chapel Hill, Apache License 2.0.
 """
@@ -27,16 +28,16 @@ from src.scene import NO_OBSTACLES, Obstacles, angular_bias, preferred_velocity,
 
 RVO_EPSILON = 1e-5
 
-# Parâmetros dos exemplos oficiais da RVO2 com obstáculos (Blocks.cc e Roadmap.cc).
+# Parameters of the official RVO2 examples with obstacles (Blocks.cc and Roadmap.cc).
 NEIGHBOR_DIST = 15.0  # m
 MAX_NEIGHBORS = 10
 TIME_HORIZON = 5.0  # s
 TIME_HORIZON_OBST = 5.0  # s
-PERTURBATION = 1e-4  # m/s, perturbação de v_pref que desfaz simetrias
+PERTURBATION = 1e-4  # m/s, perturbation of v_pref that breaks symmetries
 
 
 # ============================================================================
-# Programas lineares (Agent.cc: linearProgram1, linearProgram2, linearProgram3)
+# Linear programs (Agent.cc: linearProgram1, linearProgram2, linearProgram3)
 # ============================================================================
 @njit(cache=True)
 def _program1(lines, line_no, radius, opt_x, opt_y, direction_opt, result):
@@ -74,7 +75,7 @@ def _program1(lines, line_no, radius, opt_x, opt_y, direction_opt, result):
 
 @njit(cache=True)
 def _program2(lines, count, radius, opt_x, opt_y, direction_opt, result):
-    """Devolve a linha em que falhou (``count`` = resolvido)."""
+    """Returns the line on which it failed (``count`` = solved)."""
     norm = np.sqrt(opt_x * opt_x + opt_y * opt_y)
     if direction_opt:
         result[0], result[1] = opt_x * radius, opt_y * radius
@@ -95,7 +96,7 @@ def _program2(lines, count, radius, opt_x, opt_y, direction_opt, result):
 
 @njit(cache=True)
 def _program3(lines, count, num_hard, begin, radius, result):
-    """Minimiza a maior violação das linhas de agentes; as ``num_hard`` primeiras não cedem."""
+    """Minimizes the largest violation of the agent lines; the first ``num_hard`` never give way."""
     distance = 0.0
     projected = np.empty_like(lines)
     for i in range(begin, count):
@@ -128,14 +129,14 @@ def _program3(lines, count, num_hard, begin, radius, result):
 
 @njit(cache=True)
 def solve(lines, num_hard, max_speed, pref_velocity, result):
-    """Velocidade mais próxima de ``pref_velocity``; devolve False se precisou relaxar."""
+    """Velocity closest to ``pref_velocity``; returns False if it had to relax."""
     count = lines.shape[0]
     fail = _program2(lines, count, max_speed, pref_velocity[0], pref_velocity[1], False, result)
     if fail == count:
         return True
     if fail < num_hard:
-        # Parar sempre respeita as restrições duras (artigo, seção 5.4). Quando é a única
-        # saída, o arredondamento faz o programa 2-D parecer inviável: parte-se dela.
+        # Stopping always respects the hard constraints (paper, section 5.4). When it is the only
+        # way out, rounding makes the 2-D program look infeasible: start from it.
         result[0], result[1] = 0.0, 0.0
         fail = num_hard
     _program3(lines, count, num_hard, fail, max_speed, result)
@@ -143,11 +144,11 @@ def solve(lines, num_hard, max_speed, pref_velocity, result):
 
 
 # ============================================================================
-# Restrições (Agent.cc: computeNewVelocity)
+# Constraints (Agent.cc: computeNewVelocity)
 # ============================================================================
 @njit(cache=True)
 def _agent_line(rel_x, rel_y, vx, vy, wx_other, wy_other, combined, tau, share, dt, line):
-    """Plano ORCA de um disco em ``rel`` com velocidade ``w``; ``share`` = responsabilidade."""
+    """ORCA plane of a disc at ``rel`` with velocity ``w``; ``share`` = responsibility."""
     rvx, rvy = vx - wx_other, vy - wy_other
     dist_sq = rel_x * rel_x + rel_y * rel_y
     combined_sq = combined * combined
@@ -156,13 +157,13 @@ def _agent_line(rel_x, rel_y, vx, vy, wx_other, wy_other, combined, tau, share, 
         wx, wy = rvx - rel_x / tau, rvy - rel_y / tau
         w_sq = wx * wx + wy * wy
         dot = wx * rel_x + wy * rel_y
-        if dot < 0.0 and dot * dot > combined_sq * w_sq:  # círculo de corte
+        if dot < 0.0 and dot * dot > combined_sq * w_sq:  # cut-off circle
             w = np.sqrt(w_sq)
             nx, ny = wx / w, wy / w
             dx, dy = ny, -nx
             length = combined / tau - w
             ux, uy = length * nx, length * ny
-        else:  # pernas do cone
+        else:  # legs of the cone
             leg = np.sqrt(dist_sq - combined_sq)
             if rel_x * wy - rel_y * wx > 0.0:
                 dx = (rel_x * leg - rel_y * combined) / dist_sq
@@ -172,7 +173,7 @@ def _agent_line(rel_x, rel_y, vx, vy, wx_other, wy_other, combined, tau, share, 
                 dy = -(-rel_x * combined + rel_y * leg) / dist_sq
             dot = rvx * dx + rvy * dy
             ux, uy = dot * dx - rvx, dot * dy - rvy
-    else:  # já em colisão: sair dela em um passo
+    else:  # already in collision: leave it in one step
         wx, wy = rvx - rel_x / dt, rvy - rel_y / dt
         w = np.sqrt(wx * wx + wy * wy)
         if w < 1e-12:
@@ -191,13 +192,13 @@ def _agent_line(rel_x, rel_y, vx, vy, wx_other, wy_other, combined, tau, share, 
 def _obstacle_lines(
     pos, vel, radius, max_speed, tau, points, directions, nexts, prevs, convex, lines
 ):
-    """Restrições das arestas de polígonos. Preenche ``lines`` e devolve quantas são."""
+    """Constraints of the polygon edges. Fills ``lines`` and returns how many there are."""
     reach_sq = (tau * max_speed + radius) ** 2
     radius_sq = radius * radius
     inv = 1.0 / tau
     total = points.shape[0]
 
-    # KdTree: só arestas com o robô do lado de fora, da mais próxima para a mais distante.
+    # KdTree: only edges with the robot on the outer side, from the nearest to the farthest.
     order = np.empty(total, dtype=np.int64)
     dist_sq = np.empty(total)
     found = 0
@@ -245,27 +246,27 @@ def _obstacle_lines(
         fx, fy = -r1x - s * ex, -r1y - s * ey
         dist_line = fx * fx + fy * fy
 
-        if s < 0.0 and dist1 <= radius_sq:  # em contato com o vértice esquerdo
+        if s < 0.0 and dist1 <= radius_sq:  # in contact with the left vertex
             if convex[o1]:
                 norm = np.sqrt(dist1)
                 lines[count, 0], lines[count, 1] = 0.0, 0.0
                 lines[count, 2], lines[count, 3] = -r1y / norm, r1x / norm
                 count += 1
             continue
-        if s > 1.0 and dist2 <= radius_sq:  # em contato com o vértice direito
+        if s > 1.0 and dist2 <= radius_sq:  # in contact with the right vertex
             if convex[o2] and r2x * directions[o2, 1] - r2y * directions[o2, 0] >= 0.0:
                 norm = np.sqrt(dist2)
                 lines[count, 0], lines[count, 1] = 0.0, 0.0
                 lines[count, 2], lines[count, 3] = -r2y / norm, r2x / norm
                 count += 1
             continue
-        if 0.0 <= s <= 1.0 and dist_line <= radius_sq:  # em contato com a aresta
+        if 0.0 <= s <= 1.0 and dist_line <= radius_sq:  # in contact with the edge
             lines[count, 0], lines[count, 1] = 0.0, 0.0
             lines[count, 2], lines[count, 3] = -directions[o1, 0], -directions[o1, 1]
             count += 1
             continue
 
-        # Pernas do cone (um único vértice define o cone quando visto obliquamente).
+        # Legs of the cone (a single vertex defines the cone when it is seen obliquely).
         if s < 0.0 and dist_line <= radius_sq:
             if not convex[o1]:
                 continue
@@ -292,7 +293,7 @@ def _obstacle_lines(
             else:
                 rx, ry = directions[o1, 0], directions[o1, 1]
 
-        # Uma perna não pode entrar na aresta vizinha de um vértice convexo.
+        # A leg cannot enter the neighboring edge of a convex vertex.
         nx, ny = -directions[prevs[o1], 0], -directions[prevs[o1], 1]
         left_foreign = False
         if convex[o1] and lx * ny - ly * nx >= 0.0:
@@ -304,7 +305,7 @@ def _obstacle_lines(
             rx, ry = nx, ny
             right_foreign = True
 
-        # Centros de corte e projeção da velocidade atual no obstáculo de velocidade.
+        # Cut-off centers and projection of the current velocity on the velocity obstacle.
         cax, cay = inv * (points[o1, 0] - pos[0]), inv * (points[o1, 1] - pos[1])
         cbx, cby = inv * (points[o2, 0] - pos[0]), inv * (points[o2, 1] - pos[1])
         ux, uy = cbx - cax, cby - cay
@@ -369,7 +370,7 @@ def orca_lines(
     points, directions, nexts, prevs, convex, circle_pos, circle_radii, tau_obst,
     other_pos, other_vel, other_radii, shares, neighbor_dist, max_neighbors, tau,
 ):  # fmt: skip
-    """Todas as restrições de um robô: (linhas, quantas são duras)."""
+    """All the constraints of a robot: (lines, how many are hard)."""
     n_others = other_pos.shape[0]
     capacity = hard_lines.shape[0] + points.shape[0] + circle_pos.shape[0] + n_others
     lines = np.empty((capacity, 4))
@@ -386,7 +387,7 @@ def orca_lines(
         dist = np.sqrt(rel_x * rel_x + rel_y * rel_y)
         if dist >= tau_obst * max_speed + combined:
             continue
-        if dist <= combined:  # em contato: só não avançar (como nos vértices da RVO2)
+        if dist <= combined:  # in contact: just do not advance (as in the RVO2 vertices)
             lines[count, 0], lines[count, 1] = 0.0, 0.0
             lines[count, 2], lines[count, 3] = -rel_y / dist, rel_x / dist
         else:
@@ -396,7 +397,7 @@ def orca_lines(
         count += 1
     num_hard = count
 
-    # Vizinhos: os ``max_neighbors`` mais próximos dentro de ``neighbor_dist``.
+    # Neighbors: the ``max_neighbors`` nearest ones within ``neighbor_dist``.
     order = np.empty(n_others, dtype=np.int64)
     dist_sq = np.empty(n_others)
     found = 0
@@ -425,7 +426,7 @@ def orca_lines(
 
 
 def polygon_edges(polygons: list[np.ndarray]) -> tuple[np.ndarray, ...]:
-    """Vértices encadeados de ``RVOSimulator::addObstacle``: ponto, direção, vizinhos, convexo."""
+    """Linked vertices of ``RVOSimulator::addObstacle``: point, direction, neighbors, convex."""
     points, directions, nexts, prevs, convex = [], [], [], [], []
     for polygon in polygons:
         base, n = len(points), len(polygon)
@@ -451,11 +452,11 @@ def polygon_edges(polygons: list[np.ndarray]) -> tuple[np.ndarray, ...]:
 
 # ============================================================================
 class PyORCA:
-    """Planejador ORCA. Cada robô decide sozinho, a partir de posições e velocidades atuais.
+    """ORCA planner. Each robot decides on its own, from the current positions and velocities.
 
-    Os padrões são os da RVO2. ``base_bias`` e ``noise_scale`` (rad) não existem nela: giram a
-    velocidade preferida e só são usados com os valores calibrados do benchmark
-    (``CALIBRATED`` em ``src/bench/controllers.py``).
+    The defaults are the ones of RVO2. ``base_bias`` and ``noise_scale`` (rad) do not exist
+    there: they rotate the preferred velocity and are only used with the calibrated values of
+    the benchmark (``CALIBRATED`` in ``src/bench/controllers.py``).
     """
 
     def __init__(
@@ -487,7 +488,7 @@ class PyORCA:
         self._rng = np.random.default_rng(int(seed or 0))
 
     def _obstacle_edges(self, polygons: list[np.ndarray]) -> tuple[np.ndarray, ...]:
-        if self._polygons is not polygons:  # os polígonos só mudam de um episódio para outro
+        if self._polygons is not polygons:  # the polygons only change from one episode to the next
             self._polygons = polygons
             self._edges = polygon_edges(polygons)
         return self._edges
@@ -495,14 +496,14 @@ class PyORCA:
     def preferred_velocity(
         self, position: np.ndarray, goal: np.ndarray, n_robots: int
     ) -> np.ndarray:
-        """Aponta para a meta; a perturbação minúscula desfaz simetrias, como na RVO2."""
+        """Points to the goal; the tiny perturbation breaks symmetries, as in RVO2."""
         v_pref = preferred_velocity(position, goal, self.v_max)
         angle = self._rng.uniform(0.0, 2.0 * np.pi)
         size = self._rng.uniform(0.0, self.perturbation)
         v_pref = v_pref + size * np.array([np.cos(angle), np.sin(angle)])
         if self.base_bias == 0.0 and self.noise_scale == 0.0:
             return v_pref
-        # Ruído angular determinístico: cada posição tem o seu valor em [-noise_scale, noise_scale].
+        # Deterministic angular noise: each position has its value in [-noise_scale, noise_scale].
         noise = self.noise_scale * np.sin(12.9898 * position[0] + 78.233 * position[1])
         return rotated(v_pref, angular_bias(self.base_bias, n_robots) + noise)
 
@@ -515,7 +516,7 @@ class PyORCA:
         obstacles: Obstacles,
         max_speed: float,
     ) -> tuple[np.ndarray, int]:
-        """Restrições do robô ``index``: (linhas, quantas delas são duras)."""
+        """Constraints of robot ``index``: (lines, how many of them are hard)."""
         n_robots = len(positions)
         return orca_lines(
             index, positions[index], velocities[index], float(radii[index]), max_speed, self.dt,
@@ -538,7 +539,7 @@ class PyORCA:
         radii: np.ndarray,
         obstacles: Obstacles = NO_OBSTACLES,
     ) -> np.ndarray:
-        """Nova velocidade (no mundo) do robô ``index``."""
+        """New velocity (in the world) of robot ``index``."""
         lines, num_hard = self.constraints(
             index, positions, velocities, radii, obstacles, self.v_max
         )
@@ -555,7 +556,7 @@ class PyORCA:
         radii: np.ndarray,
         obstacles: Obstacles = NO_OBSTACLES,
     ) -> np.ndarray:
-        """Novas velocidades (N, 2) de todos os robôs."""
+        """New velocities (N, 2) of all the robots."""
         return np.stack(
             [
                 self.compute_velocity(i, positions, velocities, goals, radii, obstacles)

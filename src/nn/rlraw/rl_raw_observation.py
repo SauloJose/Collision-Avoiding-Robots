@@ -1,13 +1,14 @@
-"""Observação do RL-RAW a partir do estado do IR-Sim, via ObservationAdapter do IRSimGymEnv.
+"""RL-RAW observation from the state of IR-Sim, through the ObservationAdapter of IRSimGymEnv.
 
-Entradas da CNNPolicy do autor (por robô), como em ``circle_world.py``:
-  * scan  (3, 512): últimas 3 leituras do laser, uma por passo, como ``range/6 - 0.5``
-  * goal  (2,)    : meta no referencial do robô, em metros (sem normalizar)
-  * speed (2,)    : [v, w] atuais (odometria)
+Inputs of the authors' CNNPolicy (per robot), as in ``circle_world.py``:
+  * scan  (3, 512): last 3 laser readings, one per step, as ``range/6 - 0.5``
+  * goal  (2,)    : goal in the robot frame, in meters (not normalized)
+  * speed (2,)    : current [v, w] (odometry)
 
-O laser do treino (Stage: 512 feixes, 180 graus, 6 m, no centro do robô) é calculado aqui
-sobre a geometria real dos obstáculos e dos outros robôs. Se o YAML configura um ``lidar2d``
-com ruído, o mesmo desvio-padrão é somado a cada feixe, com o gerador do IR-Sim.
+The laser of the training (Stage: 512 beams, 180 degrees, 6 m, at the center of the robot) is cast
+here over the true geometry of the obstacles and of the other robots. If the YAML configures a
+``lidar2d`` with noise, the same standard deviation is added to each beam, with the generator of
+IR-Sim.
 """
 
 from __future__ import annotations
@@ -28,7 +29,7 @@ _EMPTY_SEGMENTS = np.empty((0, 2, 2), dtype=np.float64)
 
 
 def _geometry(obj: Any) -> tuple[np.ndarray, np.ndarray]:
-    """Círculo analítico para ``circle``; arestas dos vértices para o resto."""
+    """Analytic circle for ``circle``; edges of the vertices for the rest."""
     if is_circle(obj):
         state = np.asarray(obj.state, dtype=np.float64).reshape(-1)
         size = float(np.asarray(obj.radius).reshape(-1)[0])
@@ -49,7 +50,7 @@ def _collect(objects: list[Any]) -> tuple[np.ndarray, np.ndarray]:
 
 
 class RLRAWObservationAdapter:
-    """Implementa o protocolo ``ObservationAdapter`` de ``src.gymnasium_env``."""
+    """Implements the ``ObservationAdapter`` protocol of ``src.gymnasium_env``."""
 
     def __init__(
         self,
@@ -78,9 +79,9 @@ class RLRAWObservationAdapter:
             }
         )
 
-    # --------------------------------------------------- protocolo do IRSimGymEnv
+    # --------------------------------------------------- IRSimGymEnv protocol
     def reset(self, sim: Any) -> None:
-        """Chamado a cada (re)criação do simulador: zera o histórico e relê o mapa."""
+        """Called every time the simulator is (re)created: clears the history and reads the map again."""
         self._stack = None
         self._set_space(len(sim.robot_list))
         self._static = _collect([o for o in sim.obstacle_list if not is_moving(o)])
@@ -108,8 +109,8 @@ class RLRAWObservationAdapter:
         frame = np.stack([self._ranges(sim, i, around) for i in range(len(robots))])
         frame = (frame / self.lidar.max_range - 0.5).astype(np.float32)
 
-        # As três últimas leituras, da mais antiga para a mais nova; no começo, a primeira se
-        # repete (o ``deque`` do autor).
+        # The last three readings, from the oldest to the newest; at the beginning, the first one is
+        # repeated (the authors' ``deque``).
         if self._stack is None or len(self._stack) != len(frame):
             self._stack = np.repeat(frame[:, None], self.history, axis=1)
         else:

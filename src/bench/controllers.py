@@ -22,10 +22,10 @@ class Controller(Protocol):
 ControllerFactory = Callable[[Any, dict[str, Any]], Controller]
 
 def _check_kinematics(robots: Any, expected: str, name: str) -> None:
-    """Todos os robôs precisam aceitar comandos na cinemática do método.
+    """Every robot must accept commands in the kinematics of the method.
 
-    Nos YAMLs mistos do cenário 1 isso já vale quando o controlador é criado: os robôs da
-    outra cinemática têm um conversor de bordo (``src/onboard_converter.py``).
+    In the mixed YAMLs of scenario 1 this already holds when the controller is created: the
+    robots of the other kinematics have an onboard converter (``src/onboard_converter.py``).
     """
     kinematics = {str(robot.kinematics).lower() for robot in robots}
     if not robots or kinematics != {expected}:
@@ -66,7 +66,7 @@ def create_controller(name: str, env: Any, options: dict[str, Any]) -> Controlle
 
 
 class PlannerController:
-    """Planejador geométrico (ORCA, RVO, VO, AVOCADO, S-ORCA, NH-ORCA, DWA) no benchmark."""
+    """Geometric planner (ORCA, RVO, VO, AVOCADO, S-ORCA, NH-ORCA, DWA) in the benchmark."""
 
     def __init__(
         self, planner: Any, perception: Any = None, radius_factor: float = RADIUS_FACTOR
@@ -89,7 +89,7 @@ class PlannerController:
 
 
 class PolicyController:
-    """Política de rede neural: a observação do ambiente entra, os comandos saem."""
+    """Neural network policy: the observation of the environment goes in, the commands come out."""
 
     def __init__(self, policy: Any, perception: Any = None) -> None:
         self.policy = policy
@@ -112,8 +112,8 @@ class PolicyController:
             reset()
 
 
-# Planejadores geométricos: cinemática dos comandos, nome nos relatórios, módulo e classe.
-# O import é feito só quando o método é usado (o AVOCADO depende de um módulo compilado).
+# Geometric planners: kinematics of the commands, name in the reports, module, and class.
+# The import only happens when the method is used (AVOCADO depends on a compiled module).
 _PLANNERS = {
     "orca": ("omni", "ORCA", "src.orca", "PyORCA"),
     "rvo": ("omni", "RVO", "src.rvo", "PyRVO"),
@@ -125,10 +125,10 @@ _PLANNERS = {
 }
 
 
-# Valores calibrados nos cenários circulares, no lugar dos padrões dos autores: vizinhança,
-# horizontes e o desvio angular da velocidade preferida. Todo o resto é dos autores, inclusive
-# o alpha adaptativo e o alcance de 2,5 m do AVOCADO. Os resultados gravam esta tabela, e
-# conf/README.md compara cada valor com o dos autores.
+# Values calibrated in the circular scenarios, in place of the authors' defaults: neighborhood,
+# horizons, and the angular deviation of the preferred velocity. Everything else is the authors',
+# including the adaptive alpha and the 2.5 m range of AVOCADO. The results record this table, and
+# conf/README.md compares each value with the authors' one.
 CALIBRATED: dict[str, dict[str, float]] = {
     "orca": {
         "d_max": 3.0,  # m
@@ -149,11 +149,12 @@ CALIBRATED: dict[str, dict[str, float]] = {
 
 
 def planner_parameters(name: str, env: Any, options: dict[str, Any]) -> dict[str, Any]:
-    """Parâmetros do construtor do planejador.
+    """Parameters of the planner constructor.
 
-    O que depende do cenário (passo, limites dos robôs, tolerância da meta) sai do ambiente; o
-    que está em ``CALIBRATED`` sai de lá; o resto fica com os valores dos autores, que são os
-    padrões de cada classe. ``BenchmarkConfig.controller_options["planner"]`` troca qualquer um.
+    What depends on the scenario (time step, robot limits, goal tolerance) comes from the
+    environment; what is in ``CALIBRATED`` comes from there; the rest keeps the authors' values,
+    which are the defaults of each class. ``BenchmarkConfig.controller_options["planner"]``
+    replaces any of them.
     """
     robots = env.sim.robot_list
     parameters: dict[str, Any] = {

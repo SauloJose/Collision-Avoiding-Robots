@@ -1,4 +1,4 @@
-"""Testes do conversor de bordo. Da raiz: python -m unittest src.test_onboard_converter"""
+"""Tests of the onboard converter. From the root: python -m unittest src.test_onboard_converter"""
 
 from __future__ import annotations
 
@@ -52,7 +52,7 @@ class OnboardConverterTests(unittest.TestCase):
                 np.testing.assert_allclose(env.sim.robot_list[i].state, expected, atol=1e-12)
 
     def test_converters_are_reinstalled_on_every_reset(self) -> None:
-        # Regressão: o adaptador antigo continuava girando os robôs do 1º episódio.
+        # Regression: the old adapter kept turning the robots of the 1st episode.
         env = self.mixed_env("diff")
         for seed in (1, 2, 3):
             env.reset(seed=seed)
@@ -64,7 +64,7 @@ class OnboardConverterTests(unittest.TestCase):
             self.assertAlmostEqual(turned, 0.5, places=6)
 
     def test_holonomic_command_is_converted_only_once(self) -> None:
-        # Regressão: vel_world2body do IR-Sim já devolvia [v, w] e o adaptador convertia de novo.
+        # Regression: IR-Sim's vel_world2body already returned [v, w] and the adapter converted it again.
         robot = next(r for r in self.mixed_env("omni").sim.robot_list if has_converter(r))
         angle = float(robot.state[2, 0]) + np.radians(10.0)
         body = world_to_command(robot, 1.5 * np.array([np.cos(angle), np.sin(angle)]))
@@ -94,14 +94,14 @@ class OnboardConverterTests(unittest.TestCase):
                 state = converter.step(state, velocity, DT)
                 lateral = abs(float(-np.sin(phi) * state[0, 0] + np.cos(phi) * state[1, 0]))
                 self.assertLessEqual(lateral, LOOKAHEAD + 1e-6, f"{degrees} graus")
-            # Inclusive a 180 graus, onde a versão antiga ficava parada para sempre.
+            # Including at 180 degrees, where the old version stayed still forever.
             self.assertGreater(float(wanted @ state[:2, 0]), 0.0, f"{degrees} graus")
 
     def test_planners_see_converted_diff_robots_enlarged_by_the_tracking_error(self) -> None:
         for robot in self.mixed_env("omni").sim.robot_list:
             expected = LOOKAHEAD if has_converter(robot) else 0.0
             self.assertEqual(tracking_error(robot), expected)
-        # Um omni comandado como diff reproduz o comando exatamente.
+        # An omni robot commanded as diff reproduces the command exactly.
         self.assertTrue(
             all(tracking_error(robot) == 0.0 for robot in self.mixed_env("diff").sim.robot_list)
         )
@@ -110,14 +110,14 @@ class OnboardConverterTests(unittest.TestCase):
         for command in ("omni", "diff"):
             env = self.mixed_env(command)
             robot = next(r for r in env.sim.robot_list if has_converter(r))
-            robot.stop_flag = True  # é o que o IR-Sim faz com quem colide
+            robot.stop_flag = True  # this is what IR-Sim does with a robot that collides
             before = robot.state.copy()
             env.step(np.ones_like(env.action_space.low))
             np.testing.assert_array_equal(robot.state, before)
             np.testing.assert_array_equal(robot.velocity_xy, np.zeros((2, 1)))
 
     def test_every_method_accepts_every_mixed_scenario(self) -> None:
-        # Regressão: DWA e RL-RVO eram recusados nos cenários mistos.
+        # Regression: DWA and RL-RVO were refused in the mixed scenarios.
         for method in ("orca", "rvo", "vo", "avocado", "sorca", "nhorca", "dwa", "rlrvo"):
             command = "omni" if method in HOLONOMIC_METHODS else "diff"
             for scenario in MIXED_SCENARIOS:

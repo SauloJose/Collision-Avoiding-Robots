@@ -37,7 +37,7 @@ from src.bench.perception import (
 from src.gymnasium_env import IRSimGymEnv, default_reward_function
 from src.onboard_converter import conversion_counts, drive_kinematics
 
-# --- Códigos de Cores ANSI ---
+# --- ANSI color codes ---
 CLR_RESET = "\033[0m"
 CLR_BOLD = "\033[1m"
 CLR_CYAN = "\033[96m"
@@ -47,60 +47,60 @@ CLR_BLUE = "\033[94m"
 
 BENCHMARK_DIR = ROOT_DIR / "environments" / "benchmark"
 
-# Níveis de ruído do lidar disponíveis (sufixo do nome do cenário: <base>_<nível>).
+# Available LiDAR noise levels (suffix of the scenario name: <base>_<level>).
 NOISE_LEVELS = ("low", "medium", "high")
 _NOISE_SUFFIX_RE = re.compile(r"_(?:" + "|".join(NOISE_LEVELS) + r")$")
 
-# Aceita "envN", "H_envN", "NH_envN", "NO_envN", "NO_H_envN", "NO_NH_envN" (N em 1..6);
-# "C_env1" / "NO_C_env1" (cenário 1: todos círculos, cinemática mista, com / sem objetos);
-# "COR_env1" / "NO_COR_env1" (cenário 1: corredor do env3, cinemática e geometria mistas,
-# com / sem paredes);
-# "H_R<n>_env0" / "NH_R<n>_env0" (circular com objetos, n robôs, só omni / só diferencial) e
-# "NO_H_R<n>_env0" / "NO_NH_R<n>_env0" (o mesmo, sem objetos).
-# Todos opcionalmente seguidos de "_low", "_medium" ou "_high" (ex.: "NH_env5_high").
+# Accepts "envN", "H_envN", "NH_envN", "NO_envN", "NO_H_envN", "NO_NH_envN" (N from 1 to 6);
+# "C_env1" / "NO_C_env1" (scenario 1: all circles, mixed kinematics, with / without objects);
+# "COR_env1" / "NO_COR_env1" (scenario 1: corridor of env3, mixed kinematics and geometry,
+# with / without walls);
+# "H_R<n>_env0" / "NH_R<n>_env0" (circular with objects, n robots, only omni / only differential)
+# and "NO_H_R<n>_env0" / "NO_NH_R<n>_env0" (the same, without objects).
+# All of them optionally followed by "_low", "_medium", or "_high" (e.g. "NH_env5_high").
 SCENARIO_PATTERN = re.compile(
     r"^(?:"
-    r"(?:NO_)?(?:H_|NH_)?env([1-6])"  # grupo 1: família envN clássica
-    r"|(?:NO_)?(?:C|COR)_env(1)"  # grupo 2: cenário 1 (círculos mistos / corredor misto)
-    r"|(?:NO_)?(?:H_|NH_)R\d+_env(0)"  # grupo 3: circulares do cenário 0
+    r"(?:NO_)?(?:H_|NH_)?env([1-6])"  # group 1: classic envN family
+    r"|(?:NO_)?(?:C|COR)_env(1)"  # group 2: scenario 1 (mixed circles / mixed corridor)
+    r"|(?:NO_)?(?:H_|NH_)R\d+_env(0)"  # group 3: circular ones of scenario 0
     r")(?:_(?:" + "|".join(NOISE_LEVELS) + r"))?$"
 )
 
 
 def _env_number(match: re.Match[str]) -> int:
-    """Número do ambiente (0-6) de um nome que casou com SCENARIO_PATTERN."""
+    """Number of the environment (0-6) of a name that matched SCENARIO_PATTERN."""
     return int(next(g for g in match.groups() if g))
 
 
 def _noisy(base: str) -> tuple[str, ...]:
-    """Variantes com ruído de um cenário base: H_env5 -> H_env5_low/medium/high."""
+    """Variants with noise of a base scenario: H_env5 -> H_env5_low/medium/high."""
     return tuple(f"{base}_{level}" for level in NOISE_LEVELS)
 
 
-# Cenário 0: circular, robôs homogêneos, variando o nº de robôs (6, 8, 10, 14),
-# sem objetos (prefixo NO_) e com objetos.
-# Cenário 1: 14 robôs fixos em círculo (mesmos estados e metas); 3 tipos de heterogeneidade,
-# cada um com objetos e sem objetos (prefixo NO_). Os objetos são os mesmos do env1.
-#   (a) mesma cinemática, geometrias diferentes: H_env1 (só omni), NH_env1 (só diferencial);
-#   (b) mesma geometria (só círculos), cinemáticas diferentes: C_env1;
-#   (c) cinemáticas e geometrias diferentes: env1.
-# Sem objetos: NO_H_env1, NO_NH_env1, NO_C_env1, NO_env1.
-# Corredor (layout do env3, 8 robôs em 4 faixas frente a frente, cinemática e geometria
-# mistas; em cada faixa o par difere nas duas): COR_env1 (com paredes), NO_COR_env1 (sem).
+# Scenario 0: circular, homogeneous robots, varying the number of robots (6, 8, 10, 14),
+# without objects (NO_ prefix) and with objects.
+# Scenario 1: 14 fixed robots in a circle (same states and goals); 3 kinds of heterogeneity, each
+# one with objects and without objects (NO_ prefix). The objects are the ones of env1.
+#   (a) same kinematics, different geometries: H_env1 (only omni), NH_env1 (only differential);
+#   (b) same geometry (only circles), different kinematics: C_env1;
+#   (c) different kinematics and geometries: env1.
+# Without objects: NO_H_env1, NO_NH_env1, NO_C_env1, NO_env1.
+# Corridor (layout of env3, 8 robots in 4 lanes facing each other, mixed kinematics and geometry;
+# in each lane the pair differs in both): COR_env1 (with walls), NO_COR_env1 (without).
 ENV0_ROBOT_COUNTS = (6, 8, 10, 14)
 
 
 def _circular_env0(prefix: str) -> tuple[str, ...]:
-    """Cenário 0 de um tipo de cinemática ('H' ou 'NH'): sem objetos e com objetos."""
+    """Scenario 0 of one type of kinematics ('H' or 'NH'): without objects and with objects."""
     return (
         *(f"NO_{prefix}_R{n}_env0" for n in ENV0_ROBOT_COUNTS),
         *(f"{prefix}_R{n}_env0" for n in ENV0_ROBOT_COUNTS),
     )
 
 
-# Cenários de cinemática mista (variações (b) C_env1, (c) env1 e o corredor COR_env1, com e
-# sem objetos): valem para qualquer método e entram na lista padrão de todos eles, logo
-# são rodados tanto com --cenario 1 quanto numa rodada completa / --many-methods.
+# Scenarios with mixed kinematics (variations (b) C_env1, (c) env1, and the corridor COR_env1,
+# with and without objects): they are valid for any method and are in the default list of all of
+# them, so they run both with --environment 1 and in a full run / --many-methods.
 MIXED_SCENARIOS = ("NO_env1", "env1", "NO_C_env1", "C_env1", "NO_COR_env1", "COR_env1")
 
 DEFAULT_SCENARIOS = (
@@ -127,16 +127,16 @@ DEFAULT_SCENARIOS = (
 )
 HOLONOMIC_METHODS = {"orca", "rvo", "vo", "avocado"}
 NON_HOLONOMIC_METHODS = {"sorca", "nhorca", "dwa"}
-# Métodos baseados em redes neurais: só estes usam --device (CPU/GPU).
+# Methods based on neural networks: only these use --device (CPU/GPU).
 DRL_METHODS = {"hpstn", "rlrvo", "rlraw"}
-# Métodos que não usam LiDAR: o LiDAR não é desenhado no --render por padrão.
+# Methods that do not use LiDAR: the LiDAR is not drawn in --render by default.
 NO_LIDAR_METHODS = {"orca", "nhorca", "avocado", "rlrvo"}
-# Inferências descartadas antes de medir o tempo de decisão (aquecimento).
+# Inferences discarded before measuring the decision time (warm-up).
 WARMUP_STEPS = 5
 
-_SEED_MODULUS = 2**31 - 1  # mantém compatibilidade com numpy/IR-Sim
-# Deslocamento máximo (m) da partida de cada robô, sorteado a cada episódio. Sem ele, um
-# método determinístico repetiria o mesmo episódio N vezes.
+_SEED_MODULUS = 2**31 - 1  # keeps the compatibility with numpy/IR-Sim
+# Maximum displacement (m) of the start of each robot, drawn in each episode. Without it, a
+# deterministic method would repeat the same episode N times.
 DEFAULT_START_JITTER = 0.05
 
 
@@ -160,11 +160,11 @@ class BenchmarkConfig:
     stop_on_collision: bool = False
     device: str = "cpu"
     show_lidar: bool | None = None 
-    # --cenario N: usa os cenários do ambiente N adequados ao tipo do método.
-    cenarios: tuple[int, ...] | None = None
-    # Percepção ruidosa dos métodos de nível agente (não toca no env).
+    # --environment N: uses the scenarios of environment N that suit the type of the method.
+    environments: tuple[int, ...] | None = None
+    # Noisy perception of the agent-level methods (does not touch the env).
     perception: bool = True
-    perception_pos_std: float | None = None  # None -> padrão do nível do cenário
+    perception_pos_std: float | None = None  # None -> default of the level of the scenario
     perception_vel_alpha: float = DEFAULT_VEL_ALPHA
     start_jitter: float = DEFAULT_START_JITTER
 
@@ -173,11 +173,11 @@ class BenchmarkConfig:
         if self.show_lidar is None:
             self.show_lidar = self.method not in NO_LIDAR_METHODS
         explicit_scenarios = self.scenarios is not None
-        if self.cenarios is not None:
+        if self.environments is not None:
             if self.scenarios is not None:
-                raise ValueError("Use --cenario ou --scenarios, não os dois.")
-            self.cenarios = tuple(int(n) for n in self.cenarios)
-            self.scenarios = scenarios_for_cenarios(self.method, self.cenarios)
+                raise ValueError("Use --environment or --scenarios, not both.")
+            self.environments = tuple(int(n) for n in self.environments)
+            self.scenarios = scenarios_for_environments(self.method, self.environments)
         if self.scenarios is None:
             self.scenarios = default_scenarios_for_method(self.method)
         elif isinstance(self.scenarios, (str, Path)):
@@ -202,7 +202,7 @@ class BenchmarkConfig:
         ):
             raise ValueError("acceleration_limits must contain two positive finite values.")
 
-        # Valida cedo os parâmetros de percepção (levanta ValueError se inválidos).
+        # Validates the perception parameters early (raises ValueError if invalid).
         PerceptionConfig(
             pos_std=self.perception_pos_std or 0.0, vel_alpha=self.perception_vel_alpha
         )
@@ -210,21 +210,21 @@ class BenchmarkConfig:
             raise ValueError("start_jitter must be finite and nonnegative.")
 
         self._validate_device()
-        # Sufixo do dispositivo no nome dos resultados: CPU e GPU não se sobrescrevem.
+        # Device suffix in the name of the results: CPU and GPU do not overwrite each other.
         device_tag = "" if self.device == "cpu" else f"_{self.device.replace(':', '')}"
-        # Rodadas parciais/alteradas não sobrescrevem a rodada completa padrão.
+        # Partial/changed runs do not overwrite the default full run.
         run_tag = device_tag
-        if self.cenarios:
-            run_tag += "_cenario" + "-".join(str(n) for n in self.cenarios)
+        if self.environments:
+            run_tag += "_env" + "-".join(str(n) for n in self.environments)
         if self.perception_pos_std is not None:
             run_tag += f"_pstd{self.perception_pos_std:g}"
         if not self.perception:
-            run_tag += "_semperc"
+            run_tag += "_noperc"
         if self.start_jitter != DEFAULT_START_JITTER:
             run_tag += f"_jit{self.start_jitter:g}"
         if self.output_path is None:
             if explicit_scenarios:
-                run_tag += "_parcial"  # não sobrescreve a rodada completa
+                run_tag += "_partial"  # does not overwrite the full run
             self.output_path = Path(
                 f"output_dir/BENCHMARK/{self.method}/results_{self.method}{run_tag}.json"
             )
@@ -239,7 +239,7 @@ class BenchmarkConfig:
             self.output_path = output_path.with_name(f"{stem}{suffix}")
 
     def _validate_device(self) -> None:
-        """Normaliza e valida --device (falha cedo, sem fallback silencioso)."""
+        """Normalizes and validates --device (fails early, without a silent fallback)."""
         self.device = str(self.device).strip().lower()
         if self.device != "cpu" and not (
             self.device == "cuda"
@@ -250,18 +250,18 @@ class BenchmarkConfig:
             return
         if self.method not in DRL_METHODS:
             raise ValueError(
-                f"--device {self.device} só se aplica aos métodos DRL "
-                f"({', '.join(sorted(DRL_METHODS))}); '{self.method}' roda sempre em CPU."
+                f"--device {self.device} only applies to the DRL methods "
+                f"({', '.join(sorted(DRL_METHODS))}); '{self.method}' always runs on the CPU."
             )
-        import torch  # carregado só quando GPU é pedida
+        import torch  # loaded only when the GPU is requested
 
         if not torch.cuda.is_available():
             raise ValueError(
-                f"--device {self.device} solicitado, mas CUDA não está disponível."
+                f"--device {self.device} was requested, but CUDA is not available."
             )
         if ":" in self.device and int(self.device.split(":")[1]) >= torch.cuda.device_count():
             raise ValueError(
-                f"{self.device} inexistente: há {torch.cuda.device_count()} GPU(s) visível(is)."
+                f"{self.device} does not exist: {torch.cuda.device_count()} GPU(s) visible."
             )
 
 
@@ -289,7 +289,7 @@ class _ProgressBar:
 
     def start(self) -> None:
         self.started = True
-        self._render("iniciando")
+        self._render("starting")
 
     def advance(self, scenario: str, episode: int) -> None:
         self.completed += 1
@@ -344,18 +344,18 @@ def default_scenarios_for_method(method: str) -> tuple[str, ...]:
     return DEFAULT_SCENARIOS
 
 
-def scenarios_for_cenarios(method: str, cenarios: tuple[int, ...]) -> tuple[str, ...]:
-    """Cenários do(s) ambiente(s) N que valem para o tipo do método.
+def scenarios_for_environments(method: str, environments: tuple[int, ...]) -> tuple[str, ...]:
+    """Scenarios of environment(s) N that are valid for the type of the method.
 
-    Parte da lista padrão do método (holonômico: NO_env2/H_envN...; diferencial e
-    DRL: NO_NH_env2/NH_envN...), então o tipo de cinemática é respeitado e as
-    variantes _low/_medium/_high entram juntas. Os cenários de cinemática mista do
-    cenário 1 (env1, C_env1, COR_env1 e os NO_) já fazem parte dessa lista, então
-    --cenario 1 e uma rodada completa escolhem exatamente os mesmos cenários do env1.
+    Starts from the default list of the method (holonomic: NO_env2/H_envN...; differential and
+    DRL: NO_NH_env2/NH_envN...), so the type of kinematics is respected and the
+    _low/_medium/_high variants come along. The mixed-kinematics scenarios of scenario 1 (env1,
+    C_env1, COR_env1, and the NO_ ones) are already part of that list, so --environment 1 and a
+    full run choose exactly the same env1 scenarios.
     """
     pool = default_scenarios_for_method(method)
     selected: list[str] = []
-    for n in cenarios:
+    for n in environments:
         matches = [
             s
             for s in pool
@@ -364,19 +364,19 @@ def scenarios_for_cenarios(method: str, cenarios: tuple[int, ...]) -> tuple[str,
         if not matches:
             available = sorted({_env_number(m) for s in pool if (m := SCENARIO_PATTERN.fullmatch(s))})
             raise ValueError(
-                f"O método '{method}' não tem cenários do ambiente {n} na lista padrão "
-                f"(disponíveis: {available}). Use --scenarios para escolher o YAML."
+                f"Method '{method}' has no scenarios of environment {n} in its default list "
+                f"(available: {available}). Use --scenarios to choose the YAML."
             )
         selected.extend(matches)
     return tuple(dict.fromkeys(selected))
 
 
 def _command_kinematics(method: str, environment_path: Path) -> str | None:
-    """Cinemática dos comandos num YAML que mistura robôs omni e diff; None nos demais.
+    """Kinematics of the commands in a YAML that mixes omni and diff robots; None in the others.
 
-    Nos mistos (cenário 1 e env6), os robôs da outra cinemática recebem um conversor de bordo
-    (src/onboard_converter.py). Fora deles nada muda: um método que não aceita a
-    cinemática do cenário continua sendo recusado.
+    In the mixed ones (scenario 1 and env6), the robots of the other kinematics get an onboard
+    converter (src/onboard_converter.py). Outside them nothing changes: a method that does not
+    accept the kinematics of the scenario is still refused.
     """
     robots = yaml.safe_load(environment_path.read_text(encoding="utf-8-sig"))["robot"]
     robots = robots if isinstance(robots, list) else [robots]
@@ -390,15 +390,14 @@ def _command_kinematics(method: str, environment_path: Path) -> str | None:
 
 
 def _scenario_first_seed(base_seed: int, scenario: str) -> int:
-    """Deriva uma seed determinística a partir do nome do cenário.
+    """Derives a deterministic seed from the name of the scenario.
 
-    Assim, rodar `--scenarios env3` ou `--scenarios env2 env3` produz as
-    mesmas seeds para o `env3` — o resultado de um cenário não depende
-    da posição dele na lista de entrada.
+    Thus, running `--scenarios env3` or `--scenarios env2 env3` produces the same seeds for
+    `env3`: the result of a scenario does not depend on its position in the input list.
 
-    O sufixo de ruído (_low/_medium/_high) é ignorado: as três variantes de um
-    mesmo cenário usam a mesma sequência de seeds, o que permite comparar os
-    níveis de ruído de forma pareada. Cenários sem sufixo mantêm as seeds de antes.
+    The noise suffix (_low/_medium/_high) is ignored: the three variants of a scenario use the
+    same sequence of seeds, which allows a paired comparison of the noise levels. Scenarios
+    without a suffix keep the previous seeds.
     """
     base_name = _NOISE_SUFFIX_RE.sub("", scenario)
     digest = hashlib.blake2b(base_name.encode("utf-8"), digest_size=4).digest()
@@ -407,47 +406,47 @@ def _scenario_first_seed(base_seed: int, scenario: str) -> int:
 
 
 def _stat(data: dict[str, Any], key: str) -> tuple[float | None, float | None]:
-    """(média, dp) de uma métrica já agregada por `summarize_episodes`.
+    """(mean, std) of a metric already aggregated by `summarize_episodes`.
 
-    Fonte única de verdade: tabela, JSON e CSV usam os mesmos números.
+    Single source of truth: table, JSON, and CSV use the same numbers.
     """
     stat = data.get(key) or {}
     return stat.get("mean"), stat.get("std")
 
 
 def _fmt_pm(data: dict[str, Any], key: str, unit: str = "") -> str:
-    """'média ± dp [unidade]' (dp na mesma unidade da média) ou 'N/D'."""
+    """'mean ± std [unit]' (std in the same unit as the mean) or 'N/A'."""
     mean, std = _stat(data, key)
     if mean is None:
-        return "N/D"
+        return "N/A"
     suffix = f" {unit}" if unit else ""
     return f"{mean:.2f} ± {(std or 0.0):.2f}{suffix}"
 
 
 def _fmt_pct(fraction: Any) -> str:
-    """Taxa (fração 0-1) -> percentual com 1 casa, sem dp. 'N/D' se ausente."""
+    """Rate (fraction 0-1) -> percentage with 1 decimal place, without std. 'N/A' if absent."""
     if fraction is None:
-        return "N/D"
+        return "N/A"
     return f"{float(fraction) * 100.0:.1f}"
 
 
 def _pct(fraction: Any) -> float | None:
-    """Fração 0-1 -> percentual (para o CSV)."""
+    """Fraction 0-1 -> percentage (for the CSV)."""
     return None if fraction is None else float(fraction) * 100.0
 
 
 def _fmt_optional_ms(value: Any) -> str:
-    """Formata um valor opcional em ms (usado para mediana/p95, que podem ser None)."""
+    """Formats an optional value in ms (used for median/p95, which may be None)."""
     if value is None:
-        return "N/D"
+        return "N/A"
     try:
         return f"{float(value):.2f}"
     except (TypeError, ValueError):
-        return "N/D"
+        return "N/A"
 
 
 def _robot_count(metrics: dict[str, Any], episodes: list[dict[str, Any]]) -> int:
-    """Fallback unificado de contagem de robôs (antes divergia entre tabela e CSV)."""
+    """Unified fallback of the robot count (table and CSV used to differ)."""
     count = metrics.get("robot_count")
     if count is not None:
         return int(count)
@@ -457,12 +456,12 @@ def _robot_count(metrics: dict[str, Any], episodes: list[dict[str, Any]]) -> int
 
 
 def _adapted_kind(method: str) -> str:
-    """Robôs que recebem conversor: diff nos métodos holonômicos, omni nos demais."""
+    """Robots that get a converter: diff in holonomic methods, omni in the others."""
     return "diff" if str(method).lower() in HOLONOMIC_METHODS else "omni"
 
 
 def _native_violation_rate(data: dict[str, Any], method: str) -> float | None:
-    """VC só dos robôs sem conversor de bordo (comandados na própria cinemática)."""
+    """VC only of the robots without an onboard converter (commanded in their own kinematics)."""
     kinds = list(data.get("robot_kinematics") or [])
     adapted = _adapted_kind(method)
     native_ids = [i for i, k in enumerate(kinds) if k != adapted]
@@ -477,11 +476,12 @@ def _native_violation_rate(data: dict[str, Any], method: str) -> float | None:
 
 
 def _kinematic_violation_lines(data: dict[str, Any], method: str) -> list[str]:
-    """Linhas do relatório com as violações cinemáticas (contagem, taxa e quebra por cinemática).
+    """Lines of the report with the kinematic violations (count, rate, and split by kinematics).
 
-    Violação = comando fora de vel_min/vel_max ou acima do limite de aceleração, medido por
-    robô e por decisão (ver MetricCollector.record_commands). Em cenário de cinemática mista,
-    detalha por tipo de robô e marca qual deles recebe o comando por um conversor de bordo.
+    Violation = command outside vel_min/vel_max or above the acceleration limit, measured per
+    robot and per decision (see MetricCollector.record_commands). In a scenario with mixed
+    kinematics, it details by type of robot and marks which one gets its command through an
+    onboard converter.
     """
     episodes = data.get("episode_results") or []
     n_eps = int(data.get("episodes", len(episodes)))
@@ -490,8 +490,8 @@ def _kinematic_violation_lines(data: dict[str, Any], method: str) -> list[str]:
     decisions = sum(int(ep.get("decision_count", 0)) for ep in episodes)
     per_episode = total / n_eps if n_eps else 0.0
     lines = [
-        f"  • Violações Cinemáticas:      {total} em {decisions} decisões "
-        f"({kin_rate * 100:.2f}%; {per_episode:.1f} por episódio)"
+        f"  • Kinematic Violations:       {total} in {decisions} decisions "
+        f"({kin_rate * 100:.2f}%; {per_episode:.1f} per episode)"
     ]
 
     kinds = list(data.get("robot_kinematics") or [])
@@ -513,41 +513,41 @@ def _kinematic_violation_lines(data: dict[str, Any], method: str) -> list[str]:
         ids = [i for i, k in enumerate(kinds) if k == kind]
         violations, decision_total = robot_totals(ids)
         rate = 100.0 * violations / decision_total if decision_total else 0.0
-        tag = "convertido" if data.get("kinematic_adapter") and kind == adapted_kind else "nativo"
+        tag = "converted" if data.get("kinematic_adapter") and kind == adapted_kind else "native"
         lines.append(
-            f"      - robôs {kind} ({tag}): {violations} em {decision_total} decisões ({rate:.2f}%)"
+            f"      - {kind} robots ({tag}): {violations} in {decision_total} decisions ({rate:.2f}%)"
         )
     per_robot = " ".join(
         f"r{i}[{kinds[i]}]={robot_totals([i])[0]}" for i in range(len(kinds))
     )
-    lines.append(f"      - por robô (soma dos {n_eps} episódios): {per_robot}")
+    lines.append(f"      - per robot (sum of the {n_eps} episodes): {per_robot}")
     if data.get("kinematic_adapter"):
         native = data.get("kinematic_violation_rate_native")
-        native_txt = "N/D" if native is None else f"{native * 100:.2f}%"
+        native_txt = "N/A" if native is None else f"{native * 100:.2f}%"
         lines.append(
-            f"      - conversor de bordo: VC só dos nativos = {native_txt} | "
-            f"comandos convertidos que precisaram ser reduzidos = "
+            f"      - onboard converter: VC of the native robots only = {native_txt} | "
+            f"converted commands that had to be reduced = "
             f"{float(data.get('adapter_saturation_rate') or 0.0) * 100:.2f}%"
         )
     return lines
 
 
 def format_summary_table(summary: BenchmarkSummary) -> str:
-    """Tabela resumida + detalhamento por cenário.
+    """Summary table + details per scenario.
 
-    * Taxas (sucesso, congelamento, violação cinemática): em %, sem desvio-padrão.
-    * Demais métricas: média ± desvio-padrão entre episódios.
-    * Colisões: por episódio (eventos de contato únicos).
+    * Rates (success, freeze, kinematic violation): in %, without standard deviation.
+    * Other metrics: mean ± standard deviation between episodes.
+    * Collisions: per episode (unique contact events).
     """
     columns = (
-        ("Sucesso Ep. (%)", lambda d: _fmt_pct(d.get("success_rate"))),
-        ("Sucesso Ind. (%)", lambda d: _fmt_pct(d.get("individual_success_rate"))),
-        ("Col./Episódio", lambda d: _fmt_pm(d, "collisions_total")),
-        ("Tempo Médio (s)", lambda d: _fmt_pm(d, "arrival_time")),
-        ("Clearance Mín. (m)", lambda d: _fmt_pm(d, "min_clearance_system")),
-        ("Vel. Robô (m/s)", lambda d: _fmt_pm(d, "speed")),
+        ("Ep. Success (%)", lambda d: _fmt_pct(d.get("success_rate"))),
+        ("Ind. Success (%)", lambda d: _fmt_pct(d.get("individual_success_rate"))),
+        ("Col./Episode", lambda d: _fmt_pm(d, "collisions_total")),
+        ("Mean Time (s)", lambda d: _fmt_pm(d, "arrival_time")),
+        ("Min. Clearance (m)", lambda d: _fmt_pm(d, "min_clearance_system")),
+        ("Robot Speed (m/s)", lambda d: _fmt_pm(d, "speed")),
     )
-    headers = ("Cenário", "Robôs", "Episódios", *(col[0] for col in columns))
+    headers = ("Scenario", "Robots", "Episodes", *(col[0] for col in columns))
     rows = []
     device_label = str(summary.config.get("device", "cpu")).upper()
 
@@ -570,7 +570,7 @@ def format_summary_table(summary: BenchmarkSummary) -> str:
     time_str = f"{minutes}m {seconds:.2f}s" if minutes > 0 else f"{seconds:.2f}s"
 
     output_lines = [
-        f"\n{CLR_BOLD}{CLR_BLUE}=== RESUMO DO BENCHMARK — Método: {summary.method.upper()} | Dispositivo: {device_label} | Tempo Total: {time_str} ==={CLR_RESET}",
+        f"\n{CLR_BOLD}{CLR_BLUE}=== BENCHMARK SUMMARY — Method: {summary.method.upper()} | Device: {device_label} | Total Time: {time_str} ==={CLR_RESET}",
         separator,
         format_row(headers),
         separator,
@@ -579,8 +579,8 @@ def format_summary_table(summary: BenchmarkSummary) -> str:
     ]
 
     output_lines.append(
-        f"\n{CLR_BOLD}{CLR_YELLOW}=== DETALHAMENTO COMPLETO POR CENÁRIO "
-        f"(taxas em %; demais: média ± desvio-padrão entre episódios) ==={CLR_RESET}"
+        f"\n{CLR_BOLD}{CLR_YELLOW}=== FULL DETAILS PER SCENARIO "
+        f"(rates in %; others: mean ± standard deviation between episodes) ==={CLR_RESET}"
     )
 
     for scenario, data in summary.scenarios.items():
@@ -599,47 +599,47 @@ def format_summary_table(summary: BenchmarkSummary) -> str:
         p95_ms = _fmt_optional_ms(decision.get("p95"))
 
         output_lines.append(
-            f"\n{CLR_BOLD}{CLR_CYAN}▶ Cenário: {scenario}{CLR_RESET} "
-            f"(Robôs: {robot_count} | Repetições N: {n_eps})"
+            f"\n{CLR_BOLD}{CLR_CYAN}▶ Scenario: {scenario}{CLR_RESET} "
+            f"(Robots: {robot_count} | Repetitions N: {n_eps})"
         )
         output_lines.append(
-            f"  • Sucesso do Episódio:        {success_rate * 100:.1f}% "
-            f"({round(success_rate * n_eps)}/{n_eps} episódios)"
+            f"  • Episode Success:            {success_rate * 100:.1f}% "
+            f"({round(success_rate * n_eps)}/{n_eps} episodes)"
         )
         output_lines.append(
-            f"  • Sucesso Individual:         {ind_rate * 100:.1f}% "
-            f"(em média {mean_succ_robots:.2f} de {robot_count} robôs por episódio)"
+            f"  • Individual Success:         {ind_rate * 100:.1f}% "
+            f"(on average {mean_succ_robots:.2f} of {robot_count} robots per episode)"
         )
         output_lines.append(
-            f"  • Episódios com Congelamento: {freeze_rate * 100:.1f}%"
+            f"  • Episodes with Freezing:     {freeze_rate * 100:.1f}%"
         )
         output_lines.append(
-            f"  • Colisões por Episódio:      {_fmt_pm(data, 'collisions_total')} "
-            f"(Entre Robôs: {float(data.get('mean_collisions_robot') or 0.0):.2f} | "
-            f"Estáticas: {float(data.get('mean_collisions_static') or 0.0):.2f} | "
-            f"Dinâmicas: {float(data.get('mean_collisions_dynamic') or 0.0):.2f})"
+            f"  • Collisions per Episode:     {_fmt_pm(data, 'collisions_total')} "
+            f"(Between Robots: {float(data.get('mean_collisions_robot') or 0.0):.2f} | "
+            f"Static: {float(data.get('mean_collisions_static') or 0.0):.2f} | "
+            f"Dynamic: {float(data.get('mean_collisions_dynamic') or 0.0):.2f})"
         )
         output_lines.append(
-            f"  • Tempo Médio de Chegada:     {_fmt_pm(data, 'arrival_time', 's')}"
+            f"  • Mean Arrival Time:          {_fmt_pm(data, 'arrival_time', 's')}"
         )
         output_lines.append(
-            f"  • Tempo de Conclusão (Make):  {_fmt_pm(data, 'time_to_completion', 's')}"
+            f"  • Completion Time (Makespan): {_fmt_pm(data, 'time_to_completion', 's')}"
         )
         output_lines.append(
-            f"  • Distância Média por Robô:   {_fmt_pm(data, 'distance_per_robot', 'm')}"
+            f"  • Mean Distance per Robot:    {_fmt_pm(data, 'distance_per_robot', 'm')}"
         )
         output_lines.append(
-            f"  • Velocidade Média do Robô:   {_fmt_pm(data, 'speed', 'm/s')}"
+            f"  • Mean Robot Speed:           {_fmt_pm(data, 'speed', 'm/s')}"
         )
         output_lines.append(
-            f"  • Clearance Mínimo Sistema:   {_fmt_pm(data, 'min_clearance_system', 'm')}"
+            f"  • Minimum System Clearance:   {_fmt_pm(data, 'min_clearance_system', 'm')}"
         )
         output_lines.append(
-            f"  • Tempo Congelamento/Robô:    {_fmt_pm(data, 'freeze_time_per_robot', 's')}"
+            f"  • Freeze Time per Robot:      {_fmt_pm(data, 'freeze_time_per_robot', 's')}"
         )
         output_lines.extend(_kinematic_violation_lines(data, summary.method))
         output_lines.append(
-            f"  • Tempo de Decisão ({device_label}):  Mediana = {median_ms} ms | "
+            f"  • Decision Time ({device_label}):        Median = {median_ms} ms | "
             f"P95 = {p95_ms} ms"
         )
 
@@ -647,9 +647,9 @@ def format_summary_table(summary: BenchmarkSummary) -> str:
 
 
 def export_to_csv(summary: BenchmarkSummary, output_json_path: Path) -> None:
-    """Gera os CSVs (resumo por cenário e completo por episódio).
+    """Generates the CSVs (summary per scenario and full per episode).
 
-    Taxas saem em % (colunas *_pct); métricas contínuas saem com *_mean e *_std.
+    Rates are in % (*_pct columns); continuous metrics have *_mean and *_std.
     """
     stem = output_json_path.stem
     if f"_{summary.method}" not in f"_{stem.lower()}":
@@ -657,7 +657,7 @@ def export_to_csv(summary: BenchmarkSummary, output_json_path: Path) -> None:
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     base_path = output_json_path.parent / stem
 
-    scenario_csv = base_path.with_name(f"{base_path.name}_resumo_{timestamp}.csv")
+    scenario_csv = base_path.with_name(f"{base_path.name}_summary_{timestamp}.csv")
     scen_fields = [
         "scenario", "episodes", "robot_count",
         "success_rate_pct", "individual_success_rate_pct", "successful_robots_mean",
@@ -672,7 +672,7 @@ def export_to_csv(summary: BenchmarkSummary, output_json_path: Path) -> None:
         "freeze_time_per_robot_mean", "freeze_time_per_robot_std",
         "kinematic_violation_rate_pct", "kinematic_violation_rate_native_pct",
         "adapter_saturation_rate_pct", "decision_median_ms", "decision_p95_ms",
-        "total_time",                      # <-- novo
+        "total_time",                      # <-- new
     ]
     with open(scenario_csv, "w", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, fieldnames=scen_fields)
@@ -718,10 +718,10 @@ def export_to_csv(summary: BenchmarkSummary, output_json_path: Path) -> None:
                 "adapter_saturation_rate_pct": _pct(data.get("adapter_saturation_rate")),
                 "decision_median_ms": decision.get("median"),
                 "decision_p95_ms": decision.get("p95"),
-                "total_time": summary.total_time,   # <-- novo
+                "total_time": summary.total_time,   # <-- new
             })
 
-    episodes_csv = base_path.with_name(f"{base_path.name}_completo_{timestamp}.csv")
+    episodes_csv = base_path.with_name(f"{base_path.name}_episodes_{timestamp}.csv")
     ep_fields = [
         "scenario", "seed", "steps", "duration", "success",
         "successful_robots", "individual_success_rate_pct", "freeze_incident",
@@ -762,14 +762,14 @@ def export_to_csv(summary: BenchmarkSummary, output_json_path: Path) -> None:
 
 
 def _sync_device(device: str) -> None:
-    """Espera a GPU terminar (chamadas CUDA são assíncronas); no-op em CPU."""
+    """Waits for the GPU to finish (CUDA calls are asynchronous); no-op on CPU."""
     if device.startswith("cuda"):
         import torch
 
         torch.cuda.synchronize(torch.device(device))
 
 def _set_lidar_visibility(env: IRSimGymEnv, show: bool) -> None:
-    """Liga/desliga só o DESENHO do LiDAR; a leitura do sensor continua ativa."""
+    """Turns only the DRAWING of the LiDAR on/off; the sensor reading stays active."""
     for robot in getattr(env.sim, "robot_list", []):
         if hasattr(robot, "show_sensor"):
             robot.show_sensor = show
@@ -798,16 +798,16 @@ class BenchmarkRunner:
     def __init__(self, config: BenchmarkConfig) -> None:
         self.config = config
         self.episodes: list[EpisodeMetrics] = []
-        # Cache do HPSTN: carregado uma única vez por execução (antes era por cenário).
+        # HPSTN cache: loaded only once per execution (it used to be per scenario).
         self._hpstn_policy = None
         self._hpstn_observation_adapter = None
         self._hpstn_reward_function = None
-        # Cache do RL-RAW: política + adaptador de observação (uma vez por execução).
+        # RL-RAW cache: policy + observation adapter (once per execution).
         self._rlraw_policy = None
         self._rlraw_observation_adapter = None
-        # Cenários mistos: (comandos convertidos, reduzidos) somados entre os episódios.
+        # Mixed scenarios: (converted commands, reduced ones) summed over the episodes.
         self._conversions: dict[str, tuple[int, int]] = {}
-        # Cinemática real (a do YAML) de cada robô, por cenário.
+        # Real kinematics (the one of the YAML) of each robot, per scenario.
         self._scenario_kinematics: dict[str, list[str]] = {}
 
     # ---------- HPSTN caching ----------
@@ -891,7 +891,7 @@ class BenchmarkRunner:
         finally:
             progress.finish()
 
-    # ---------- resultados ----------
+    # ---------- results ----------
     def _output_path(self) -> Path | None:
         if self.config.output_path is None:
             return None
@@ -900,12 +900,12 @@ class BenchmarkRunner:
 
     @staticmethod
     def _partial_path(output_path: Path) -> Path:
-        return output_path.with_name(f"{output_path.stem}.incompleto.json")
+        return output_path.with_name(f"{output_path.stem}.incomplete.json")
 
     def _save_partial(self, summary: BenchmarkSummary) -> None:
-        """Grava o que já terminou: uma rodada interrompida não perde os cenários prontos.
+        """Saves what is finished: an interrupted run does not lose the scenarios that are ready.
 
-        O arquivo final só é escrito (e o incompleto, apagado) quando a rodada termina.
+        The final file is only written (and the incomplete one deleted) when the run ends.
         """
         output_path = self._output_path()
         if output_path is not None:
@@ -966,7 +966,7 @@ class BenchmarkRunner:
         environment_path: Path,
         progress: _ProgressBar,
     ) -> list[EpisodeMetrics]:
-        # Seed determinística por cenário (não depende de posição).
+        # Deterministic seed per scenario (does not depend on its position).
         first_seed = _scenario_first_seed(self.config.seed, scenario)
 
         nn_policy = None
@@ -1032,8 +1032,8 @@ class BenchmarkRunner:
                     set_episode_seed(seed)
                 controller.reset()
                 if episode_index == 0 and self.config.method in DRL_METHODS:
-                    # Aquecimento (CPU e GPU): inferências descartadas, fora da
-                    # medição. Não chama env.step, então não altera a simulação.
+                    # Warm-up (CPU and GPU): discarded inferences, outside the
+                    # measurement. It does not call env.step, so it does not change the simulation.
                     for _ in range(WARMUP_STEPS):
                         controller.act(env.sim, observation)
                     _sync_device(self.config.device)
@@ -1088,7 +1088,7 @@ def resolve_scenario(scenario: str | Path) -> Path:
         match = SCENARIO_PATTERN.fullmatch(str(candidate))
         if match:
             # [NO_]envN / [NO_]H_envN / [NO_]NH_envN / [NO_]C_env1 / [NO_]COR_env1 / [NO_]H_R<n>_env0 / [NO_]NH_R<n>_env0 (+ _low/_medium/_high)
-            # -> cenario<N>/<nome>.yaml  (os R<n>_env0 ficam em cenario0)
+            # -> cenario<N>/<name>.yaml  (the R<n>_env0 ones are in cenario0)
             candidate = (
                 BENCHMARK_DIR
                 / f"cenario{_env_number(match)}"
@@ -1111,14 +1111,14 @@ def _parse_args() -> list[BenchmarkConfig]:
         "--method",
         choices=available_methods(),
         default=None,
-        help="Executa o benchmark para um único método (default: hpstn).",
+        help="Run the benchmark for a single method (default: hpstn).",
     )
     method_group.add_argument(
         "--many-methods",
         nargs="+",
         choices=available_methods(),
         default=None,
-        help="Executa o benchmark em sequência para múltiplos métodos (ex.: --many-methods rlrvo nhorca dwa).",
+        help="Run the benchmark for several methods in sequence (e.g. --many-methods rlrvo nhorca dwa).",
     )
     parser.add_argument(
         "--scenarios",
@@ -1129,7 +1129,7 @@ def _parse_args() -> list[BenchmarkConfig]:
             "NO_H_env1, NO_NH_env1, "
             "H_R6/8/10/14_env0, NH_R6/8/10/14_env0, NO_H_R6/8/10/14_env0, "
             "NO_NH_R6/8/10/14_env0, H_env2..H_env5, NH_env2..NH_env5, "
-            "NO_env2, NO_NH_env2, env6; variantes com ruído de lidar: "
+            "NO_env2, NO_NH_env2, env6; variants with lidar noise: "
             "H_env5_low/_medium/_high, NH_env5_low/_medium/_high) or YAML paths."
         ),
     )
@@ -1138,8 +1138,8 @@ def _parse_args() -> list[BenchmarkConfig]:
         action=argparse.BooleanOptionalAction,
         default=None,
         help=(
-            "Desenha o LiDAR no --render. Padrão: desligado para orca, nhorca, "
-            "avocado e rlrvo; ligado para os demais métodos."
+            "Draw the LiDAR in --render. Default: off for orca, nhorca, avocado, and "
+            "rlrvo; on for the other methods."
         ),
     )
     parser.add_argument(
@@ -1166,36 +1166,38 @@ def _parse_args() -> list[BenchmarkConfig]:
         "--device",
         default="cpu",
         help=(
-            "Dispositivo dos modelos DRL (hpstn, rlrvo, rlraw): cpu, cuda ou cuda:N \n"
+            "Device of the DRL models (hpstn, rlrvo, rlraw): cpu, cuda, or cuda:N "
             "(default: cpu)."
         ),
     )
     parser.add_argument(
         "--output", type=Path, default=None,
-        help="Caminho personalizado para os arquivos de saída.",
+        help="Custom path for the output files.",
     )
     parser.add_argument(
         "--stop-on-collision",
         action="store_true",
         help=(
-            "Encerra o episódio na primeira colisão. Se omitido, roda até "
-            "a conclusão ou steps>maximo."
+            "End the episode at the first collision. If omitted, it runs until completion "
+            "or until the maximum number of steps."
         ),
     )
     parser.add_argument(
+        "--environment",
         "--cenario",
+        dest="environments",
         type=int,
         nargs="+",
         choices=range(0, 7),
         metavar="N",
         default=None,
         help=(
-            "Roda só os cenários do ambiente N (0-6), escolhendo as variantes certas "
-            "para o tipo do método (holonômico/diferencial), incluindo _low/_medium/_high. "
-            "No ambiente 1: H_env1 (holonômicos) ou NH_env1 (diferencial/DRL), mais C_env1, "
-            "env1 e COR_env1, cada um com e sem objetos (NO_). A rodada padrão (sem "
-            "--cenario/--scenarios, inclusive com --many-methods) já inclui todos eles. "
-            "Exclusivo com --scenarios."
+            "Run only the scenarios of environment N (0-6), choosing the right variants for "
+            "the type of the method (holonomic/differential), including _low/_medium/_high. "
+            "In environment 1: H_env1 (holonomic) or NH_env1 (differential/DRL), plus C_env1, "
+            "env1, and COR_env1, each one with and without objects (NO_). The default run "
+            "(without --environment/--scenarios, also with --many-methods) already includes "
+            "all of them. Cannot be used with --scenarios. --cenario is the former name."
         ),
     )
     parser.add_argument(
@@ -1203,37 +1205,37 @@ def _parse_args() -> list[BenchmarkConfig]:
         choices=("auto", "off"),
         default="auto",
         help=(
-            "Percepção ruidosa dos métodos de nível agente. 'auto' (default): o desvio "
-            "vem do nível do cenário (_low/_medium/_high; sem sufixo = sem ruído). "
-            "'off': estado verdadeiro."
+            "Noisy perception of the agent-level methods. 'auto' (default): the deviation "
+            "comes from the level of the scenario (_low/_medium/_high; no suffix = no noise). "
+            "'off': true state."
         ),
     )
     parser.add_argument(
         "--perception-pos-std",
         type=float,
         default=None,
-        help="Desvio-padrão (m) da posição percebida; vale para TODOS os cenários e "
-        "substitui o padrão do nível.",
+        help="Standard deviation (m) of the perceived position; applies to ALL scenarios and "
+        "replaces the default of the level.",
     )
     parser.add_argument(
         "--perception-vel-alpha",
         type=float,
         default=DEFAULT_VEL_ALPHA,
-        help="Filtro exponencial da velocidade estimada (0<a<=1; 1 = sem filtro).",
+        help="Exponential filter of the estimated velocity (0<a<=1; 1 = no filter).",
     )
     parser.add_argument(
         "--start-jitter",
         type=float,
         default=DEFAULT_START_JITTER,
         help=(
-            "Deslocamento máximo (m) da partida de cada robô, sorteado pela seed do episódio "
-            f"e igual para todos os métodos (default: {DEFAULT_START_JITTER}; 0 desliga)."
+            "Maximum displacement (m) of the start of each robot, drawn from the episode seed and "
+            f"equal for every method (default: {DEFAULT_START_JITTER}; 0 turns it off)."
         ),
     )
     args = parser.parse_args()
 
     raw_methods = args.many_methods if args.many_methods else [args.method or "hpstn"]
-    # Remove duplicatas preservando a ordem informada na CLI
+    # Removes duplicates, keeping the order given on the command line
     methods = list(dict.fromkeys(raw_methods))
 
     configs: list[BenchmarkConfig] = []
@@ -1259,7 +1261,7 @@ def _parse_args() -> list[BenchmarkConfig]:
                     device=args.device,
                     output_path=args.output,
                     stop_on_collision=args.stop_on_collision,
-                    cenarios=tuple(args.cenario) if args.cenario else None,
+                    environments=tuple(args.environments) if args.environments else None,
                     perception=args.perception == "auto",
                     perception_pos_std=args.perception_pos_std,
                     perception_vel_alpha=args.perception_vel_alpha,
@@ -1279,7 +1281,7 @@ def main() -> None:
     for idx, config in enumerate(configs, start=1):
         if total_methods > 1:
             print(
-                f"\n{CLR_BOLD}{CLR_CYAN}>>> [{idx}/{total_methods}] Iniciando método: "
+                f"\n{CLR_BOLD}{CLR_CYAN}>>> [{idx}/{total_methods}] Starting method: "
                 f"{config.method.upper()}{CLR_RESET}"
             )
         summary = BenchmarkRunner(config).run()

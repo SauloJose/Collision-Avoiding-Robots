@@ -1,7 +1,7 @@
-"""Linha de comando comum aos ``projects/*/entry.py`` dos planejadores geométricos.
+"""Command line shared by the ``projects/*/entry.py`` of the geometric planners.
 
-O planejador é o do benchmark (``src/bench/controllers.py``), com os mesmos valores padrão; as
-opções da linha de comando só trocam os parâmetros que forem informados.
+The planner is the one of the benchmark (``src/bench/controllers.py``), with the same default
+values; the command-line options only replace the parameters that are given.
 """
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ from src.gymnasium_env import IRSimGymEnv
 from src.gymnasium_runner import StepCallback, run_gymnasium_policy
 from src.world_utils import add_environment_arguments, selected_world_path
 
-# (opção, parâmetro do construtor do planejador, tipo, ajuda)
+# (option, parameter of the planner constructor, type, help)
 Option = tuple[str, str, Callable[[str], Any], str]
 
 
@@ -88,7 +88,7 @@ def run_planner(
     after_step: Callable[[np.ndarray], StepCallback] | None = None,
     **_: Any,
 ) -> None:
-    """Roda um episódio. ``after_step`` recebe os comandos e devolve o callback de desenho."""
+    """Runs one episode. ``after_step`` receives the commands and returns the drawing callback."""
     environment_path = selected_world_path(
         args,
         default_world=default_world,

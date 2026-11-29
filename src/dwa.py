@@ -1,27 +1,27 @@
-"""DWA (Dynamic Window Approach), Fox, Burgard e Thrun, 1997.
+"""DWA (Dynamic Window Approach), Fox, Burgard, and Thrun, 1997.
 
-A cada passo o robô escolhe [v, w] em três reduções do espaço de velocidades (seção 4.1):
+At each step the robot chooses [v, w] in three reductions of the velocity space (section 4.1):
 
-  V_s: trajetórias circulares com v e w dentro dos limites do robô;
-  V_a: velocidades admissíveis, das quais dá para parar antes do obstáculo mais próximo na
-       própria curva: v <= sqrt(2 dist v_b) e |w| <= sqrt(2 dist w_b) (Eq. 14);
-  V_d: a janela dinâmica, alcançável em um passo com as acelerações do robô (Eq. 15);
+  V_s: circular trajectories with v and w inside the limits of the robot;
+  V_a: admissible velocities, from which it can stop before the nearest obstacle on the curvature
+       itself: v <= sqrt(2 dist v_b) and |w| <= sqrt(2 dist w_b) (Eq. 14);
+  V_d: the dynamic window, reachable in one step with the accelerations of the robot (Eq. 15);
 
-e maximiza nessa interseção (seção 4.2), com as três parcelas normalizadas em [0, 1],
+and maximizes in that intersection (section 4.2), with the three terms normalized to [0, 1],
 
   G(v, w) = sigma(alpha heading + beta dist + gamma velocity).
 
-* heading = 180 graus menos o ângulo até a meta, na pose em que o robô para se frear ao máximo
-  depois do próximo intervalo (por isso ele desacelera ao se aproximar da meta);
-* dist = comprimento do arco até o obstáculo mais próximo na curva (Fig. 19);
-* sigma suaviza a soma na grade; velocidades não admissíveis valem zero, o que afasta o robô
-  dos obstáculos.
+* heading = 180 degrees minus the angle to the goal, at the pose where the robot stops if it
+  brakes as hard as possible after the next interval (so it slows down near the goal);
+* dist = length of the arc to the nearest obstacle on the curvature (Fig. 19);
+* sigma smooths the sum on the grid; non-admissible velocities are worth zero, which keeps the
+  robot away from the obstacles.
 
-Também segue a seção 5.3: com nenhuma translação admissível o robô gira para longe do
-obstáculo (rotate away), e a margem lateral cresce com v (speed dependent side clearance).
+It also follows section 5.3: with no admissible translation the robot turns away from the obstacle
+(rotate away), and the lateral margin grows with v (speed dependent side clearance).
 
-O método foi feito para um robô entre obstáculos vistos por sensores de distância. Não há
-previsão de movimento: os outros robôs entram como obstáculos parados na posição atual.
+The method was made for one robot among obstacles seen by range sensors. There is no motion
+prediction: the other robots enter as obstacles standing still at their current position.
 """
 
 from __future__ import annotations
@@ -32,21 +32,23 @@ from numba import njit
 from src.rvo import polygon_segments, segment_distance, time_to_disc, time_to_segment
 from src.scene import NO_OBSTACLES, Obstacles
 
-# Valores dos autores: pesos da seção 5.4 e acelerações dos exemplos (50 cm/s^2 e 60 graus/s^2).
+# Values of the authors: weights of section 5.4 and accelerations of the examples (50 cm/s^2 and
+# 60 degrees/s^2).
 ALPHA, BETA, GAMMA = 0.8, 0.1, 0.1
 ACCELERATION = 0.5  # m/s^2
 ANGULAR_ACCELERATION = np.deg2rad(60.0)  # rad/s^2
-# O artigo não dá o valor de dist sem obstáculo na curva nem o coeficiente da margem lateral.
-# Com estes, e com os limites do robô dos autores, a implementação reproduz os experimentos das
-# Figs. 21 e 22 (0,80 e 0,59 m/s de média, contra 0,72 e 0,65 m/s no artigo).
+# The paper does not give the value of dist without an obstacle on the curvature nor the
+# coefficient of the lateral margin. With these, and with the limits of the authors' robot, the
+# implementation reproduces the experiments of Figs. 21 and 22 (0.80 and 0.59 m/s on average,
+# against 0.72 and 0.65 m/s in the paper).
 OBSTACLE_RANGE = 3.0  # m
-SIDE_CLEARANCE = 0.2  # s: margem = SIDE_CLEARANCE * v
+SIDE_CLEARANCE = 0.2  # s: margin = SIDE_CLEARANCE * v
 TWO_PI = 2.0 * np.pi
 
 
 @njit(cache=True)
 def _arc_to_disc(radius, cx, cy, reach):
-    """Ângulo percorrido até a circunferência de raio ``reach`` em (cx, cy); curva à esquerda."""
+    """Angle traveled until the circle of radius ``reach`` at (cx, cy); curve to the left."""
     d = np.sqrt(cx * cx + (cy - radius) ** 2)
     if d < 1e-12 or abs(radius - d) > reach or radius + d < reach:
         return np.inf
@@ -57,7 +59,7 @@ def _arc_to_disc(radius, cx, cy, reach):
 
 @njit(cache=True)
 def _arc_to_line(radius, ax, ay, bx, by):
-    """Ângulo percorrido até cruzar o segmento a-b; curva à esquerda."""
+    """Angle traveled until crossing the segment a-b; curve to the left."""
     ex, ey = bx - ax, by - ay
     fx, fy = ax, ay - radius
     a = ex * ex + ey * ey
@@ -77,9 +79,9 @@ def _arc_to_line(radius, ax, ay, bx, by):
 
 @njit(cache=True)
 def curvature_distance(v, w, discs, segments, radius, large):
-    """dist(v, w): arco livre, no referencial do robô (frente = x), limitado a ``large``."""
+    """dist(v, w): free arc, in the robot frame (forward = x), limited to ``large``."""
     if abs(v) < 1e-9:
-        return large  # girar no lugar não aproxima um robô redondo de nada
+        return large  # turning in place does not bring a round robot closer to anything
     straight = abs(w) < 1e-6
     rho = abs(v / w) if not straight else 0.0
     side = 1.0 if w >= 0.0 else -1.0
@@ -87,7 +89,7 @@ def curvature_distance(v, w, discs, segments, radius, large):
     for k in range(discs.shape[0]):
         x, y, reach = discs[k, 0], side * discs[k, 1], discs[k, 2] + radius
         if x * x + y * y <= reach * reach:
-            # Já dentro da margem: só bloqueia as curvas que avançam contra o obstáculo.
+            # Already inside the margin: only blocks the curves that advance against the obstacle.
             if x > 0.0:
                 return 0.0
             continue
@@ -123,7 +125,7 @@ def evaluate(
     linear, angular, goal, dt, brake_v, brake_w, v_max,
     discs, segments, radius, side_clearance, large, weights,
 ):  # fmt: skip
-    """(G sem suavização, dist) de cada [v, w] da grade; G = 0 se não admissível."""
+    """(G without smoothing, dist) of each [v, w] of the grid; G = 0 if not admissible."""
     n_v, n_w = linear.shape[0], angular.shape[0]
     score = np.zeros((n_v, n_w))
     admissible = np.zeros((n_v, n_w), dtype=np.bool_)
@@ -131,12 +133,12 @@ def evaluate(
         for j in range(n_w):
             v, w = linear[i], angular[j]
             dist = curvature_distance(v, w, discs, segments, radius + side_clearance * abs(v), large)
-            # Eq. 14, descontando o que o robô ainda percorre no próximo intervalo.
+            # Eq. 14, discounting what the robot still travels in the next interval.
             left = dist - abs(v) * dt if abs(v) > 1e-9 else dist
             if left < 0.0 or abs(v) > np.sqrt(2.0 * left * brake_v) or abs(w) > np.sqrt(2.0 * left * brake_w):
                 continue
             admissible[i, j] = True
-            # Pose ao fim do próximo intervalo, seguida da frenagem máxima até parar.
+            # Pose at the end of the next interval, followed by maximum braking until it stops.
             x = y = theta = 0.0
             steps = 10
             for phase in range(2):
@@ -161,7 +163,7 @@ def evaluate(
 
 
 def _smooth(score: np.ndarray) -> np.ndarray:
-    """sigma: média 3 x 3 na grade de velocidades (bordas repetidas)."""
+    """sigma: 3 x 3 mean on the velocity grid (repeated borders)."""
     padded = np.pad(score, 1, mode="edge")
     return sum(
         padded[1 + di : padded.shape[0] - 1 + di, 1 + dj : padded.shape[1] - 1 + dj]
@@ -171,7 +173,7 @@ def _smooth(score: np.ndarray) -> np.ndarray:
 
 
 class PyDWA:
-    """Cada robô decide sozinho. As saídas são [v, w]."""
+    """Each robot decides on its own. The outputs are [v, w]."""
 
     def __init__(
         self,
@@ -193,12 +195,12 @@ class PyDWA:
         self.dt = float(dt)
         self.v_max, self.w_max = float(v_max), float(w_max)
         self.v_min = float(v_min)
-        # Aceleração infinita equivale a alcançar qualquer velocidade em um passo.
+        # Infinite acceleration amounts to reaching any velocity in one step.
         self.acceleration = min(float(acceleration), self.v_max / self.dt)
         self.angular_acceleration = min(float(angular_acceleration), 2.0 * self.w_max / self.dt)
         self.weights = np.array([alpha, beta, gamma], dtype=np.float64)
         self.side_clearance = float(side_clearance)
-        self.obstacle_range = float(obstacle_range)  # alcance do sensor e valor de dist livre
+        self.obstacle_range = float(obstacle_range)  # sensor range and value of a free dist
         self.n_linear, self.n_angular = int(n_linear), int(n_angular)
         self.goal_tolerance = float(goal_tolerance)
         self._polygons: list[np.ndarray] | None = None
@@ -206,11 +208,11 @@ class PyDWA:
         self.reset()
 
     def reset(self, seed: int | None = None) -> None:
-        del seed  # determinístico
-        self._turning: dict[int, float] = {}  # sentido do rotate away de cada robô
+        del seed  # deterministic
+        self._turning: dict[int, float] = {}  # rotate away direction of each robot
 
     def window(self, command: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-        """Janela dinâmica V_d, já limitada por V_s."""
+        """Dynamic window V_d, already limited by V_s."""
         dv, dw = self.acceleration * self.dt, self.angular_acceleration * self.dt
         v, w = np.clip(command, [self.v_min, -self.w_max], [self.v_max, self.w_max])
         return (
@@ -221,7 +223,7 @@ class PyDWA:
     def surroundings(
         self, index: int, positions: np.ndarray, theta: float, radii: np.ndarray, obstacles: Obstacles
     ) -> tuple[np.ndarray, np.ndarray]:
-        """(discos, segmentos) ao alcance do sensor, no referencial do robô."""
+        """(discs, segments) within the sensor range, in the robot frame."""
         if self._polygons is not obstacles.polygons:
             self._polygons = obstacles.polygons
             self._segments = polygon_segments(obstacles.polygons)
@@ -255,8 +257,8 @@ class PyDWA:
         radii: np.ndarray,
         obstacles: Obstacles = NO_OBSTACLES,
     ) -> np.ndarray:
-        """Comando [v, w] do robô ``index``; ``commands`` são os [v, w] atuais."""
-        del velocities  # sem previsão de movimento
+        """[v, w] command of robot ``index``; ``commands`` are the current [v, w]."""
+        del velocities  # no motion prediction
         to_goal = goals[index] - positions[index]
         linear, angular = self.window(commands[index])
         if float(np.linalg.norm(to_goal)) <= self.goal_tolerance:
@@ -286,7 +288,7 @@ class PyDWA:
         discs: np.ndarray,
         segments: np.ndarray,
     ) -> np.ndarray:
-        """Freia e gira para o lado oposto ao do obstáculo mais próximo, até poder andar."""
+        """Brakes and turns to the side opposite to the nearest obstacle, until it can move."""
         if index not in self._turning:
             nearest, bearing = np.inf, 0.0
             for x, y, size in discs:

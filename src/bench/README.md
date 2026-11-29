@@ -47,7 +47,7 @@ radii.
 
 ## Scenario Selection
 
-Without `--scenarios`, each method runs the 24 scenarios of its type. `--cenario N` keeps
+Without `--scenarios`, each method runs the 24 scenarios of its type. `--environment N` keeps
 only the ones of environment `N`.
 
 | Environment | Holonomic (`orca`, `rvo`, `vo`, `avocado`) | Non-holonomic and DRL (`sorca`, `nhorca`, `dwa`, `rlrvo`, `hpstn`, `rlraw`) |

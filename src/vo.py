@@ -1,22 +1,22 @@
-"""VO (Velocity Obstacles), Fiorini e Shiller, IJRR 1998.
+"""VO (Velocity Obstacles), Fiorini and Shiller, IJRR 1998.
 
-O obstáculo de velocidade de B é o conjunto das velocidades do robô que, mantidas, levam a uma
-colisão com B, que segue com a velocidade atual. A cada passo:
+The velocity obstacle of B is the set of the robot velocities that, if kept, lead to a collision
+with B, which keeps its current velocity. At each step:
 
-  1. RV: velocidades alcançáveis (disco de raio v_max; com ``a_max``, também as que a
-     aceleração permite em um passo);
-  2. RAV = RV menos os obstáculos de velocidade. Só contam colisões iminentes, que acontecem
-     antes do horizonte de tempo T_h;
-  3. uma heurística escolhe a velocidade em RAV:
-       "MV": a de maior módulo a no máximo ``mv_angle`` da direção da meta (padrão);
-       "TG": a de maior módulo na própria linha até a meta.
+  1. RV: reachable velocities (disc of radius v_max; with ``a_max``, also the ones the
+     acceleration allows in one step);
+  2. RAV = RV minus the velocity obstacles. Only imminent collisions count, the ones that happen
+     before the time horizon T_h;
+  3. a heuristic chooses the velocity in RAV:
+       "MV": the fastest one at no more than ``mv_angle`` from the direction of the goal (default);
+       "TG": the fastest one on the very line to the goal.
 
-A TG é conservadora: diante de um obstáculo parado na linha, o robô vai parando e não o
-contorna; por isso o padrão é a MV. RAV é varrido por uma grade polar alinhada à meta. Sem
-velocidade livre dentro do ângulo, vale qualquer direção; com RAV vazio, caso que o artigo não
-define, escolhe-se a velocidade cuja colisão demora mais.
+TG is conservative: facing a still obstacle on the line, the robot slows down until it stops and
+does not go around it, which is why MV is the default. RAV is scanned with a polar grid aligned
+with the goal. Without a free velocity inside the angle, any direction is valid; with an empty
+RAV, a case the paper does not define, the velocity with the latest collision is chosen.
 
-Todos os outros robôs são tratados como obstáculos móveis: essa é a diferença para o RVO.
+All the other robots are treated as moving obstacles: that is the difference to RVO.
 """
 
 from __future__ import annotations
@@ -29,17 +29,17 @@ from src.scene import NO_OBSTACLES, Obstacles
 
 TIME_HORIZON = 5.0  # s
 MV_ANGLE = np.pi / 2.0  # rad
-N_SPEEDS, N_ANGLES = 15, 181  # grade: 0,1 m/s por 2 graus (para v_max = 1,5 m/s)
+N_SPEEDS, N_ANGLES = 15, 181  # grid: 0.1 m/s by 2 degrees (for v_max = 1.5 m/s)
 
 
 @njit(cache=True)
 def _collision_time(vx, vy, disc_rel, disc_vel, disc_radii, segments, radius, horizon):
-    """Instante da primeira colisão antes de ``horizon`` (inf se não houver)."""
+    """Instant of the first collision before ``horizon`` (inf if there is none)."""
     first = np.inf
     for k in range(disc_rel.shape[0]):
         rel_x, rel_y = disc_rel[k, 0], disc_rel[k, 1]
         rvx, rvy = vx - disc_vel[k, 0], vy - disc_vel[k, 1]
-        if rel_x * rel_x + rel_y * rel_y < disc_radii[k] ** 2:  # em contato: não avançar
+        if rel_x * rel_x + rel_y * rel_y < disc_radii[k] ** 2:  # in contact: do not advance
             time = 0.0 if rvx * rel_x + rvy * rel_y > 0.0 else np.inf
         else:
             time = time_to_disc(rel_x, rel_y, rvx, rvy, disc_radii[k], False)
@@ -62,7 +62,7 @@ def select_avoidance_velocity(
     goal_angle, speeds, offsets, vel, reach,
     disc_rel, disc_vel, disc_radii, segments, radius, horizon, result,
 ):  # fmt: skip
-    """Percorre as velocidades (da maior) e os ângulos (do mais próximo da meta)."""
+    """Scans the velocities (from the fastest) and the angles (from the closest to the goal)."""
     latest = -1.0
     for speed in speeds:
         for offset in offsets:
@@ -75,7 +75,7 @@ def select_avoidance_velocity(
             if time == np.inf:
                 result[0], result[1] = vx, vy
                 return True
-            if time > latest:  # a menos iminente, caso RAV seja vazio
+            if time > latest:  # the least imminent one, in case RAV is empty
                 latest = time
                 result[2], result[3] = vx, vy
             if speed == 0.0:
@@ -84,7 +84,7 @@ def select_avoidance_velocity(
 
 
 class PyVO(PyRVO):
-    """Planejador VO; a interface é a mesma do RVO."""
+    """VO planner; the interface is the same as RVO's."""
 
     reciprocal = False
 
@@ -120,14 +120,14 @@ class PyVO(PyRVO):
         radii: np.ndarray,
         obstacles: Obstacles = NO_OBSTACLES,
     ) -> np.ndarray:
-        """Nova velocidade (no mundo) do robô ``index``."""
+        """New velocity (in the world) of robot ``index``."""
         to_goal = goals[index] - positions[index]
         distance = float(np.linalg.norm(to_goal))
         rel, vel, sizes, _, segments, radius = self.neighborhood(
             index, positions, velocities, radii, obstacles
         )
         near = np.linalg.norm(rel, axis=1) <= self.d_max
-        # Até a meta: a velocidade máxima, limitada à distância que falta percorrer em 1 s.
+        # To the goal: the maximum speed, limited to the distance left to travel in 1 s.
         speeds = np.linspace(min(self.v_max, distance), 0.0, self.n_speeds + 1)
         angle = float(np.arctan2(to_goal[1], to_goal[0]))
         inside = np.abs(self._offsets) <= self.mv_angle + 1e-9
@@ -137,7 +137,7 @@ class PyVO(PyRVO):
             else (self._offsets[inside], self._offsets)
         )
         result = np.zeros(4)
-        for offsets in stages:  # 1º: o que a heurística permite; 2º: qualquer direção
+        for offsets in stages:  # 1st: what the heuristic allows; 2nd: any direction
             if select_avoidance_velocity(
                 angle, speeds, offsets, velocities[index], self.reach,
                 rel[near], vel[near], sizes[near], segments, radius, self.t_h, result,

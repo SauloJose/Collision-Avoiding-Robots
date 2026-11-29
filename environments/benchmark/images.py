@@ -3,7 +3,7 @@ from pathlib import Path
 import re
 import sys
 
-# Define o backend não-interativo ANTES de importar pyplot ou irsim
+# Sets the non-interactive backend BEFORE importing pyplot or irsim
 import matplotlib
 matplotlib.use("Agg")
 
@@ -19,12 +19,12 @@ if str(ROOT_DIR) not in sys.path:
 
 
 def clean_default_labels_goals_and_lidars(ax) -> None:
-    """Remove rótulos padrão, o robô fantasma translúcido no goal e os feixes do LiDAR."""
-    # 1. Remove textos existentes no eixo (como r0, r1, g0, g1 vindos do YAML)
+    """Removes default labels, the translucent ghost robot at the goal, and the LiDAR beams."""
+    # 1. Removes the texts of the axes (such as r0, r1, g0, g1 coming from the YAML)
     for txt in list(ax.texts):
         txt.remove()
 
-    # 2. Remove linhas tracejadas, marcadores de goal ou raios individuais do LiDAR
+    # 2. Removes dashed lines, goal markers, or individual LiDAR rays
     for line in list(ax.lines):
         if (
             line.get_linestyle() == "--"
@@ -33,12 +33,12 @@ def clean_default_labels_goals_and_lidars(ax) -> None:
         ):
             line.remove()
 
-    # 3. Remove LineCollections (feixes do LiDAR)
+    # 3. Removes LineCollections (LiDAR beams)
     for col in list(ax.collections):
         if isinstance(col, LineCollection):
             col.remove()
 
-    # 4. Remove o "robô fantasma" translúcido (patches com alpha < 1.0)
+    # 4. Removes the translucent "ghost robot" (patches with alpha < 1.0)
     for patch in list(ax.patches):
         alpha = patch.get_alpha()
         facecolor = patch.get_facecolor()
@@ -52,7 +52,7 @@ def clean_default_labels_goals_and_lidars(ax) -> None:
 
 
 def create_star_vertices(cx: float, cy: float, outer_radius: float = 0.25) -> np.ndarray:
-    """Gera os vértices de uma estrela de 5 pontas na escala real do mapa (raio 0.25)."""
+    """Generates the vertices of a 5-point star at the real scale of the map (radius 0.25)."""
     inner_radius = outer_radius * 0.42
     angles = np.linspace(np.pi / 2, np.pi / 2 + 2 * np.pi, 10, endpoint=False)
     radii = np.where(np.arange(10) % 2 == 0, outer_radius, inner_radius)
@@ -62,7 +62,7 @@ def create_star_vertices(cx: float, cy: float, outer_radius: float = 0.25) -> np
 
 
 def draw_custom_elements(env, ax) -> None:
-    """Desenha 'r{n}' acima do robô, a estrela no goal e 'g{n}' abaixo da estrela."""
+    """Draws 'r{n}' above the robot, the star at the goal, and 'g{n}' below the star."""
     robots = getattr(env, "robot_list", []) or []
 
     if not robots and hasattr(env, "robot") and env.robot is not None:
@@ -71,7 +71,7 @@ def draw_custom_elements(env, ax) -> None:
     for idx, robot in enumerate(robots):
         robot_id = getattr(robot, "id", idx)
 
-        # --- 1. Rótulo r{n} próximo do robô ---
+        # --- 1. Label r{n} near the robot ---
         state = getattr(robot, "state", None)
         if state is not None:
             x = float(state[0, 0]) if getattr(state, "ndim", 1) > 1 else float(state[0])
@@ -80,7 +80,7 @@ def draw_custom_elements(env, ax) -> None:
             radius = float(getattr(robot, "radius", 0.25) or 0.25)
             offset = radius + 0.08
 
-            # 'r{n}' acima do robô
+            # 'r{n}' above the robot
             ax.text(
                 x,
                 y + offset,
@@ -93,7 +93,7 @@ def draw_custom_elements(env, ax) -> None:
                 zorder=10,
             )
 
-        # --- 2. Estrela amarela transparente (raio 0.25) e rótulo g{n} na posição do goal ---
+        # --- 2. Transparent yellow star (radius 0.25) and label g{n} at the goal position ---
         goal = getattr(robot, "goal", None)
         if goal is not None:
             gx = float(goal[0, 0]) if getattr(goal, "ndim", 1) > 1 else float(goal[0])
@@ -104,15 +104,15 @@ def draw_custom_elements(env, ax) -> None:
             star_patch = plt.Polygon(
                 star_vertices,
                 closed=True,
-                facecolor="#FFD700",  # Amarelo ouro
-                edgecolor="#B8860B",  # Contorno dourado escuro sutil
+                facecolor="#FFD700",  # Golden yellow
+                edgecolor="#B8860B",  # Subtle dark golden outline
                 linewidth=0.8,
-                alpha=0.45,           # Transparente
+                alpha=0.45,           # Transparent
                 zorder=8,
             )
             ax.add_patch(star_patch)
 
-            # 'g{n}' abaixo da estrela do goal
+            # 'g{n}' below the goal star
             goal_offset = star_radius + 0.08
             ax.text(
                 gx,
@@ -128,10 +128,10 @@ def draw_custom_elements(env, ax) -> None:
 
 
 def resolve_output_filename(yaml_stem: str, folder_name: str) -> str:
-    """Define o nome do arquivo final:
-- No cenario1, 'env1' vira 'cenario1.png' e os demais mantêm o nome do YAML
-- Nos outros cenários, 'H_env{algo}' vira 'cenario{algo}.png'
-- Os demais mantêm o nome original
+    """Defines the final file name:
+    - In cenario1, 'env1' becomes 'cenario1.png' and the others keep the YAML name
+    - In the other scenarios, 'H_env{something}' becomes 'cenario{something}.png'
+    - The others keep the original name
     """
     if folder_name == "cenario1":
         return "cenario1.png" if yaml_stem == "env1" else f"{yaml_stem}.png"
@@ -161,7 +161,7 @@ def run_scenario(environment_path: Path, simulate: bool = False) -> None:
             [env.robot] if hasattr(env, "robot") and env.robot is not None else []
         )
         for robot in robots:
-            # Desativa goal, texto padrão e sensores nas propriedades do robô
+            # Turns off goal, default text, and sensors in the properties of the robot
             for attr in ("show_goal", "show_text", "show_goal_text", "show_traj"):
                 if hasattr(robot, attr):
                     setattr(robot, attr, False)
@@ -190,13 +190,13 @@ def run_scenario(environment_path: Path, simulate: bool = False) -> None:
         clean_default_labels_goals_and_lidars(ax)
         draw_custom_elements(env, ax)
 
-        # Aumenta o tamanho dos rótulos dos eixos X e Y e dos números (ticks) para 16 pt
+        # Sets the size of the X and Y axis labels and of the numbers (ticks) to 16 pt
         ax.set_xlabel(ax.get_xlabel() or "x [m]", fontsize=16)
         ax.set_ylabel(ax.get_ylabel() or "y [m]", fontsize=16)
         ax.tick_params(axis="both", which="major", labelsize=16)
 
         fig.savefig(screenshot_path, dpi=300, bbox_inches="tight")
-        print(f"[{folder_name}] Screenshot salva em: {screenshot_path}")
+        print(f"[{folder_name}] Screenshot saved to: {screenshot_path}")
 
         if simulate:
             for _ in range(1000):
@@ -211,12 +211,12 @@ def run_scenario(environment_path: Path, simulate: bool = False) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Gera imagens de todos os cenários de benchmark no IR-Sim em modo headless."
+        description="Render images of every benchmark scenario in IR-Sim in headless mode."
     )
     parser.add_argument(
         "--simulate",
         action="store_true",
-        help="Executa os 1000 passos de simulação além de salvar a imagem inicial.",
+        help="Also run the 1000 simulation steps after saving the initial image.",
     )
     args = parser.parse_args()
 
@@ -228,14 +228,14 @@ def main() -> None:
     )
 
     if not scenario_dirs:
-        print(f"Nenhuma pasta 'cenario*' encontrada em {BENCHMARK_DIR}")
+        print(f"No 'cenario*' folder found in {BENCHMARK_DIR}")
         return
 
     for scenario_dir in scenario_dirs:
         yaml_files = sorted(scenario_dir.glob("*.yaml"))
 
         if not yaml_files:
-            print(f"Aviso: Nenhum arquivo .yaml encontrado em {scenario_dir}")
+            print(f"Warning: no .yaml file found in {scenario_dir}")
             continue
 
         for yaml_path in yaml_files:

@@ -1,13 +1,13 @@
-"""Liga um planejador geométrico ao IR-Sim: lê o mundo, chama o planejador e devolve comandos.
+"""Connects a geometric planner to IR-Sim: reads the world, calls the planner, returns commands.
 
-O tipo do planejador sai da interface dele:
+The type of the planner comes from its interface:
 
-* ``compute_velocity``: planejador holonômico (ORCA, RVO, VO, AVOCADO). Devolve velocidades no
-  mundo, convertidas para o comando [frente, lateral] de cada robô;
-* ``compute_control``: planejador diferencial (S-ORCA, NH-ORCA, DWA). Devolve [v, w].
+* ``compute_velocity``: holonomic planner (ORCA, RVO, VO, AVOCADO). Returns world velocities,
+  converted into the [forward, lateral] command of each robot;
+* ``compute_control``: differential planner (S-ORCA, NH-ORCA, DWA). Returns [v, w].
 
-Os comandos saem como o método pediu, sem saturação: quem satura é o ambiente, e o benchmark
-mede a violação cinemática antes disso.
+The commands leave as the method asked for them, without saturation: the environment is the one
+that saturates, and the benchmark measures the kinematic violation before that.
 """
 
 from __future__ import annotations
@@ -30,9 +30,9 @@ from src.scene import (
 )
 
 
-# Os planejadores veem os robôs e os obstáculos móveis 10% maiores. As garantias dos artigos
-# são de distância zero entre discos, e um toque por arredondamento já conta como colisão. O
-# valor é o do código dos autores do AVOCADO, que o usam no método deles e no ORCA de comparação.
+# The planners see the robots and the moving obstacles 10% larger. The papers only guarantee
+# zero distance between discs, and here a touch caused by rounding already counts as a collision.
+# The value comes from the code of AVOCADO's authors, for their method and their ORCA baseline.
 RADIUS_FACTOR = 1.1
 
 
@@ -46,13 +46,13 @@ class IRSimAdapter:
         self._obstacles: Obstacles | None = None
 
     def reset(self, seed: int | None = None) -> None:
-        """Novo episódio: relê o mapa e zera o estado interno do planejador."""
+        """New episode: reads the map again and clears the internal state of the planner."""
         self._obstacles = None
         self.planner.reset(seed)
 
     def act(self, sim: Any, observation: Any = None) -> np.ndarray:
-        """Comandos (N, 2) na cinemática nativa do planejador."""
-        del observation  # o estado vem do simulador
+        """Commands (N, 2) in the native kinematics of the planner."""
+        del observation  # the state comes from the simulator
         robots = sim.robot_list
         obstacles = self._read_obstacles(sim)
         positions = np.stack([position(robot) for robot in robots])
@@ -81,7 +81,7 @@ class IRSimAdapter:
         commands = np.stack(
             [np.asarray(robot.velocity, dtype=np.float64).reshape(-1)[:2] for robot in robots]
         )
-        # O NH-ORCA usa as velocidades holonômicas planejadas, que os robôs comunicam entre si.
+        # NH-ORCA uses the planned holonomic velocities, which the robots communicate to each other.
         current_velocities = getattr(self.planner, "current_velocities", None)
         if current_velocities is not None:
             stopped = np.array([bool(getattr(r, "stop_flag", False)) for r in robots])
@@ -91,7 +91,7 @@ class IRSimAdapter:
         for i in range(len(robots)):
             seen = (positions, velocities, commands, obstacles)
             if views is not None:
-                # Dos outros, o robô só conhece a posição e a velocidade que percebeu.
+                # Of the others, the robot only knows the position and the velocity it perceived.
                 seen_pos, seen_vel, seen_obstacles = views[i]
                 seen_vel = np.where(np.arange(len(robots))[:, None] == i, velocities, seen_vel)
                 forward = np.stack([np.cos(thetas), np.sin(thetas)], axis=1)
@@ -106,7 +106,7 @@ class IRSimAdapter:
         return controls
 
     def _read_obstacles(self, sim: Any) -> Obstacles:
-        """Os estáticos são lidos uma vez por episódio; os móveis, a cada passo."""
+        """The static ones are read once per episode; the moving ones, at every step."""
         if self._obstacles is None:
             self._obstacles = read_obstacles(sim)
         else:
@@ -115,7 +115,7 @@ class IRSimAdapter:
         return obstacles._replace(moving_radii=self.radius_factor * obstacles.moving_radii)
 
     def _views(self, positions, velocities, obstacles):
-        """O que cada robô percebe: [(posições, velocidades, obstáculos)], ou None sem ruído."""
+        """What each robot perceives: [(positions, velocities, obstacles)], or None without noise."""
         if self.perception is None or not self.perception.enabled:
             return None
         n = len(positions)

@@ -1,13 +1,13 @@
-"""Leitura do mundo do IR-Sim, comum a todos os planejadores geométricos.
+"""Reading of the IR-Sim world, shared by all geometric planners.
 
-Separa os obstáculos nos três tipos que os métodos tratam de formas diferentes:
+Splits the obstacles into the three types that the methods treat differently:
 
-* círculos estáticos: centro e raio;
-* polígonos estáticos (retângulos, polígonos e linhas): vértices em ordem anti-horária;
-* obstáculos móveis: centro, velocidade no mundo e raio (círculo envolvente).
+* static circles: center and radius;
+* static polygons (rectangles, polygons, and lines): vertices in counter-clockwise order;
+* moving obstacles: center, world velocity, and radius (bounding circle).
 
-No IR-Sim um círculo também expõe ``vertices`` (64 pontos), por isso o tipo vem de
-``shape`` e nunca da existência de vértices.
+In IR-Sim a circle also exposes ``vertices`` (64 points), so the type comes from ``shape`` and
+never from the existence of vertices.
 """
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ import numpy as np
 class Obstacles(NamedTuple):
     circle_pos: np.ndarray  # (C, 2)
     circle_radii: np.ndarray  # (C,)
-    polygons: list[np.ndarray]  # cada um (V, 2), anti-horário; 2 vértices = segmento
+    polygons: list[np.ndarray]  # each (V, 2), counter-clockwise; 2 vertices = segment
     moving_pos: np.ndarray  # (M, 2)
     moving_vel: np.ndarray  # (M, 2)
     moving_radii: np.ndarray  # (M,)
@@ -40,23 +40,23 @@ def heading(obj: Any) -> float:
 
 
 def goal(robot: Any) -> np.ndarray:
-    """Meta do robô; sem meta, a própria posição (robô parado)."""
+    """Goal of the robot; without one, its own position (it stays still)."""
     return position(robot) if robot.goal is None else _flat(robot.goal)[:2].copy()
 
 
 def velocity(obj: Any) -> np.ndarray:
-    """Velocidade de translação no referencial do mundo."""
+    """Translational velocity in the world frame."""
     value = getattr(obj, "velocity_xy", None)
     return np.zeros(2) if value is None else _flat(value)[:2].copy()
 
 
 def radius(obj: Any) -> float:
-    """Raio do círculo, ou do círculo envolvente de um retângulo/polígono."""
+    """Radius of the circle, or of the bounding circle of a rectangle/polygon."""
     return float(_flat(obj.radius)[0])
 
 
 def vertices(obj: Any) -> np.ndarray:
-    """Vértices (V, 2) em ordem anti-horária, sem repetir o primeiro no fim."""
+    """Vertices (V, 2) in counter-clockwise order, without repeating the first one at the end."""
     points = np.asarray(obj.vertices, dtype=np.float64)
     points = points.T.copy() if points.shape[0] == 2 else points.copy()
     if len(points) > 2 and np.allclose(points[0], points[-1]):
@@ -76,7 +76,7 @@ def is_moving(obstacle: Any) -> bool:
 
 
 def speed_limit(robot: Any) -> float:
-    """Velocidade linear máxima (diff: componente v; omni: raio do disco de velocidades)."""
+    """Maximum linear speed (diff: component v; omni: radius of the velocity disc)."""
     vel_max = np.abs(_flat(robot.vel_max))
     if str(getattr(robot, "kinematics", "")).lower() == "diff":
         return float(vel_max[0])
@@ -84,7 +84,7 @@ def speed_limit(robot: Any) -> float:
 
 
 def world_to_command(robot: Any, world_velocity: np.ndarray) -> np.ndarray:
-    """Velocidade no mundo -> comando [frente, lateral] do robô omnidirecional."""
+    """World velocity -> [forward, lateral] command of the omnidirectional robot."""
     vx, vy = float(world_velocity[0]), float(world_velocity[1])
     theta = heading(robot)
     cosine, sine = np.cos(theta), np.sin(theta)
@@ -124,7 +124,7 @@ NO_OBSTACLES = Obstacles(
 
 
 def update_moving(sim: Any, obstacles: Obstacles) -> Obstacles:
-    """Mesmos obstáculos estáticos, com os móveis relidos do simulador."""
+    """Same static obstacles, with the moving ones read again from the simulator."""
     moving = [o for o in sim.obstacle_list if is_moving(o)]
     if not moving and not len(obstacles.moving_pos):
         return obstacles
@@ -136,19 +136,20 @@ def update_moving(sim: Any, obstacles: Obstacles) -> Obstacles:
 
 
 def preferred_velocity(position: np.ndarray, goal: np.ndarray, speed: float) -> np.ndarray:
-    """Direto para a meta, com ``speed`` limitada à distância que falta percorrer em 1 s.
+    """Straight to the goal, with ``speed`` limited to the distance left to travel in 1 s.
 
-    É a regra dos exemplos da RVO2 (Circle.cc, Blocks.cc) e do AVOCADO (simple_example.py).
+    This is the rule of the RVO2 examples (Circle.cc, Blocks.cc) and of AVOCADO
+    (simple_example.py).
     """
     to_goal = np.asarray(goal, dtype=np.float64) - np.asarray(position, dtype=np.float64)
     return to_goal / max(1.0, float(np.linalg.norm(to_goal)) / speed)
 
 
 def angular_bias(base_bias: float, n_robots: int) -> float:
-    """Viés (rad) da direção preferida: base_bias / sqrt(N / 10), entre 0,03 e base_bias.
+    """Bias (rad) of the preferred direction: base_bias / sqrt(N / 10), between 0.03 and base_bias.
 
-    Todos desviam para o mesmo lado, o que organiza a troca de posições em círculo numa
-    rotatória; com mais robôs, cada um desvia menos.
+    Every robot deviates to the same side, which turns the exchange of positions in a circle
+    into a roundabout; the more robots, the less each one deviates.
     """
     if base_bias <= 0.0:
         return 0.0

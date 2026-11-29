@@ -1,20 +1,22 @@
-"""NH-ORCA: ORCA para robôs não holonômicos, Alonso-Mora et al., DARS 2010.
+"""NH-ORCA: ORCA for non-holonomic robots, Alonso-Mora et al., DARS 2010.
 
-Um robô diferencial segue uma velocidade holonômica v_H com erro de posição de no máximo E.
-Então o ORCA é resolvido para discos de raio r + E, com a solução restrita ao conjunto S_AHV
-das velocidades que o robô consegue seguir com esse erro, e v_H vira [v, w] pela Equação (9).
+A differential robot follows a holonomic velocity v_H with a position error of at most E. ORCA is
+then solved for discs of radius r + E, with the solution restricted to the set S_AHV of the
+velocities the robot can follow with that error, and v_H becomes [v, w] through Equation (9).
 
-Algoritmo 1 do artigo, por robô e por passo:
-  1. E_i é reduzido em degraus se os discos r + E se sobrepõem (Observação 4);
-  2. restrições ORCA com raios r + E e velocidades holonômicas atuais (c = 1/2 entre robôs,
-     c = 1 para obstáculo móvel);
-  3. P_AHV (polígono convexo dentro de S_AHV, Teorema 2 e Observação 2) entra no programa
-     linear como restrição dura: primeiro a região do lado da meta e, se for inviável, a outra;
-     se as duas forem inviáveis, relaxa as restrições dos robôs (programa 3-D, Teorema 4);
-  4. mapeamento de v_H para [v, w] (Equação 9).
+Algorithm 1 of the paper, per robot and per step:
+  1. E_i is reduced in steps if the discs r + E overlap (Remark 4);
+  2. ORCA constraints with radii r + E and current holonomic velocities (c = 1/2 between robots,
+     c = 1 for a moving obstacle);
+  3. P_AHV (convex polygon inside S_AHV, Theorem 2 and Remark 2) enters the linear program as a
+     hard constraint: first the region on the side of the goal and, if it is infeasible, the
+     other one; if both are infeasible, the constraints of the robots are relaxed (3-D program,
+     Theorem 4);
+  4. mapping of v_H to [v, w] (Equation 9).
 
-O artigo supõe um robô que dá ré. Para um robô sem ré (``v_min = 0``) as mesmas equações valem
-com |theta_H| até pi: a região de trás só tem as velocidades que ele segue girando no lugar.
+The paper assumes a robot that reverses. For a robot without reverse (``v_min = 0``) the same
+equations hold with |theta_H| up to pi: the backward region only has the velocities it follows by
+turning in place.
 """
 
 from __future__ import annotations
@@ -24,37 +26,37 @@ import numpy as np
 from src.orca import PyORCA, solve
 from src.scene import NO_OBSTACLES, Obstacles
 
-# Valores do experimento do artigo (seção 5, robôs e-puck de 5 cm de raio): E = 1 cm, ou 0,2 do
-# raio, T = 0,35 s e tau = 7 s.
+# Values of the experiment of the paper (section 5, e-puck robots with a radius of 5 cm):
+# E = 1 cm, or 0.2 of the radius, T = 0.35 s, and tau = 7 s.
 ERROR_RATIO = 0.2
 MANEUVER_TIME = 0.35  # s
 TIME_HORIZON = 7.0  # s
-E_STEPS = 10  # degraus de redução de E (Observação 4)
+E_STEPS = 10  # steps of the reduction of E (Remark 4)
 
 
 def optimal_control(
     speed: float, theta: float, T: float, v_max: float, w_max: float,
     wheel_base: float = 0.0, reverse: bool = False,
 ) -> np.ndarray:  # fmt: skip
-    """[v, w] que minimiza o erro ao seguir (speed, theta), theta no referencial do robô (Eq. 9)."""
+    """[v, w] with the least error when following (speed, theta), theta in the robot frame (Eq. 9)."""
     sign = 1.0
     if reverse and abs(theta) > np.pi / 2.0:
         theta -= np.copysign(np.pi, theta)
         sign = -1.0
     w = theta / T
-    if abs(w) > w_max:  # R_B: gira no lugar
+    if abs(w) > w_max:  # R_B: turns in place
         return np.array([0.0, np.copysign(w_max, theta)])
     v = speed * _ratio(theta)  # Eq. (8)
     return np.array([sign * min(v, v_max - abs(w) * wheel_base / 2.0), w])
 
 
 def _ratio(theta: float) -> float:
-    """theta sin(theta) / (2 (1 - cos(theta))), que tende a 1 em theta = 0."""
+    """theta sin(theta) / (2 (1 - cos(theta))), which tends to 1 at theta = 0."""
     return 1.0 if abs(theta) < 1e-6 else theta / (2.0 * np.tan(theta / 2.0))
 
 
 def tracking_error(speed: float, theta: float, control: np.ndarray, time: float) -> float:
-    """Distância, após ``time``, entre o robô holonômico e o diferencial (Eq. 2)."""
+    """Distance, after ``time``, between the holonomic and the differential robot (Eq. 2)."""
     v, w = control
     ideal = speed * time * np.array([np.cos(theta), np.sin(theta)])
     if abs(w) < 1e-12:
@@ -68,7 +70,7 @@ def max_holonomic_speed(
     theta: float, E: float, T: float, v_max: float, w_max: float,
     wheel_base: float = 0.0, reverse: bool = False,
 ) -> float:  # fmt: skip
-    """Maior velocidade que o robô segue na direção theta com erro <= E (Teorema 2)."""
+    """Highest speed the robot follows in the direction theta with an error <= E (Theorem 2)."""
     theta = abs(theta)
     if reverse and theta > np.pi / 2.0:
         theta = np.pi - theta
@@ -79,7 +81,7 @@ def max_holonomic_speed(
     v_limit = v_max - theta * wheel_base / (2.0 * T)  # v_max,w
     # sqrt(2(1 - cos) / (2(1 - cos) - sin^2)) = 1 / sin(theta / 2)
     speed = E / T / np.sin(theta / 2.0)
-    if speed * _ratio(theta) > v_limit:  # R_A2: raiz maior de alpha V^2 + beta V + gamma = 0
+    if speed * _ratio(theta) > v_limit:  # R_A2: larger root of alpha V^2 + beta V + gamma = 0
         alpha = T * T
         beta = -2.0 * T * T * np.sin(theta) / theta * v_limit
         gamma = 2.0 * T * T * (1.0 - np.cos(theta)) / theta**2 * v_limit**2 - E * E
@@ -88,7 +90,7 @@ def max_holonomic_speed(
 
 
 def _clip(polygon: np.ndarray, normal: np.ndarray, limit: float) -> np.ndarray:
-    """Parte de um polígono convexo com ``normal . p <= limit`` (Sutherland-Hodgman)."""
+    """Part of a convex polygon with ``normal . p <= limit`` (Sutherland-Hodgman)."""
     kept = []
     for a, b in zip(polygon, np.roll(polygon, -1, axis=0)):
         da, db = float(normal @ a) - limit, float(normal @ b) - limit
@@ -100,7 +102,7 @@ def _clip(polygon: np.ndarray, normal: np.ndarray, limit: float) -> np.ndarray:
 
 
 def _hull(points: np.ndarray) -> np.ndarray:
-    """Fecho convexo anti-horário (cadeia monótona)."""
+    """Counter-clockwise convex hull (monotone chain)."""
     ordered = sorted(set(map(tuple, points)))
     chains = []
     for sequence in (ordered, ordered[::-1]):
@@ -117,7 +119,7 @@ def _hull(points: np.ndarray) -> np.ndarray:
 
 
 def _radial_extent(polygon: np.ndarray, direction: np.ndarray) -> float:
-    """Até onde o polígono convexo (que contém a origem) vai nessa direção."""
+    """How far the convex polygon (which contains the origin) goes in that direction."""
     edges = np.roll(polygon, -1, axis=0) - polygon
     normals = np.stack([edges[:, 1], -edges[:, 0]], axis=1)
     toward = normals @ direction
@@ -130,7 +132,7 @@ def allowed_region(
     E: float, T: float, v_max: float, w_max: float,
     wheel_base: float = 0.0, reverse: bool = False, forward: bool = True, n_rays: int = 65,
 ) -> np.ndarray:  # fmt: skip
-    """P_AHV,A (Observação 2): polígono convexo, anti-horário, dentro de uma metade de S_AHV."""
+    """P_AHV,A (Remark 2): convex, counter-clockwise polygon inside one half of S_AHV."""
     angles = np.linspace(-np.pi / 2.0, np.pi / 2.0, n_rays)
     if not forward:
         angles = angles + np.pi
@@ -144,8 +146,8 @@ def allowed_region(
         ]
     )
     polygon = _hull(np.concatenate([speeds[:, None] * directions, [[0.0, 0.0]]]))
-    # Nos recuos de S_AHV o fecho convexo sai do conjunto: corta paralelo ao eixo do robô
-    # (preserva a velocidade de frente) ou, quase de ré, perpendicular a ele.
+    # In the recesses of S_AHV the convex hull leaves the set: cut parallel to the robot axis
+    # (which keeps the forward speed) or, almost in reverse, perpendicular to it.
     for k in np.argsort(speeds * np.abs(directions[:, 1])):
         speed, direction = speeds[k], directions[k]
         if _radial_extent(polygon, direction) <= speed * (1.0 + 1e-9):
@@ -157,13 +159,13 @@ def allowed_region(
 
 
 def region_lines(polygon: np.ndarray) -> np.ndarray:
-    """Lados de um polígono anti-horário como restrições [ponto, direção]."""
+    """Sides of a counter-clockwise polygon as [point, direction] constraints."""
     edges = np.roll(polygon, -1, axis=0) - polygon
     return np.concatenate([polygon, edges / np.linalg.norm(edges, axis=1, keepdims=True)], axis=1)
 
 
 class PyNHORCA(PyORCA):
-    """Saídas [v, w]. Cada robô tem E_i = ``error_ratio`` vezes o raio dele."""
+    """Outputs [v, w]. Each robot has E_i = ``error_ratio`` times its radius."""
 
     def __init__(
         self,
@@ -179,8 +181,8 @@ class PyNHORCA(PyORCA):
         n_rays: int = 65,
         **kwargs,
     ) -> None:
-        # Sem a perturbação da RVO2: na simetria total, o artigo escolhe sempre o lado direito,
-        # que é o que a projeção na perna direita do cone já faz.
+        # Without the RVO2 perturbation: in full symmetry the paper always chooses the right side,
+        # which is what the projection on the right leg of the cone already does.
         super().__init__(dt, v_max, t_h, t_h_obst, **{"perturbation": 0.0, **kwargs})
         self.error_ratio = float(error_ratio)
         self.T_maneuver = float(T_maneuver)
@@ -188,19 +190,19 @@ class PyNHORCA(PyORCA):
             raise ValueError("error_ratio must be positive and T_maneuver at least one step.")
         self.w_max = float(w_max)
         self.reverse = v_min < 0.0
-        # L das rodas: acopla os limites de v e w. 0 = limites independentes (IR-Sim).
+        # L of the wheels: couples the limits of v and w. 0 = independent limits (IR-Sim).
         self.wheel_base = float(wheel_base)
         self.n_rays = int(n_rays)
         self._regions: dict[tuple[float, bool], np.ndarray] = {}
 
     def reset(self, seed: int | None = None) -> None:
         super().reset(seed)
-        self._planned: np.ndarray | None = None  # v_H de cada robô, decidida no passo anterior
+        self._planned: np.ndarray | None = None  # v_H of each robot, decided in the previous step
 
     def current_velocities(self, measured: np.ndarray, stopped: np.ndarray) -> np.ndarray:
-        """v_H atuais (o v^current do artigo): as planejadas, ou zero para quem está parado.
+        """Current v_H (the v^current of the paper): the planned ones, or zero for who is stopped.
 
-        Chamado uma vez por passo, antes das decisões, para que todas usem as mesmas.
+        Called once per step, before the decisions, so that all of them use the same values.
         """
         if self._planned is None or len(self._planned) != len(measured):
             self._planned = measured.copy()
@@ -220,7 +222,7 @@ class PyNHORCA(PyORCA):
     def errors(
         self, positions: np.ndarray, radii: np.ndarray, obstacles: Obstacles
     ) -> np.ndarray:
-        """E de cada robô, em degraus: r_i + r_j + E_i + E_j <= distância (Observação 4)."""
+        """E of each robot, in steps: r_i + r_j + E_i + E_j <= distance (Remark 4)."""
         n = len(positions)
         slack = np.full(n, np.inf)
         if n > 1:
@@ -257,7 +259,7 @@ class PyNHORCA(PyORCA):
         radii: np.ndarray,
         obstacles: Obstacles = NO_OBSTACLES,
     ) -> np.ndarray:
-        """Comando [v, w] do robô ``index``; ``velocities`` são as v_H atuais de todos."""
+        """[v, w] command of robot ``index``; ``velocities`` are the current v_H of all."""
         del commands
         errors = self.errors(positions, radii, obstacles)
         lines, num_hard = self.constraints(
@@ -266,7 +268,7 @@ class PyNHORCA(PyORCA):
         v_pref = self.preferred_velocity(positions[index], goals[index], len(positions))
         theta = float(thetas[index])
         c, s = np.cos(theta), np.sin(theta)
-        rotation = np.array([[c, s], [-s, c]])  # linhas (vetores-linha) do robô para o mundo
+        rotation = np.array([[c, s], [-s, c]])  # rows (row vectors) from the robot to the world
         ahead = c * v_pref[0] + s * v_pref[1] >= 0.0
 
         velocity = np.empty(2)

@@ -1,19 +1,22 @@
-"""AVOCADO (Martinez-Baselga et al., IEEE T-RO 2025): integração com o código C++ dos autores.
+"""AVOCADO (Martinez-Baselga et al., IEEE T-RO 2025): integration with the C++ code of the authors.
 
-O planejador é a biblioteca dos autores (``extras/AVOCADO``), sem alterações. Este arquivo
-repete ``AVOCADO_Actor`` (actors.py, do mesmo repositório), com os parâmetros da Tabela I:
+The planner is the library of the authors (``extras/AVOCADO``), unmodified. This file repeats
+``AVOCADO_Actor`` (actors.py, of the same repository), with the parameters of Table I:
 
-* ``const_alpha = 100``: acima de 1 liga a adaptação; o padrão da biblioteca, 0,5, é o ORCA puro;
-* velocidade preferida direto para a meta, sem viés de ângulo (o raio 1,1 vezes o do robô, que
-  os autores usam, é aplicado pelo adaptador a todos os planejadores: ``RADIUS_FACTOR``);
-* obstáculos móveis entram como agentes não cooperativos (``const_alpha = 0``) e os estáticos
-  como polígonos.
+* ``const_alpha = 100``: above 1 it turns the adaptation on; the default of the library, 0.5, is
+  plain ORCA;
+* preferred velocity straight to the goal (the radius of 1.1 times the one of the robot, which the
+  authors use, is applied by the adapter to every planner: ``RADIUS_FACTOR``). ``base_bias`` and
+  ``noise_scale`` (rad) do not exist in their code: they rotate the preferred velocity and are
+  only used with the calibrated values of the benchmark (``src/bench/controllers.py``);
+* moving obstacles enter as non-cooperative agents (``const_alpha = 0``) and the static ones as
+  polygons.
 
-Com percepção ruidosa cada robô vê um mundo diferente, então cada um tem o seu simulador; sem
-ruído, um só serve para todos, como no código dos autores.
+With noisy perception each robot sees a different world, so each one has its own simulator;
+without noise, a single one serves all of them, as in the code of the authors.
 
-A biblioteca sorteia um ruído de até ``max_noise`` na velocidade percebida (seção IV do artigo)
-com ``std::random_device``, que não aceita semente: rodadas repetidas não saem idênticas.
+The library draws a noise of up to ``max_noise`` in the perceived velocity (section IV of the
+paper) with ``std::random_device``, which does not accept a seed: repeated runs are not identical.
 """
 
 from __future__ import annotations
@@ -26,13 +29,13 @@ import numpy as np
 from src.scene import NO_OBSTACLES, Obstacles, angular_bias, preferred_velocity, rotated
 
 ADAPTIVE = 100.0
-# Tabela I do artigo (b = bias) e simple_example.py.
+# Table I of the paper (b = bias) and simple_example.py.
 OPINION = {"a": 0.3, "b": 0.0, "c": 0.7, "d": 2.0, "kappa": 14.15, "epsilon": 3.22, "delta": 0.57}
-CIRCLE_SIDES = 16  # um círculo estático vira um polígono circunscrito com este número de lados
+CIRCLE_SIDES = 16  # a static circle becomes a circumscribed polygon with this number of sides
 
 
 def circle_polygon(center: np.ndarray, radius: float) -> np.ndarray:
-    """Polígono regular anti-horário circunscrito ao círculo (nenhum canto invade o disco)."""
+    """Counter-clockwise regular polygon circumscribed to the circle (it contains the whole disc)."""
     angles = 2.0 * np.pi * np.arange(CIRCLE_SIDES) / CIRCLE_SIDES
     outer = radius / np.cos(np.pi / CIRCLE_SIDES)
     return np.asarray(center) + outer * np.stack([np.cos(angles), np.sin(angles)], axis=1)
@@ -70,8 +73,8 @@ class PyAVOCADO:
         self.reset()
 
     def reset(self, seed: int | None = None) -> None:
-        """Descarta os simuladores: as opiniões recomeçam a cada episódio."""
-        self._rng = np.random.default_rng(int(seed or 0))  # o gerador do C++ não aceita semente
+        """Discards the simulators: the opinions start over in each episode."""
+        self._rng = np.random.default_rng(int(seed or 0))  # the C++ generator does not accept a seed
         self._sims: dict[int, Any] = {}
 
     def _make_sim(self, positions, velocities, radii, obstacles: Obstacles) -> Any:
@@ -125,7 +128,7 @@ class PyAVOCADO:
         return sim
 
     def _filtered(self, velocity: tuple[float, float]) -> np.ndarray:
-        """``filter_vel`` do código dos autores."""
+        """``filter_vel`` of the code of the authors."""
         result = np.array(velocity, dtype=np.float64)
         speed = float(np.linalg.norm(result))
         return result if speed <= self.v_max else result / speed * self.v_max
@@ -133,17 +136,17 @@ class PyAVOCADO:
     def compute_velocities(
         self, positions, velocities, goals, radii, obstacles: Obstacles = NO_OBSTACLES
     ) -> np.ndarray:
-        """Novas velocidades (N, 2), com todos os robôs no mesmo simulador."""
+        """New velocities (N, 2), with all the robots in the same simulator."""
         sim = self._step(-1, positions, velocities, goals, radii, obstacles)
         return np.stack([self._filtered(sim.getAgentVelocity(i)) for i in range(len(positions))])
 
     def compute_velocity(
         self, index: int, positions, velocities, goals, radii, obstacles: Obstacles = NO_OBSTACLES
     ) -> np.ndarray:
-        """Nova velocidade do robô ``index``, no simulador próprio dele."""
+        """New velocity of robot ``index``, in its own simulator."""
         sim = self._step(index, positions, velocities, goals, radii, obstacles)
         return self._filtered(sim.getAgentVelocity(index))
 
     def cooperation(self, robot: int, other: int, *, own_simulator: bool = False) -> float:
-        """Grau de cooperação (alpha) que ``robot`` atribui a ``other``."""
+        """Degree of cooperation (alpha) that ``robot`` assigns to ``other``."""
         return float(self._sims[robot if own_simulator else -1].getAlpha(robot, other))

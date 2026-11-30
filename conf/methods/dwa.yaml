@@ -1,0 +1,11 @@
+# Dynamic Window Approach (Fox, Burgard, and Thrun, 1997).
+label: DWA
+file: src/dwa.py
+class: PyDWA
+kinematics: diff
+scenario:
+  dt: time_step
+  v_max: v_max
+  w_max: w_max
+  v_min: v_min
+  goal_tolerance: goal_tolerance

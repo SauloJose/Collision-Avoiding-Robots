@@ -15,8 +15,10 @@ mixed-kinematics teams are driven, the error models, and the metric definitions 
 
 ## Choosing methods and scenarios
 
-Registered methods: `orca`, `rvo`, `vo`, `avocado` (holonomic), `sorca`, `nhorca`, `dwa`
-(non-holonomic), and `rlrvo`, `hpstn`, `rlraw` (DRL).
+Registered methods: `orca`, `rvo`, `vo`, `avocado` (holonomic), `sorca`, `nhorca`, `ddavocado`,
+`dwa`, `heterca` (non-holonomic), and `rlrvo`, `hpstn`, `hybridrl` (DRL). Each one is a YAML of
+[`conf/methods/`](../../conf/methods/README.md), and a new YAML there is a new option of `--method`.
+`python -m src.bench.check_methods` lists them with their configuration and tests each one.
 
 ```powershell
 # One method on the 24 default scenarios of its type
@@ -46,7 +48,7 @@ extra option.
 
 | Option | Default | Meaning |
 |---|---|---|
-| `--method`, `--many-methods` | `hpstn` | Method or methods to run |
+| `--method`, `--many-methods` | `hpstn` (`DEFAULT_METHOD` in `src/bench/methods.py`) | Method or methods to run |
 | `--episodes` | `10` | Episodes per scenario |
 | `--max-steps` | `500` | Steps per episode (`0.1 s` each in the benchmark YAMLs) |
 | `--seed` | `0` | Base seed |
@@ -61,7 +63,7 @@ extra option.
 | `--perception-pos-std` | per suffix | Position noise (m) applied to **all** scenarios of the run |
 | `--perception-vel-alpha` | `0.3` | Smoothing of the estimated velocity (`1` = no filter) |
 | `--render` | off | Open the simulation window |
-| `--show-lidar`, `--no-show-lidar` | per method | Draw the LiDAR in the window (off for `orca`, `nhorca`, `avocado`, `rlrvo`) |
+| `--show-lidar`, `--no-show-lidar` | per method | Draw the LiDAR in the window (default: `draw_lidar` of the YAML of the method; off for `orca`, `nhorca`, `avocado`, `ddavocado`, `rlrvo`) |
 | `--output` | see below | Output path |
 
 ## Output
@@ -84,8 +86,9 @@ While a method is running, the scenarios that have finished are in
 `results_<method><tags>.incomplete.json`. The final files are written, and that one is
 removed, when the last scenario finishes: an interrupted run does not lose what was ready.
 
-The JSON records the configuration of the run, and `config.planner_calibration` has the
-calibrated values of the method, if any.
+The JSON records the configuration of the run. `config.planner_parameters` and
+`config.planner_calibration` have the `parameters` and the `calibrated` values of the YAML of the
+method, and `config.checkpoint` the checkpoint used by a DRL method.
 
 In the mixed scenarios, the JSON also has `robot_kinematics` (the kinematics of each
 robot in the YAML), `kinematic_adapter: true`, `adapter_saturation_rate`, and
@@ -121,5 +124,5 @@ explicitly when the results must be comparable. `controller_options["planner"]` 
 constructor parameters of the geometric planners, and `controller_options["radius_factor"]`
 the factor applied to the radii they see.
 
-To add a method, see
-[Register a Method in the Benchmark Runner](../README.md#6-register-a-method-in-the-benchmark-runner).
+To add a method, see [`conf/methods/README.md`](../../conf/methods/README.md#add-a-method): it takes
+the file of the method and one YAML.

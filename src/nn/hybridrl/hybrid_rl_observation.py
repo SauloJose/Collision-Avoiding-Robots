@@ -1,9 +1,11 @@
-"""RL-RAW observation from the state of IR-Sim, through the ObservationAdapter of IRSimGymEnv.
+"""Hybrid-RL observation from the state of IR-Sim, through the ObservationAdapter of IRSimGymEnv.
 
-Inputs of the authors' CNNPolicy (per robot), as in ``circle_world.py``:
+Inputs of the CNNPolicy (per robot), as in the ``circle_world.py`` the weights come with:
   * scan  (3, 512): last 3 laser readings, one per step, as ``range/6 - 0.5``
   * goal  (2,)    : goal in the robot frame, in meters (not normalized)
   * speed (2,)    : current [v, w] (odometry)
+and, for the choice of the sub-policy, not for the network:
+  * radius        : radius of the robot, in meters
 
 The laser of the training (Stage: 512 beams, 180 degrees, 6 m, at the center of the robot) is cast
 here over the true geometry of the obstacles and of the other robots. If the YAML configures a
@@ -17,39 +19,15 @@ from typing import Any
 
 import numpy as np
 from gymnasium import spaces
-from irsim.util.random import rng
 
-from src.nn.rlraw.utils.lidar import Lidar2D, polygon_to_segments
-from src.scene import is_circle, is_moving, vertices
+from src.lidar import collect_geometry, merge, noisy_scan
+from src.nn.hybridrl.utils.lidar import Lidar2D
+from src.scene import is_moving
 
 Observation = dict[str, np.ndarray]
 
-_EMPTY_CIRCLES = np.empty((0, 3), dtype=np.float64)
-_EMPTY_SEGMENTS = np.empty((0, 2, 2), dtype=np.float64)
 
-
-def _geometry(obj: Any) -> tuple[np.ndarray, np.ndarray]:
-    """Analytic circle for ``circle``; edges of the vertices for the rest."""
-    if is_circle(obj):
-        state = np.asarray(obj.state, dtype=np.float64).reshape(-1)
-        size = float(np.asarray(obj.radius).reshape(-1)[0])
-        return np.array([[state[0], state[1], size]]), _EMPTY_SEGMENTS
-    if obj.shape == "linestring":
-        points = np.asarray(obj.vertices, dtype=np.float64)
-        points = points.T if points.shape[0] == 2 else points
-        return _EMPTY_CIRCLES, polygon_to_segments(points, closed=False)
-    return _EMPTY_CIRCLES, polygon_to_segments(vertices(obj))
-
-
-def _collect(objects: list[Any]) -> tuple[np.ndarray, np.ndarray]:
-    pairs = [_geometry(obj) for obj in objects]
-    return (
-        np.concatenate([_EMPTY_CIRCLES, *(c for c, _ in pairs)]),
-        np.concatenate([_EMPTY_SEGMENTS, *(s for _, s in pairs)]),
-    )
-
-
-class RLRAWObservationAdapter:
+class HybridRLObservationAdapter:
     """Implements the ``ObservationAdapter`` protocol of ``src.gymnasium_env``."""
 
     def __init__(
@@ -63,7 +41,7 @@ class RLRAWObservationAdapter:
         self.history = int(history)
         self.lidar = Lidar2D(num_beams=num_beams, fov=fov, max_range=max_range)
         self._stack: np.ndarray | None = None
-        self._static = (_EMPTY_CIRCLES, _EMPTY_SEGMENTS)
+        self._static = collect_geometry([])
         self._moving: list[Any] = []
         self._set_space(1)
 
@@ -76,6 +54,7 @@ class RLRAWObservationAdapter:
                 ),
                 "goal": spaces.Box(-inf, inf, (robot_count, 2), np.float32),
                 "speed": spaces.Box(-inf, inf, (robot_count, 2), np.float32),
+                "radius": spaces.Box(0.0, inf, (robot_count,), np.float32),
             }
         )
 
@@ -84,33 +63,20 @@ class RLRAWObservationAdapter:
         """Called every time the simulator is (re)created: clears the history and reads the map again."""
         self._stack = None
         self._set_space(len(sim.robot_list))
-        self._static = _collect([o for o in sim.obstacle_list if not is_moving(o)])
+        self._static = collect_geometry([o for o in sim.obstacle_list if not is_moving(o)])
         self._moving = [o for o in sim.obstacle_list if is_moving(o)]
 
     def _ranges(self, sim: Any, index: int, around: tuple[np.ndarray, np.ndarray]) -> np.ndarray:
-        robot = sim.robot_list[index]
-        state = np.asarray(robot.state, dtype=np.float64).reshape(-1)
-        others = _collect([r for r in sim.robot_list if r is not robot])
-        ranges = self.lidar.scan(
-            state[:2],
-            float(state[2]),
-            np.concatenate([around[0], others[0]]),
-            np.concatenate([around[1], others[1]]),
-        )
-        sensor = getattr(robot, "lidar", None)
-        if sensor is not None and sensor.noise:
-            ranges = ranges + rng.normal(0.0, sensor.std, ranges.shape)
-        return np.clip(ranges, 0.0, self.lidar.max_range)
+        return noisy_scan(self.lidar, sim, index, around)
 
     def observe(self, sim: Any, observation: Observation) -> Observation:
         robots = np.asarray(observation["robots"], dtype=np.float64)  # x,y,th,gx,gy,vx,vy,r
-        moving = _collect(self._moving)
-        around = tuple(np.concatenate(pair) for pair in zip(self._static, moving))
+        around = merge(self._static, collect_geometry(self._moving))
         frame = np.stack([self._ranges(sim, i, around) for i in range(len(robots))])
         frame = (frame / self.lidar.max_range - 0.5).astype(np.float32)
 
         # The last three readings, from the oldest to the newest; at the beginning, the first one is
-        # repeated (the authors' ``deque``).
+        # repeated (the ``deque`` of ``circle_test.py``).
         if self._stack is None or len(self._stack) != len(frame):
             self._stack = np.repeat(frame[:, None], self.history, axis=1)
         else:
@@ -122,4 +88,9 @@ class RLRAWObservationAdapter:
         speed = np.stack(
             [np.asarray(r.velocity, dtype=np.float32).reshape(-1)[:2] for r in sim.robot_list]
         )
-        return {"scan": self._stack.copy(), "goal": goal.astype(np.float32), "speed": speed}
+        return {
+            "scan": self._stack.copy(),
+            "goal": goal.astype(np.float32),
+            "speed": speed,
+            "radius": robots[:, 7].astype(np.float32),
+        }

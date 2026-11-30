@@ -1,6 +1,6 @@
 """Synthetic 2D LiDAR (vectorized ray casting in NumPy).
 
-RL-RAW was trained with a Stage laser: 512 beams, FOV of 180°, and range of 6 m. Here the scan is
+The network of Hybrid-RL was trained with a Stage laser: 512 beams, FOV of 180°, and range of 6 m. Here the scan is
 computed from the geometry of IR-Sim, without requiring each YAML of the benchmark to declare a
 ``lidar2d`` sensor.
 """

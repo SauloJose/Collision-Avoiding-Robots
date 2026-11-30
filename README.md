@@ -21,14 +21,16 @@ The code implements and evaluates the following navigation and collision-avoidan
 - `S-ORCA` (ORCA-DD: ORCA for differential-drive robots through an effective center)
 - `NH-ORCA` (ORCA for non-holonomic robots, based on a bounded tracking error)
 - `AVOCADO` (velocity-obstacle planner that adapts to the cooperation of the neighbors, with the authors' compiled library)
+- `DD-AVOCADO` (AVOCADO for differential-drive robots, over the same library)
 - `DWA` (Dynamic Window Approach)
+- `Heter-CA` (reactive method for robots of different sizes and limits, with communication and LiDAR)
 - `RL-RVO` (reinforcement-learned reciprocal velocity obstacles)
 - `HPSTN` (hierarchical policy with temporal/spatial observations combining LiDAR and neighbor states)
-- `RL-RAW` (end-to-end reinforcement learning policy operating directly on raw 2D LiDAR scan histories)
+- `Hybrid-RL` (reinforcement learning policy over raw 2D LiDAR scans, inside a hybrid control with a PID and a safe policy)
 
-Each method follows its authors: the equations of the paper, the official code when there is one, and the authors' parameter values. The exception is the neighborhood, the horizons, and the angular deviation of `orca` and `avocado`, [calibrated](src/bench/README.md#calibrated-values-orca-and-avocado) for circular scenarios; [`conf/README.md`](conf/README.md) compares every value with the authors' one. The sources, the values, and the few choices the authors leave open are in [`src/bench/README.md`](src/bench/README.md#method-details), and `src/test_methods.py` checks them.
+Each method follows its authors: the equations of the paper, the official code when there is one, and the authors' parameter values. The exception is the neighborhood, the horizons, and the angular deviation of `orca`, `avocado`, and `ddavocado`, [calibrated](src/bench/README.md#calibrated-values-orca-avocado-and-ddavocado) for circular scenarios; [`conf/README.md`](conf/README.md) compares every value with the authors' one. Each method is registered by one YAML, so adding one does not change the benchmark code ([how to add a method](conf/methods/README.md#add-a-method)). The sources, the values, and the few choices the authors leave open are in [`src/bench/README.md`](src/bench/README.md#method-details), and `src/test_methods.py` checks them.
 
-The seven geometric planners share one adapter: `src/scene.py` reads the IR-Sim world and `src/adapter.py` calls the planner and returns commands. `src/onboard_converter.py` drives teams that mix omnidirectional and differential robots, and `src/bench/` runs the automated benchmark with noise injection.
+The nine geometric planners share one adapter: `src/scene.py` reads the IR-Sim world and `src/adapter.py` calls the planner and returns commands. `src/onboard_converter.py` drives teams that mix omnidirectional and differential robots, and `src/bench/` runs the automated benchmark with noise injection.
 
 ## Project structure
 
@@ -37,6 +39,7 @@ The seven geometric planners share one adapter: `src/scene.py` reads the IR-Sim 
 ├── README.md
 ├── requirements.txt
 ├── conf/                    # default values of the methods, next to the authors'
+│   └── methods/             # one YAML per method: files, kinematics, and calibrated values
 ├── src/
 │   ├── scene.py             # reads circles, polygons, and moving obstacles from IR-Sim
 │   ├── adapter.py           # adapter between IR-Sim and the geometric planners
@@ -51,24 +54,29 @@ The seven geometric planners share one adapter: `src/scene.py` reads the IR-Sim 
 │   ├── sorca.py             # S-ORCA (ORCA-DD)
 │   ├── nhorca.py            # NH-ORCA
 │   ├── avocado.py           # AVOCADO, over the authors' compiled library
+│   ├── ddavocado.py         # DD-AVOCADO, over avocado.py and the controller of nhorca.py
 │   ├── dwa.py               # Dynamic Window Approach
+│   ├── heterca.py           # Heter-CA
+│   ├── lidar.py             # LiDAR over the true geometry (Heter-CA and Hybrid-RL)
 │   ├── test_methods.py      # checks each method against its authors
 │   ├── bench/
 │   │   ├── benchmark.py     # CLI benchmark runner and JSON/CSV report exporter
-│   │   ├── controllers.py   # registry of methods and their parameters
+│   │   ├── methods.py       # reads the methods of conf/methods
+│   │   ├── check_methods.py # lists the registered methods and tests each one
+│   │   ├── controllers.py   # runs a planner or a policy in the benchmark
 │   │   ├── metrics.py       # per-episode and aggregate navigation/safety metrics
 │   │   ├── perception.py    # inter-agent position/velocity noise model
 │   │   └── labels.py        # robot and goal labels in the benchmark scenarios
 │   └── nn/
 │       ├── hpstn/           # HPSTN policy, observation adapter, and trainer
 │       ├── rlrvo/           # RL-RVO policy, observations, and runner
-│       └── rlraw/           # RL-RAW LiDAR observation adapter and policy
+│       └── hybridrl/        # Hybrid-RL: network, hybrid control, and LiDAR observation
 ├── projects/
 │   ├── basic_proj/          # visual inspection of generated environments
 │   ├── AVOCADO/             # AVOCADO omnidirectional planner project
-│   ├── DD_AVOCADO/          # reserved scaffold
+│   ├── DD_AVOCADO/          # AVOCADO for differential-drive robots
 │   ├── DWA/
-│   ├── Heter_CA/            # reserved scaffold
+│   ├── Heter_CA/            # heterogeneous robots with communication and LiDAR
 │   ├── VO_proj/
 │   ├── RVO_proj/
 │   ├── ORCA_proj/
@@ -88,7 +96,7 @@ The seven geometric planners share one adapter: `src/scene.py` reads the IR-Sim 
 │       └── heter/<layout>/
 ├── utils/
 │   └── gerador_yaml.py
-├── extras/                  # third-party sources (AVOCADO, RL-RAW)
+├── extras/                  # third-party sources (AVOCADO, Hybrid-RL)
 ├── results/cenarios/        # rendered image of each benchmark scenario
 ├── docs/
 └── output_dir/              # benchmark results (not versioned)
@@ -104,9 +112,9 @@ For the reusable pattern to add an IR-Sim simulation or an RL project, see [`pro
 | --- | --- | --- |
 | `basic_proj` | Preview IR-Sim layouts without a navigation controller | [README](projects/basic_proj/README.md) |
 | `AVOCADO` | Compiled AVOCADO planner for omnidirectional teams | [README](projects/AVOCADO/README.md) |
-| `DD_AVOCADO` | Reserved scaffold; no runnable entrypoint yet | [README](projects/DD_AVOCADO/README.md) |
+| `DD_AVOCADO` | AVOCADO for differential-drive robots | [README](projects/DD_AVOCADO/README.md) |
 | `DWA` | Dynamic Window Approach | [README](projects/DWA/README.md) |
-| `Heter_CA` | Reserved scaffold; no runnable entrypoint yet | [README](projects/Heter_CA/README.md) |
+| `Heter_CA` | Reactive avoidance for heterogeneous differential-drive robots | [README](projects/Heter_CA/README.md) |
 | `VO_proj` | Velocity Obstacles | [README](projects/VO_proj/README.md) |
 | `RVO_proj` | Reciprocal Velocity Obstacles | [README](projects/RVO_proj/README.md) |
 | `ORCA_proj` | Optimal Reciprocal Collision Avoidance | [README](projects/ORCA_proj/README.md) |
@@ -156,17 +164,25 @@ Available choices are `world`, `world-r`, `world-c`, `world-ro`, `world-co`, and
 
 `src/avocado.py` (`PyAVOCADO`) drives the authors' compiled library with the settings of their own scripts. The sources are in `extras/AVOCADO`.
 
+### DD-AVOCADO
+
+`src/ddavocado.py` (`PyDDAVOCADO`) extends `PyAVOCADO`: the library updates the opinions and gives the half-planes, and the linear program is solved with the velocities that a differential robot can follow as a hard constraint. The authors published no code for it.
+
 ### DWA
 
 `src/dwa.py`: dynamic window, admissible velocities on circular arcs, and the objective function of Fox, Burgard, and Thrun, which reproduces the experiments of the paper.
+
+### Heter-CA
+
+`src/heterca.py`: communication to predict which robots cross the path, LiDAR (`src/lidar.py`) for the obstacles, and proportional laws with the turn-right rule, written from the article. The authors published no code for it.
 
 ### RL-RVO
 
 `src/nn/rlrvo/` contains the pretrained policy of the authors, a port of their observations, and a runner. `projects/RL_RVO_proj/` runs the checkpoint in IR-Sim; there is no trainer for it.
 
-### RL-RAW
+### Hybrid-RL
 
-`src/nn/rlraw/` runs the authors' network, loaded from `extras/RLRAW`, as their test script does: three consecutive LiDAR scans, the goal, and the current velocity, without any communication between robots.
+`src/nn/hybridrl/` implements the hybrid control of Fan, Long, Liu, and Pan (2020). The network drives the robot from three consecutive LiDAR scans, the goal, and the current velocity, without any communication between robots; a PID drives it in open space and when the goal is nearer than every reading, and a conservative version of the network, when something is too near. The authors published neither code nor weights: the network is the one of a third-party implementation of their previous paper, loaded from `extras/HybridRL`. The law of the PID is ours ([values and differences](conf/README.md#hybrid-rl)).
 
 ## Benchmarking and noise evaluation
 
@@ -201,7 +217,7 @@ python -m src.bench.benchmark --method dwa --scenarios NH_R14_env0 C_env1 --outp
 
 Each scenario is a YAML in `environments/benchmark/cenario<N>/`, and its name is the file name without the extension (e.g. `NH_R8_env0` → `cenario0/NH_R8_env0.yaml`). For every selected scenario, the benchmark runs `--episodes` episodes with seeds derived from the scenario name (reproducible and independent of the order of the list). In each episode the starts are displaced by at most 5 cm, drawn from the seed and equal for every method (`--start-jitter`); otherwise a deterministic method would repeat the same episode. At each step the method computes the commands, the simulator advances, and `MetricCollector` records success, collisions, clearance, arrival time, speed, and freezing from the true state.
 
-**Scenario choice depends on the method type.** Holonomic methods (`VO`, `RVO`, `ORCA`, `AVOCADO`) use the `H_` (omni-only) scenarios; non-holonomic and DRL methods (`S-ORCA`, `NH-ORCA`, `DWA`, `HPSTN`, `RL-RVO`, `RL-RAW`) use the `NH_` (differential-only) ones. The mixed scenarios of environment 1 are run by all of them.
+**Scenario choice depends on the method type.** Holonomic methods (`VO`, `RVO`, `ORCA`, `AVOCADO`) use the `H_` (omni-only) scenarios; non-holonomic and DRL methods (`S-ORCA`, `NH-ORCA`, `DD-AVOCADO`, `DWA`, `Heter-CA`, `HPSTN`, `RL-RVO`, `Hybrid-RL`) use the `NH_` (differential-only) ones. The mixed scenarios of environment 1 are run by all of them.
 
 | Command | Scenarios executed |
 | --- | --- |
@@ -243,8 +259,8 @@ To the method the team looks homogeneous, so every method runs on the mixed scen
 
 To evaluate controller robustness under perception uncertainty without distorting the safety metrics, `MetricCollector` always uses the true simulator state, while the controllers may receive perturbed observations from two independent sources:
 
-1. **Sensor-level noise (LiDAR):** the `_low`, `_medium`, and `_high` YAMLs of scenario 5 configure range noise on IR-Sim's `Lidar2D` sensor. It affects `HPSTN` (obstacles) and `RL-RAW`.
-2. **Agent-level noise (communication — `src/bench/perception.py`):** `PerceptionNoise` adds independent Gaussian noise $\mathcal{N}(0, \text{pos\_std}^2)$ per axis to the perceived positions of the other robots and of the moving obstacles, and estimates their velocities via finite differences smoothed by an exponential moving average (`vel_alpha`, default `0.3`). The robot's own state and the static obstacles remain exact. Default levels: `low = 0.02 m`, `medium = 0.05 m`, `high = 0.10 m`. It affects every method but `RL-RAW`, which does not communicate.
+1. **Sensor-level noise (LiDAR):** the `_low`, `_medium`, and `_high` YAMLs of scenario 5 configure range noise on IR-Sim's `Lidar2D` sensor. It affects `HPSTN` (obstacles), `Heter-CA`, and `Hybrid-RL`.
+2. **Agent-level noise (communication — `src/bench/perception.py`):** `PerceptionNoise` adds independent Gaussian noise $\mathcal{N}(0, \text{pos\_std}^2)$ per axis to the perceived positions of the other robots and of the moving obstacles, and estimates their velocities via finite differences smoothed by an exponential moving average (`vel_alpha`, default `0.3`). The robot's own state and the static obstacles remain exact. Default levels: `low = 0.02 m`, `medium = 0.05 m`, `high = 0.10 m`. It affects every method but `Hybrid-RL`, which does not communicate.
 
 ```powershell
 # Custom position noise (0.05 m std) on any scenario
@@ -275,7 +291,7 @@ pip install -r requirements.txt
 Two dependencies need attention outside the author's machine:
 
 * `pyavocado` is pinned in `requirements.txt` to a local path. Replace that line by the path of your checkout, or remove it and run `pip install .\extras\AVOCADO` (it compiles C++ through Cython and CMake).
-* RL-RAW loads the authors' code and weights from `extras/RLRAW`, which is not included in a clone: `git clone https://github.com/Acmece/rl-collision-avoidance extras/RLRAW`.
+* Hybrid-RL loads the network and the weights of a third-party implementation from `extras/HybridRL`, which is not included in a clone: `git clone https://github.com/Acmece/rl-collision-avoidance extras/HybridRL`.
 
 Once configured correctly, the simulations can be executed from the repository root or inside each project directory.
 
@@ -283,7 +299,7 @@ Once configured correctly, the simulations can be executed from the repository r
 
 The execution scripts are located inside each project folder. Environment YAML files are centralized in `environments/` and resolved from the repository path, so simulations can be started from the repository root or from a project folder.
 
-The VO, RVO, ORCA, S-ORCA, NH-ORCA, AVOCADO, DWA, and HPSTN entrypoints share the same scenario options: `--world`, `--benchmark`, `--path`, and `--teste`/`--congested` (with `--num-robots`, `--env-format`, `--kinematics`, ...). Add `--no-render` to run without a window and `--help` to see every option. The planners run with the same parameters as in the benchmark.
+The VO, RVO, ORCA, S-ORCA, NH-ORCA, AVOCADO, DD-AVOCADO, DWA, Heter-CA, and HPSTN entrypoints share the same scenario options: `--world`, `--benchmark`, `--path`, and `--teste`/`--congested` (with `--num-robots`, `--env-format`, `--kinematics`, ...). Add `--no-render` to run without a window and `--help` to see every option. The planners run with the same parameters as in the benchmark.
 
 ### Basic example
 
@@ -336,6 +352,20 @@ python entry.py
 
 AVOCADO is the compiled planner for omnidirectional teams (`src/avocado.py`); see the [AVOCADO guide](projects/AVOCADO/README.md).
 
+### DD-AVOCADO
+
+```powershell
+cd projects/DD_AVOCADO
+python entry.py
+```
+
+### Heter-CA
+
+```powershell
+cd projects/Heter_CA
+python entry.py
+```
+
 ### HPSTN
 
 ```powershell
@@ -380,9 +410,9 @@ The wrapper uses a dictionary observation with:
 
 The continuous action is a NumPy array with shape `(number_of_robots, 2)`. For holonomic robots its columns are the forward and lateral velocity in the body frame; for differential-drive robots they are linear and angular velocity. With `command_kinematics`, a YAML that mixes both can be driven in a single one. `step()` returns the Gymnasium five-tuple `(observation, reward, terminated, truncated, info)`. Reward encourages progress toward goals, rewards arrival, and penalizes detected collisions. Reset accepts a seed for reproducible randomized scenario initialization.
 
-The `entry.py` files run or visualize the final planner/policy directly in IR-Sim. `entryGym.py` is for training; HPSTN currently has a PPO trainer. RL-RVO and RL-RAW currently run pretrained checkpoints and do not provide trainers. Classical planners such as VO, RVO, ORCA, NH-ORCA, S-ORCA, AVOCADO, and DWA use `IRSimGymEnv` for their shared simulation lifecycle and do not need training entrypoints.
+The `entry.py` files run or visualize the final planner/policy directly in IR-Sim. `entryGym.py` is for training; HPSTN currently has a PPO trainer. RL-RVO and Hybrid-RL currently run pretrained checkpoints and do not provide trainers. Classical planners such as VO, RVO, ORCA, NH-ORCA, S-ORCA, AVOCADO, DD-AVOCADO, DWA, and Heter-CA use `IRSimGymEnv` for their shared simulation lifecycle and do not need training entrypoints.
 
-The reusable general-purpose Gymnasium adapter is [`src/gymnasium_env.py`](src/gymnasium_env.py) (`IRSimGymEnv`), which exposes IR-Sim robot/obstacle observations and native actions. It can be instantiated directly by future RL or VO-based algorithms; project-specific wrappers such as `HPSTNObservationAdapter` and `RLRAWObservationAdapter` adapt its observations without duplicating simulation. Pass `reward_function=...` to `IRSimGymEnv` to supply an algorithm-specific reward callback; the default progress/success/collision reward remains available.
+The reusable general-purpose Gymnasium adapter is [`src/gymnasium_env.py`](src/gymnasium_env.py) (`IRSimGymEnv`), which exposes IR-Sim robot/obstacle observations and native actions. It can be instantiated directly by future RL or VO-based algorithms; project-specific wrappers such as `HPSTNObservationAdapter` and `HybridRLObservationAdapter` adapt its observations without duplicating simulation. Pass `reward_function=...` to `IRSimGymEnv` to supply an algorithm-specific reward callback; the default progress/success/collision reward remains available.
 
 Train HPSTN from the repository root with:
 
@@ -490,11 +520,13 @@ The links below point to the original project/software repositories where availa
 | VO | — | [Fiorini and Shiller, “Motion Planning in Dynamic Environments Using Velocity Obstacles,” 1998](https://doi.org/10.1177/027836499801700706) |
 | RVO | [RVO Library 1.1.1](https://gamma.cs.unc.edu/RVO2/downloads/) | [van den Berg et al., “Reciprocal Velocity Obstacles for Real-Time Multi-Agent Navigation,” 2008](https://doi.org/10.1109/ROBOT.2008.4543489) ([PDF](https://gamma-web.iacs.umd.edu/RVO/icra2008.pdf)) |
 | AVOCADO | [Official AVOCADO repository](https://github.com/dmartinezbaselga/AVOCADO) | [Martinez-Baselga et al., “AVOCADO: Adaptive Optimal Collision Avoidance Driven by Opinion,” IEEE Transactions on Robotics, 2025](https://doi.org/10.1109/TRO.2025.3552350) ([arXiv:2407.00507](https://arxiv.org/abs/2407.00507)) |
+| DD-AVOCADO | No code published; built over the [official AVOCADO repository](https://github.com/dmartinezbaselga/AVOCADO) | [Martinez-Baselga et al., “Adaptive Optimal Collision Avoidance of Dynamic Agents for Differential-Drive Robots,” Robotics, 2026](https://doi.org/10.3390/robotics15040072) |
+| Heter-CA | No code published | [Chen et al., “Towards Efficient Distributed Collision Avoidance for Heterogeneous Mobile Robots,” IEEE Transactions on Mobile Computing, 2024](https://doi.org/10.1109/TMC.2023.3279906) |
 | RL-RVO | [Official RL-RVO repository](https://github.com/hanruihua/rl_rvo_nav) | [Han et al., “Reinforcement Learned Distributed Multi-Robot Navigation With Reciprocal Velocity Obstacle Shaped Rewards,” IEEE RA-L, 2022](https://doi.org/10.1109/LRA.2022.3161699) ([arXiv:2203.10229](https://arxiv.org/abs/2203.10229)) |
-| RL-RAW | [rl-collision-avoidance (implementation used)](https://github.com/Acmece/rl-collision-avoidance) | Long et al., “Towards Optimally Decentralized Multi-Robot Collision Avoidance via Deep Reinforcement Learning,” IEEE ICRA, 2018 ([arXiv:1709.10082](https://arxiv.org/abs/1709.10082)) |
+| Hybrid-RL | No code published; network and weights of [rl-collision-avoidance](https://github.com/Acmece/rl-collision-avoidance), a third-party implementation (Tianyu Liu) of Long et al., “Towards Optimally Decentralized Multi-Robot Collision Avoidance via Deep Reinforcement Learning,” IEEE ICRA, 2018 ([arXiv:1709.10082](https://arxiv.org/abs/1709.10082)) | Fan, Long, Liu, and Pan, “Distributed Multi-Robot Collision Avoidance via Deep Reinforcement Learning for Navigation in Complex Scenarios,” The International Journal of Robotics Research, vol. 39, no. 7, pp. 856–892, 2020 ([DOI](https://doi.org/10.1177/0278364920916531), preprint [arXiv:1808.03841](https://arxiv.org/abs/1808.03841)) |
 | Gymnasium | [Farama Gymnasium repository](https://github.com/Farama-Foundation/Gymnasium) | [Gymnasium documentation](https://gymnasium.farama.org/) |
 
-The S-ORCA and NH-ORCA rows link to RVO2 as the upstream ORCA software, not as an implementation of those non-holonomic extensions. The linked NH-ORCA-python repository is a third-party implementation, not an official repository from the cited paper's authors. The PythonRobotics DWA example is a reference implementation and is not claimed to be the original authors' repository. `src/orca.py` and `src/rvo.py` are ports of the authors' libraries (Apache License 2.0); AVOCADO and the DRL policies run the authors' own code or weights. The other algorithms are implemented from their papers.
+The S-ORCA and NH-ORCA rows link to RVO2 as the upstream ORCA software, not as an implementation of those non-holonomic extensions. The linked NH-ORCA-python repository is a third-party implementation, not an official repository from the cited paper's authors. The PythonRobotics DWA example is a reference implementation and is not claimed to be the original authors' repository. `src/orca.py` and `src/rvo.py` are ports of the authors' libraries (Apache License 2.0); AVOCADO, the half-planes of DD-AVOCADO, and the DRL policies run the authors' own code or weights. The other algorithms are implemented from their papers.
 
 ## Note
 

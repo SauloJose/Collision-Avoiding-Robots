@@ -4,7 +4,11 @@ The type of the planner comes from its interface:
 
 * ``compute_velocity``: holonomic planner (ORCA, RVO, VO, AVOCADO). Returns world velocities,
   converted into the [forward, lateral] command of each robot;
-* ``compute_control``: differential planner (S-ORCA, NH-ORCA, DWA). Returns [v, w].
+* ``compute_control``: differential planner (S-ORCA, NH-ORCA, DD-AVOCADO, DWA, Heter-CA). Returns
+  [v, w].
+
+Two optional methods of the planner: ``compute_controls``, which decides for the whole team at once
+when there is no perception noise (DD-AVOCADO), and ``sense``, which reads its LiDAR (Heter-CA).
 
 The commands leave as the method asked for them, without saturation: the environment is the one
 that saturates, and the benchmark measures the kinematic violation before that.
@@ -44,15 +48,31 @@ class IRSimAdapter:
         self.perception = perception
         self.radius_factor = float(radius_factor)
         self._obstacles: Obstacles | None = None
+        self._sensed = False
 
     def reset(self, seed: int | None = None) -> None:
         """New episode: reads the map again and clears the internal state of the planner."""
         self._obstacles = None
+        self._sensed = False
         self.planner.reset(seed)
+
+    def sense(self, sim: Any) -> None:
+        """Reads the sensor of the planner, if it has one, before the decision of this step.
+
+        ``act`` does it when nobody did. Apart from it, the benchmark keeps the simulation of the
+        sensor out of the decision time.
+        """
+        read_sensor = getattr(self.planner, "sense", None)
+        if read_sensor is not None:
+            read_sensor(sim)
+        self._sensed = True
 
     def act(self, sim: Any, observation: Any = None) -> np.ndarray:
         """Commands (N, 2) in the native kinematics of the planner."""
         del observation  # the state comes from the simulator
+        if not self._sensed:
+            self.sense(sim)
+        self._sensed = False
         robots = sim.robot_list
         obstacles = self._read_obstacles(sim)
         positions = np.stack([position(robot) for robot in robots])
@@ -86,6 +106,10 @@ class IRSimAdapter:
         if current_velocities is not None:
             stopped = np.array([bool(getattr(r, "stop_flag", False)) for r in robots])
             velocities = current_velocities(velocities, stopped)
+
+        compute_controls = getattr(self.planner, "compute_controls", None)
+        if views is None and compute_controls is not None:
+            return compute_controls(positions, thetas, velocities, commands, goals, radii, obstacles)
 
         controls = np.empty((len(robots), 2))
         for i in range(len(robots)):

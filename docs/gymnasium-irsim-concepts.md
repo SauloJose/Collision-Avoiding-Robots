@@ -39,7 +39,7 @@ physics, or automatically train an agent.
 |---|---|
 | **IR-Sim** | Loads YAML files, represents the world, integrates robot and obstacle dynamics, checks collisions, and can render the simulation. |
 | **Gymnasium** | Defines a consistent interface for resetting an episode, sending actions, receiving observations/rewards, and reporting termination. |
-| **Planner** | Chooses navigation commands. VO, RVO, ORCA, AVOCADO, S-ORCA, NH-ORCA, and DWA remain planners; they are not, by themselves, reinforcement-learning algorithms. |
+| **Planner** | Chooses navigation commands. VO, RVO, ORCA, AVOCADO, S-ORCA, NH-ORCA, DD-AVOCADO, DWA, and Heter-CA remain planners; they are not, by themselves, reinforcement-learning algorithms. |
 | **`IRSimGymEnv` wrapper** | Translates between the Gymnasium `reset()`/`step()` API and the IR-Sim API. |
 
 The integration is therefore a layer on top of the existing simulator:
@@ -232,8 +232,8 @@ the onboard converter (`command_kinematics`), described above.
 
 HPSTN's `entryGym.py` trains its PPO actor-critic using `IRSimGymEnv` with
 `HPSTNObservationAdapter`, while `entry.py` runs a selected trained checkpoint.
-RL-RVO and RL-RAW provide pretrained inference without a trainer. VO, RVO, ORCA,
-AVOCADO, NH-ORCA, S-ORCA, and DWA use the shared `IRSimGymEnv` lifecycle through their
+RL-RVO and Hybrid-RL provide pretrained inference without a trainer. VO, RVO, ORCA,
+AVOCADO, NH-ORCA, S-ORCA, DD-AVOCADO, DWA, and Heter-CA use the shared `IRSimGymEnv` lifecycle through their
 project entrypoints and do not need training entrypoints.
 
 ## Creating a Benchmark

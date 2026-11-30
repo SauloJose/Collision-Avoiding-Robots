@@ -1,0 +1,5 @@
+# Velocity Obstacles (Fiorini and Shiller, 1998).
+label: VO
+file: src/vo.py
+class: PyVO
+kinematics: omni

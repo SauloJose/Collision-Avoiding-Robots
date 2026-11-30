@@ -1,0 +1,15 @@
+# AVOCADO (Martinez-Baselga et al., 2025), over the authors' C++ library.
+label: AVOCADO
+file: src/avocado.py
+class: PyAVOCADO
+kinematics: omni
+draw_lidar: false
+
+# Values calibrated in the circular scenarios, in place of the authors' (conf/README.md#avocado).
+# Everything else is the authors', including the adaptive alpha and the range of 2.5 m.
+calibrated:
+  max_neighbors: 14
+  time_horizon: 1.0        # s
+  time_horizon_obst: 3.0   # s
+  base_bias: 0.15          # rad
+  noise_scale: 0.02        # rad

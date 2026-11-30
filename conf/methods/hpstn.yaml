@@ -1,0 +1,6 @@
+# HPSTN, with the authors' network.
+label: HPSTN
+file: src/nn/hpstn/method.py
+loader: load
+kinematics: diff
+checkpoint: O_HPSTN

@@ -1,10 +1,10 @@
 """Noisy perception of other agents for the agent-level methods.
 
-The geometric planners (ORCA, RVO, VO, AVOCADO, S-ORCA, NH-ORCA, DWA) and RL-RVO read the state
-of ``env.sim``; HPSTN and RL-RAW see the world through LiDAR (with the noise of the YAML), and
-HPSTN also receives the state of the neighbors. For the comparison to be fair, the methods that
-use the state of the OTHER agents receive it from here, with an error, without touching the
-environment: ``MetricCollector`` keeps measuring collisions with the true state. RL-RAW, which
+The geometric planners (ORCA, RVO, VO, AVOCADO, S-ORCA, NH-ORCA, DD-AVOCADO, DWA) and RL-RVO read
+the state of ``env.sim``; HPSTN, Heter-CA, and Hybrid-RL see the world through LiDAR (with the noise
+of the YAML), and HPSTN and Heter-CA also receive the state of the neighbors. For the comparison to
+be fair, the methods that use the state of the OTHER agents receive it from here, with an error,
+without touching the environment: ``MetricCollector`` keeps measuring collisions with the true state. Hybrid-RL, which
 only uses the LiDAR, is the only one that does not go through here.
 
 Model (the same for every method):

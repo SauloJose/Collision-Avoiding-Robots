@@ -6,13 +6,13 @@ from pathlib import Path
 import tempfile
 from types import SimpleNamespace
 import unittest
+from unittest import mock
 
 import numpy as np
 import yaml
 
 from src.adapter import RADIUS_FACTOR, IRSimAdapter
 from src.bench.benchmark import (
-    HOLONOMIC_METHODS,
     MIXED_SCENARIOS,
     BenchmarkConfig,
     BenchmarkRunner,
@@ -22,12 +22,9 @@ from src.bench.benchmark import (
     format_summary_table,
     resolve_scenario,
 )
-from src.bench.controllers import (
-    CALIBRATED,
-    available_methods,
-    create_controller,
-    planner_parameters,
-)
+from src.bench import check_methods, methods
+from src.bench.controllers import create_controller, planner_parameters
+from src.bench.methods import all_methods, available_methods, get_method
 from src.bench.metrics import MetricCollector
 from src.bench.perception import PerceptionConfig, PerceptionNoise
 from src.gymnasium_env import IRSimGymEnv
@@ -35,7 +32,15 @@ from src.gymnasium_runner import run_gymnasium_policy
 from src.scene import is_moving, read_obstacles, update_moving, vertices
 
 BENCHMARK_DIR = Path(__file__).resolve().parents[2] / "environments" / "benchmark"
-PLANNERS = ("orca", "rvo", "vo", "avocado", "sorca", "nhorca", "dwa")
+# Every planner of conf/methods: a new one is tested without changing this file.
+PLANNERS = tuple(m.name for m in all_methods().values() if not m.is_learned)
+# Kinematics of the methods of the repository.
+BUILT_IN = {
+    "orca": "omni", "rvo": "omni", "vo": "omni", "avocado": "omni", "sorca": "diff",
+    "nhorca": "diff", "ddavocado": "diff", "dwa": "diff", "heterca": "diff",
+    "rlrvo": "diff", "hpstn": "diff", "hybridrl": "diff",
+}  # fmt: skip
+LEARNED = {"rlrvo", "hpstn", "hybridrl"}
 
 
 def make_env(scenario: str, **options) -> IRSimGymEnv:
@@ -142,9 +147,9 @@ class AdapterTests(unittest.TestCase):
 
     def test_perception_noise_reaches_every_planner(self) -> None:
         # Regression: the noise did not reach ORCA, RVO, S-ORCA, NH-ORCA, and DWA.
-        for method in PLANNERS:
+        for method in set(BUILT_IN) - LEARNED:  # a new method may not use the other robots
             with self.subTest(method=method):
-                omni = method in HOLONOMIC_METHODS
+                omni = get_method(method).holonomic
                 env = make_env("H_env5_high" if omni else "NH_env5_high", seed=1)
                 self.addCleanup(env.close)
                 noise = PerceptionNoise(PerceptionConfig(pos_std=0.3), dt=0.1)
@@ -167,7 +172,7 @@ class AdapterTests(unittest.TestCase):
     def test_every_planner_runs_on_every_kind_of_scenario(self) -> None:
         for method in PLANNERS:
             for base in ("env2", "env3", "R6_env0"):
-                scenario = f"{'H' if method in HOLONOMIC_METHODS else 'NH'}_{base}"
+                scenario = f"{'H' if get_method(method).holonomic else 'NH'}_{base}"
                 with self.subTest(method=method, scenario=scenario):
                     env = make_env(scenario, seed=2)
                     controller = create_controller(method, env, {"arrival_threshold": 0.2})
@@ -189,18 +194,38 @@ class AdapterTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             create_controller("orca", env, {})
 
-    def test_only_orca_and_avocado_use_calibrated_values(self) -> None:
-        self.assertEqual(set(CALIBRATED), {"orca", "avocado"})
+    def test_only_orca_and_the_avocado_methods_use_calibrated_values(self) -> None:
+        calibrated = {m.name: m.calibrated for m in all_methods().values() if m.calibrated}
+        self.assertTrue({"orca", "avocado", "ddavocado"} <= set(calibrated))
+        self.assertFalse({"vo", "rvo", "sorca", "nhorca", "dwa", "heterca"} & set(calibrated))
+        self.assertEqual(calibrated["ddavocado"], calibrated["avocado"])
         for method in PLANNERS:
             with self.subTest(method=method):
-                env = make_env("H_env3" if method in HOLONOMIC_METHODS else "NH_env3")
+                env = make_env("H_env3" if get_method(method).holonomic else "NH_env3")
                 self.addCleanup(env.close)
                 planner = create_controller(method, env, {}).planner
-                used = {k: getattr(planner, k) for k in CALIBRATED.get(method, {})}
-                self.assertEqual(used, CALIBRATED.get(method, {}))
+                table = get_method(method).calibrated
+                self.assertEqual({k: getattr(planner, k) for k in table}, table)
+                if method == "orca":  # literal values, not read from the YAML
+                    self.assertEqual(
+                        (planner.d_max, planner.max_neighbors, planner.t_h, planner.t_h_obst),
+                        (3.0, 10, 1.0, 1.0),
+                    )
+                    self.assertEqual((planner.base_bias, planner.noise_scale), (0.10, 0.02))
                 if method in ("sorca", "nhorca"):  # they are subclasses of ORCA
                     self.assertEqual((planner.base_bias, planner.d_max), (0.0, 15.0))
-                if method == "avocado":  # below 1 the adaptation is off and it becomes plain ORCA
+                if method in ("avocado", "ddavocado"):  # literal values, not read from the YAML
+                    self.assertEqual(
+                        (planner.max_neighbors, planner.time_horizon, planner.time_horizon_obst),
+                        (14, 1.0, 3.0),
+                    )
+                    self.assertEqual((planner.base_bias, planner.noise_scale), (0.15, 0.02))
+                    self.assertEqual((planner.neighbor_dist, planner.max_noise), (2.5, 5e-4))
+                if method == "ddavocado":  # what is its own is not calibrated
+                    self.assertEqual((planner.error_max, planner.T_maneuver), (0.1, 0.35))
+                if method == "heterca":  # as written in the article
+                    self.assertFalse(planner.ignore_robots or planner.rightmost)
+                if method in ("avocado", "ddavocado"):  # below 1 the adaptation is off and it becomes plain ORCA
                     self.assertGreater(planner.const_alpha, 1.0)
 
     def test_planner_parameters_can_be_overridden(self) -> None:
@@ -214,6 +239,29 @@ class AdapterTests(unittest.TestCase):
             (parameters["v_max"], parameters["w_max"], parameters["v_min"]), (1.5, 1.5, 0.0)
         )
         self.assertEqual(parameters["goal_tolerance"], 0.3)
+
+    def test_heter_ca_receives_the_limits_of_each_robot(self):
+        env = make_env("NH_env1")
+        self.addCleanup(env.close)
+        parameters = planner_parameters("heterca", env, {})
+        self.assertEqual(len(parameters["v_max"]), len(env.sim.robot_list))
+        self.assertEqual(len(parameters["w_max"]), len(env.sim.robot_list))
+
+    def test_sensor_is_read_once_per_step(self):
+        env = make_env("NH_R6_env0")
+        self.addCleanup(env.close)
+        controller = create_controller("heterca", env, {})
+        controller.reset()
+        planner, calls = controller.planner, []
+        read = planner.sense
+        planner.sense = lambda sim: (calls.append(1), read(sim))
+        for _ in range(3):  # the runner reads it before the decision time
+            controller.sense(env.sim)
+            controller.act(env.sim, {})
+        self.assertEqual(len(calls), 3)
+        controller.act(env.sim, {})  # without the runner, the decision reads it
+        self.assertEqual(len(calls), 4)
+        self.assertEqual(planner.scans.shape, (6, 221))
 
 
 class EnvironmentTests(unittest.TestCase):
@@ -283,7 +331,7 @@ class ScenarioTests(unittest.TestCase):
                     resolve_scenario(scenario).read_text(encoding="utf-8-sig")
                 )["robot"]
                 kinds = {robot["kinematics"]["name"] for robot in robots}
-                expected = {"omni"} if method in HOLONOMIC_METHODS else {"diff"}
+                expected = {get_method(method).kinematics}
                 self.assertEqual(kinds, expected, (method, scenario))
         self.assertEqual(
             BenchmarkConfig(method="orca", scenarios=("H_env3",)).scenarios, ("H_env3",)
@@ -329,7 +377,168 @@ class ScenarioTests(unittest.TestCase):
             self.assertEqual(robot._get_goal_text(), f"g{robot_id}")
 
     def test_methods_are_registered(self) -> None:
-        self.assertEqual(set(available_methods()), {*PLANNERS, "rlrvo", "hpstn", "rlraw"})
+        self.assertTrue(set(BUILT_IN) <= set(available_methods()))
+        self.assertEqual({n: get_method(n).kinematics for n in BUILT_IN}, BUILT_IN)
+        self.assertEqual({n for n in BUILT_IN if get_method(n).is_learned}, LEARNED)
+        hidden = {n for n in BUILT_IN if not get_method(n).draw_lidar}
+        self.assertEqual(hidden, {"orca", "nhorca", "avocado", "ddavocado", "rlrvo"})
+        with self.assertRaisesRegex(ValueError, "Unknown benchmark method 'missing'"):
+            BenchmarkConfig(method="missing")
+
+
+class RegistrationTests(unittest.TestCase):
+    """A method is one YAML: nothing else has to change to run it."""
+
+    PLANNER = {"label": "New", "file": "src/orca.py", "class": "PyORCA", "kinematics": "omni"}
+
+    def registry(self, **files: dict) -> Path:
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        for name, data in files.items():
+            (Path(folder.name) / f"{name}.yaml").write_text(yaml.safe_dump(data), encoding="utf-8")
+        patch = mock.patch.object(methods, "METHODS_DIR", Path(folder.name))
+        patch.start()
+        self.addCleanup(patch.stop)
+        return Path(folder.name)
+
+    def test_new_yaml_is_enough_to_run_a_method(self) -> None:
+        folder = self.registry(
+            new={
+                **self.PLANNER,
+                "draw_lidar": False,
+                "parameters": {"t_h": 2.5},
+                "calibrated": {"d_max": 4.0},
+            },
+            _draft={"anything": 1},  # files that start with "_" are not methods
+        )
+        self.assertEqual(available_methods(), ("new",))
+        config = BenchmarkConfig(
+            method="new", scenarios=("H_R6_env0", "C_env1"), episodes=1, max_steps=5,
+            output_path=folder / "out" / "results.json",
+        )  # fmt: skip
+        self.assertFalse(config.show_lidar)
+        summary = BenchmarkRunner(config).run()
+        self.assertEqual(set(summary.scenarios), {"H_R6_env0", "C_env1"})
+        self.assertEqual(summary.config["planner_parameters"], {"t_h": 2.5})
+        self.assertEqual(summary.config["planner_calibration"], {"d_max": 4.0})
+        self.assertIn("Method: NEW", format_summary_table(summary))
+        self.assertEqual(len(default_scenarios_for_method("new")), 24)
+        with self.assertRaisesRegex(ValueError, "always runs on the CPU"):
+            BenchmarkConfig(method="new", device="cuda")
+        env = make_env("H_env3")
+        self.addCleanup(env.close)
+        planner = create_controller("new", env, {}).planner
+        self.assertEqual((planner.t_h, planner.d_max, planner.dt, planner.v_max), (2.5, 4.0, 0.1, 1.5))
+        # What is asked for a single run comes before the YAML.
+        options = {"planner": {"t_h": 3.0, "d_max": 5.0}}
+        planner = create_controller("new", env, options).planner
+        self.assertEqual((planner.t_h, planner.d_max), (3.0, 5.0))
+
+    def test_calibration_can_be_the_one_of_another_method(self) -> None:
+        self.registry(
+            new={**self.PLANNER, "calibrated": {"t_h": 1.0}}, other={**self.PLANNER, "calibrated": "new"}
+        )
+        self.assertEqual(get_method("other").calibrated, {"t_h": 1.0})
+
+    def test_scenario_chooses_what_the_constructor_receives(self) -> None:
+        self.registry(new={**self.PLANNER, "scenario": {"dt": "time_step", "v_max": "v_max_per_robot"}})
+        env = make_env("H_env3")
+        self.addCleanup(env.close)
+        parameters = planner_parameters("new", env, {})
+        self.assertEqual(set(parameters), {"dt", "v_max"})
+        self.assertEqual(len(parameters["v_max"]), len(env.sim.robot_list))
+
+    def test_mistakes_in_the_yaml_are_explained(self) -> None:
+        cases = {
+            "unknown fields": {"kinematic": "omni"},
+            "missing fields": {"label": None},
+            "kinematics must be one of": {"kinematics": "ackermann"},
+            "must be a .py of the repository": {"file": "src/missing.py"},
+            "one of them": {"loader": "load"},
+            "draw_lidar must be": {"draw_lidar": "no"},
+            "parameters must map": {"parameters": [1]},
+            "unknown scenario values": {"scenario": {"dt": "step"}},
+            "must be the name of a method": {"calibrated": "missing"},
+            "calibrated must map": {"calibrated": [1]},
+            "more than one of": {"parameters": {"t_h": 1.0}, "calibrated": {"t_h": 2.0}},
+        }
+        for message, change in cases.items():
+            with self.subTest(message=message):
+                self.registry(new={**self.PLANNER, **change})
+                with self.assertRaisesRegex(ValueError, f"new.yaml: .*{message}"):
+                    available_methods()
+        self.registry(new={**self.PLANNER, "class": "PyMissing"})
+        with self.assertRaisesRegex(ValueError, "has no 'PyMissing'"):
+            get_method("new").load()
+
+    def test_wrong_parameter_is_refused_instead_of_ignored(self) -> None:
+        self.registry(new={**self.PLANNER, "parameters": {"horizon": 1.0}})
+        env = make_env("H_env3")
+        with self.assertRaisesRegex(TypeError, "horizon"):
+            create_controller("new", env, {})
+        env.close()
+        self.assertIn("horizon", check_methods.check(get_method("new")))
+
+    def test_check_accepts_a_correct_method(self) -> None:
+        self.registry(new=self.PLANNER)
+        self.assertIsNone(check_methods.check(get_method("new")))
+        self.assertIn("src/orca.py -> PyORCA", check_methods.describe(get_method("new")))
+
+    def test_learned_method_is_loaded_once_and_uses_the_checkpoint_of_the_yaml(self) -> None:
+        self.registry(
+            net={
+                "label": "Net", "file": "src/nn/rlrvo/method.py", "loader": "load",
+                "kinematics": "diff", "checkpoint": "weights.pt", "parameters": {"gain": 2, "bias": 1},
+            }
+        )  # fmt: skip
+        seen = []
+
+        class Policy:
+            def act(self, observation):
+                return np.zeros((6, 2))
+
+        def load(options):
+            seen.append((options["checkpoint"], options["parameters"]))
+            return methods.PolicySetup(make_policy=lambda env, options: Policy())
+
+        with tempfile.TemporaryDirectory() as folder, mock.patch("src.nn.rlrvo.method.load", load):
+            config = BenchmarkConfig(
+                method="net", scenarios=("NH_R6_env0", "NO_NH_R6_env0"), episodes=2, max_steps=2,
+                output_path=Path(folder) / "results.json", controller_options={"planner": {"bias": 3}},
+            )  # fmt: skip
+            summary = BenchmarkRunner(config).run()
+        self.assertEqual(seen, [("weights.pt", {"gain": 2, "bias": 3})])
+        self.assertEqual(summary.config["planner_parameters"], {"gain": 2, "bias": 1})
+        self.assertEqual(summary.config["checkpoint"], "weights.pt")
+        self.assertEqual(BenchmarkConfig(method="net", checkpoint="other.pt").checkpoint, "other.pt")
+
+    def test_parameters_of_the_networks_reach_their_configuration(self) -> None:
+        for name in ("rlrvo", "hybridrl"):
+            env = make_env("NH_R6_env0")
+            controller = create_controller(
+                name, env, {"arrival_threshold": 0.2, "planner": {"arrival_threshold": 0.4}}
+            )
+            config = getattr(controller.policy, "cfg", None) or controller.policy.config
+            self.assertEqual(config.arrival_threshold, 0.4)
+            with self.assertRaisesRegex(TypeError, "missing"):
+                create_controller(name, env, {"planner": {"missing": 1}})
+            env.close()
+
+    def test_template_has_valid_fields(self) -> None:
+        template = methods.METHODS_DIR / "_template.yaml"
+        data = yaml.safe_load(template.read_text(encoding="utf-8"))
+        self.registry(new={**data, "file": "src/orca.py", "class": "PyORCA"})
+        self.assertEqual(get_method("new").kinematics, "diff")
+
+    def test_benchmark_code_does_not_name_the_methods(self) -> None:
+        # What makes a new method need only its YAML.
+        folder = Path(methods.__file__).parent
+        for file in ("benchmark.py", "controllers.py", "methods.py"):
+            code = (folder / file).read_text(encoding="utf-8")
+            code = code.replace('DEFAULT_METHOD = "hpstn"', "")
+            for name in BUILT_IN:
+                self.assertNotIn(f'"{name}"', code, file)
+                self.assertNotIn(f"'{name}'", code, file)
 
 
 class RunnerTests(unittest.TestCase):
@@ -349,7 +558,9 @@ class RunnerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             summary = BenchmarkRunner(self.config(folder)).run()
             self.assertEqual(set(summary.scenarios), {"H_env3", "NO_C_env1"})
-            self.assertEqual(summary.config["planner_calibration"], CALIBRATED["orca"])
+            self.assertEqual(
+                summary.config["planner_calibration"], get_method("orca").calibrated
+            )
             files = sorted(p.name for p in Path(folder).iterdir())
             self.assertIn("results_orca.json", files)
             self.assertEqual(sum(name.endswith(".csv") for name in files), 2)

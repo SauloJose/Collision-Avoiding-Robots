@@ -1,0 +1,20 @@
+# Template of a method. Copy it to <name>.yaml: the file name is the name used in --method.
+# A file whose name starts with "_" is ignored. The fields are explained in README.md.
+
+label: My Method            # name in the messages
+file: src/my_method.py      # file of the method, relative to the root of the repository
+class: PyMyMethod           # class in that file
+kinematics: diff            # commands: omni = [forward, lateral], diff = [v, w]
+draw_lidar: true            # draw the LiDAR with --render
+
+# Constructor parameters that come from the scenario (parameter: value).
+scenario:
+  dt: time_step
+  v_max: v_max
+  w_max: w_max
+
+# Constructor parameters with a fixed value. The others keep the default of the class.
+parameters: {}
+
+# Values calibrated by us, in place of the authors'. Each results file records them.
+calibrated: {}

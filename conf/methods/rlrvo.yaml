@@ -1,0 +1,7 @@
+# RL-RVO (Han et al., 2022), with the authors' network.
+label: RL-RVO
+file: src/nn/rlrvo/method.py
+loader: load
+kinematics: diff
+draw_lidar: false
+checkpoint: src/nn/rlrvo/checkpoints/pre_train.pt

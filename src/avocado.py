@@ -8,7 +8,7 @@ The planner is the library of the authors (``extras/AVOCADO``), unmodified. This
 * preferred velocity straight to the goal (the radius of 1.1 times the one of the robot, which the
   authors use, is applied by the adapter to every planner: ``RADIUS_FACTOR``). ``base_bias`` and
   ``noise_scale`` (rad) do not exist in their code: they rotate the preferred velocity and are
-  only used with the calibrated values of the benchmark (``src/bench/controllers.py``);
+  only used with the calibrated values of the benchmark (``conf/methods/avocado.yaml``);
 * moving obstacles enter as non-cooperative agents (``const_alpha = 0``) and the static ones as
   polygons.
 

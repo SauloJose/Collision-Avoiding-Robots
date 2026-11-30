@@ -456,7 +456,7 @@ class PyORCA:
 
     The defaults are the ones of RVO2. ``base_bias`` and ``noise_scale`` (rad) do not exist
     there: they rotate the preferred velocity and are only used with the calibrated values of
-    the benchmark (``CALIBRATED`` in ``src/bench/controllers.py``).
+    the benchmark (``conf/methods/orca.yaml``).
     """
 
     def __init__(

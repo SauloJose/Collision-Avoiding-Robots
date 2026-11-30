@@ -10,7 +10,7 @@ scripts do, with the values of Table I of the paper: adaptive responsibility, mo
 as non-cooperative agents, and static ones as polygons. `entry.py` uses the same planner and
 parameters as the benchmark, which keeps Table I and the sensing range of 2.5 m, and replaces
 the number of neighbors, the horizons, and the direction of the preferred velocity by
-[values calibrated for circular scenarios](../../src/bench/README.md#calibrated-values-orca-and-avocado).
+[values calibrated for circular scenarios](../../src/bench/README.md#calibrated-values-orca-avocado-and-ddavocado).
 
 The adaptation is only active with `const_alpha > 1` (the authors use 100). The default value
 of the library, 0.5, turns it into plain ORCA.

@@ -11,4 +11,4 @@ This documentation includes:
 Use the concepts guide for the shared simulator interface, the HPSTN guide for
 method-specific details, and the benchmark guide to run and interpret comparisons.
 
-`ORCA.pdf` and `RL_Projects.pdf` are study notes and may not match the current code. In `ORCA.pdf`, the goal of the S-ORCA effective center (Eq. 56) must be `goal + D (cos θ, sin θ)`, and the angular bias of the preferred velocity (section 7.1, Eqs. 42 and 43) is used by ORCA, with 0.10 rad, and by AVOCADO, with 0.15 rad, but not by S-ORCA and NH-ORCA.
+`ORCA.pdf` and `RL_Projects.pdf` are study notes and may not match the current code. In `ORCA.pdf`, the goal of the S-ORCA effective center (Eq. 56) must be `goal + D (cos θ, sin θ)`, and the angular bias of the preferred velocity (section 7.1, Eqs. 42 and 43) is used by ORCA, with 0.10 rad, and by AVOCADO and DD-AVOCADO, with 0.15 rad, but not by S-ORCA and NH-ORCA.

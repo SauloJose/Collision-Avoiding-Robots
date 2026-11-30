@@ -1,0 +1,5 @@
+# S-ORCA, or ORCA-DD (Snape et al., 2010).
+label: S-ORCA
+file: src/sorca.py
+class: PySORCA
+kinematics: diff

@@ -1,0 +1,15 @@
+# Hybrid-RL (Fan, Long, Liu, and Pan, 2020): the complete hybrid control (Algorithm 2), over the
+# network of a third-party implementation of Long et al. (2018).
+label: Hybrid-RL
+file: src/nn/hybridrl/method.py
+loader: load
+kinematics: diff
+checkpoint: stage2
+
+# Table 2, with r_safe and r_risk exchanged: as printed, the network is never used
+# (conf/README.md#hybrid-rl). null turns a sub-policy off; `hybrid: false` leaves only the network.
+parameters:
+  r_safe: 0.8     # m; PID in open space
+  r_risk: 0.1     # m; safe policy near obstacles
+  p_scale: 1.25   # safe policy: the scan is divided by it
+  v_safe: 0.5     # safe policy: limit of the speed (v_max of the article)

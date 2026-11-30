@@ -1,15 +1,15 @@
 # Benchmark: Methods, Scenarios, and Metrics
 
 This document describes the methods registered in the benchmark runner
-(`src/bench/controllers.py` and `src/bench/benchmark.py`): where each one comes from and
+([`conf/methods/`](../../conf/methods/README.md)): where each one comes from and
 with which parameters it runs, which scenarios it supports, how teams that mix
 omnidirectional and differential robots are driven, how measurement errors are modeled,
 and what each metric means.
 
 Every method follows its authors: the paper's equations, the official code when there is
 one, and the authors' parameter values. The exception is the neighborhood, the horizons, and
-the angular deviation of `orca` and `avocado`, which are
-[calibrated](#calibrated-values-orca-and-avocado) for circular scenarios. What each
+the angular deviation of `orca`, `avocado`, and `ddavocado`, which are
+[calibrated](#calibrated-values-orca-avocado-and-ddavocado) for circular scenarios. What each
 implementation had to decide on its own is listed in [Method Details](#method-details).
 
 For command-line usage and output files, see
@@ -26,10 +26,12 @@ each YAML, see [`environments/README.md`](../../environments/README.md).
 | `avocado` | Martinez-Baselga et al., 2025 | Authors' C++ library through `src/avocado.py` | omni | Same; static circles as circumscribed 16-sided polygons |
 | `sorca` | Snape et al., 2010 (ORCA-DD) | `src/sorca.py` | diff | Same, as ORCA |
 | `nhorca` | Alonso-Mora et al., 2010 | `src/nhorca.py` | diff | Same, as ORCA |
+| `ddavocado` | Martinez-Baselga et al., 2026 | `src/ddavocado.py`, over `src/avocado.py` and the controller of `src/nhorca.py` | diff | Same, as AVOCADO |
 | `dwa` | Fox, Burgard, and Thrun, 1997 | `src/dwa.py` | diff | Circles and polygons; everything that moves is taken as still |
+| `heterca` | Chen et al., 2024 | `src/heterca.py` | diff | LiDAR (220°, 1.2 m) for obstacles, communication for the other robots |
 | `rlrvo` | Han et al., 2022 | Authors' network, `src/nn/rlrvo/` | diff | Circles and wall segments within 4 m, at most five |
 | `hpstn` | ZCBao/hpstn | Authors' network, `src/nn/hpstn/` | diff | LiDAR for obstacles, communication for the other robots |
-| `rlraw` | Long et al., 2018 | Authors' network, `src/nn/rlraw/` | diff | LiDAR only |
+| `hybridrl` | Fan et al., 2020 | `src/nn/hybridrl/`, over the network of a third-party implementation of Long et al., 2018 | diff | LiDAR only |
 
 "Plans in" is the kinematics of the commands a method returns: `omni` methods return
 `[forward, lateral]` in the robot body frame and `diff` methods return `[v, w]`. Every
@@ -37,7 +39,11 @@ robot of a scenario must accept commands in that kinematics; otherwise the runne
 an explicit error instead of silently switching the controller. The YAMLs that mix both
 satisfy this through the [onboard converter](#mixed-kinematics-scenario-1).
 
-The seven geometric planners share one adapter (`src/adapter.py`), which reads the world
+Each method is one YAML of [`conf/methods/`](../../conf/methods/README.md), read by `methods.py`: it
+points to the file and the class and saves the configuration. The code of the runner does not name any
+method, except the default of `--method`, so adding one does not change it.
+
+The nine geometric planners share one adapter (`src/adapter.py`), which reads the world
 through `src/scene.py`. Robots and moving obstacles are discs; a rectangular robot is the
 disc of its bounding radius. The planners see those discs **10% larger**
 (`RADIUS_FACTOR = 1.1`): the papers only guarantee zero distance between discs, and here a
@@ -50,7 +56,7 @@ radii.
 Without `--scenarios`, each method runs the 24 scenarios of its type. `--environment N` keeps
 only the ones of environment `N`.
 
-| Environment | Holonomic (`orca`, `rvo`, `vo`, `avocado`) | Non-holonomic and DRL (`sorca`, `nhorca`, `dwa`, `rlrvo`, `hpstn`, `rlraw`) |
+| Environment | Holonomic (`orca`, `rvo`, `vo`, `avocado`) | Non-holonomic and DRL (`sorca`, `nhorca`, `ddavocado`, `dwa`, `heterca`, `rlrvo`, `hpstn`, `hybridrl`) |
 |---|---|---|
 | 0 | `NO_H_R{6,8,10,14}_env0`, `H_R{6,8,10,14}_env0` | `NO_NH_R{6,8,10,14}_env0`, `NH_R{6,8,10,14}_env0` |
 | 1, one kinematics | `NO_H_env1`, `H_env1` | `NO_NH_env1`, `NH_env1` |
@@ -123,17 +129,17 @@ every method receives the ones that correspond to what it senses:
 
 | Error source | Methods |
 |---|---|
-| Communication noise (state of the other robots and of the moving obstacles) | `vo`, `rvo`, `orca`, `avocado`, `sorca`, `nhorca`, `dwa`, `rlrvo` |
-| LiDAR noise | `rlraw` |
-| Both | `hpstn` (LiDAR for obstacles, communication for robots) |
+| Communication noise (state of the other robots and of the moving obstacles) | `vo`, `rvo`, `orca`, `avocado`, `sorca`, `nhorca`, `ddavocado`, `dwa`, `rlrvo` |
+| LiDAR noise | `hybridrl` |
+| Both | `hpstn`, `heterca` (LiDAR for obstacles, communication for robots) |
 
 ### 1. LiDAR noise
 
 Each beam is perturbed with a Gaussian of standard deviation `std` (m) of the scenario
 YAML, defined only for scenario 5: `low` 0.01, `medium` 0.05, `high` 0.15. HPSTN reads
-IR-Sim's own sensor; if the YAML has none, its adapter creates a noise-free one. RL-RAW
+IR-Sim's own sensor; if the YAML has none, its adapter creates a noise-free one. Hybrid-RL
 casts its own 512 beams over the true geometry and adds the same `std`, with IR-Sim's
-generator. The YAMLs also set `angle_std`, but IR-Sim 2.11 does not use that parameter.
+generator, and so does Heter-CA with its 221 beams (`src/lidar.py`). The YAMLs also set `angle_std`, but IR-Sim 2.11 does not use that parameter.
 
 ### 2. Communication noise
 
@@ -164,8 +170,8 @@ for every scenario of the run.
   is displaced by a random vector of at most `--start-jitter` (default 0.05 m), the same
   for every method. Goals and headings do not change, and a displacement that would create
   a contact is drawn again. `--start-jitter 0` disables it.
-- AVOCADO's library adds its own noise to the perceived velocities with
-  `std::random_device`, which cannot be seeded: its runs are not identical to each other.
+- AVOCADO's library, which DD-AVOCADO also uses, adds its own noise to the perceived velocities
+  with `std::random_device`, which cannot be seeded: their runs are not identical to each other.
 
 ## Metrics
 
@@ -179,7 +185,7 @@ for every scenario of the run.
 | Minimum clearance | Smallest shape-to-shape distance of the whole episode (0 = contact). |
 | Freeze | Time below `velocity_epsilon` while away from the goal. An episode has a freeze incident if one robot stays frozen for longer than `deadlock_time`. |
 | Kinematic violation (VC) | Fraction of decisions, up to arrival, whose command is outside `[vel_min, vel_max]` (or above the acceleration limit, if configured), before any clipping. |
-| Decision time | Wall time of one `act()` call for the whole team: median and 95th percentile. |
+| Decision time | Wall time of one `act()` call for the whole team: median and 95th percentile. The simulation of the LiDAR (`hybridrl`, `heterca`) is not included. |
 
 Rates are fractions without standard deviation; the other metrics are mean and standard
 deviation between episodes. The clearance uses exact circles and rectangles. Every method
@@ -191,20 +197,21 @@ but `sorca` plans inside the robot limits, so their VC is zero by construction.
 
 For each method: what the authors define, with their values, and **what is ours**: the
 choices the authors do not make or that the benchmark requires. All the values are
-constructor parameters, and `BenchmarkConfig.controller_options["planner"]` overrides
-them. `src/test_methods.py` checks each method against its reference.
+constructor parameters; the YAML of the method sets them for every run, and
+`BenchmarkConfig.controller_options["planner"]` for a single one. `src/test_methods.py` checks each method against its reference.
 
 Common to the planners below: `v_max` is the speed limit of the robots, also used as the
 preferred speed, and `dt` is the time step of the YAML.
 
-### Calibrated Values (`orca` and `avocado`)
+### Calibrated Values (`orca`, `avocado`, and `ddavocado`)
 
-These two run with values calibrated in the circular scenarios, kept in a single table
-(`CALIBRATED` in `src/bench/controllers.py`) and saved in every results file
-(`config.planner_calibration`). The defaults of `PyORCA` and `PyAVOCADO` are still the
-authors'; S-ORCA and NH-ORCA, which are built on ORCA, are not affected.
+These three run with values calibrated in the circular scenarios, kept in the table
+of each YAML (`calibrated` in [`conf/methods/`](../../conf/methods/README.md)) and saved in every
+results file (`config.planner_calibration`). The defaults of `PyORCA`, `PyAVOCADO`, and `PyDDAVOCADO` are still
+the authors'. `ddavocado` uses the table of `avocado`, the method it extends; S-ORCA and NH-ORCA,
+which are built on ORCA, are not affected.
 
-| Parameter | `orca`: authors | `orca`: benchmark | `avocado`: authors | `avocado`: benchmark |
+| Parameter | `orca`: authors | `orca`: benchmark | `avocado`: authors | `avocado` and `ddavocado`: benchmark |
 |---|---|---|---|---|
 | Neighbor distance | 15 m | 3 m | 2.5 m | 2.5 m |
 | Maximum number of neighbors | 10 | 10 | 15 | 14 |
@@ -217,7 +224,8 @@ authors'; S-ORCA and NH-ORCA, which are built on ORCA, are not affected.
   $\text{bias} = \text{clip}(b_0 / \sqrt{N/10},\ 0.03,\ b_0)$ for a team of $N$ robots. All
   robots deviate to the same side, so the exchange of positions in a circle becomes a
   roundabout. The noise is $0.02 \sin(12.9898\,x + 78.233\,y)$ in `orca` (equations 42 and 43
-  of `docs/ORCA.pdf`) and uniform in $[-0.02, 0.02]$, seeded by the episode, in `avocado`.
+  of `docs/ORCA.pdf`) and uniform in $[-0.02, 0.02]$, seeded by the episode, in `avocado` and
+  `ddavocado`.
   ORCA has no such mechanism: AVOCADO's authors report that it deadlocks in every
   cooperative circle because of the symmetry.
 - **Scale.** The authors' values belong to robots of other sizes. In radii of the robot
@@ -281,7 +289,7 @@ AVOCADO.
   perturbation of `1e-4` m/s in `v_pref` against perfect symmetry. The preferred speed
   decreases in the last second, as in `Circle.cc`. The paper gives no values.
 - The benchmark replaces them by the
-  [calibrated values](#calibrated-values-orca-and-avocado).
+  [calibrated values](#calibrated-values-orca-avocado-and-ddavocado).
 - **Ours:** a static circle is a disc with full responsibility and a hard constraint
   (RVO2 only has segments), a moving obstacle is a neighbor with full responsibility, and
   a robot whose only admissible velocity is zero stops, even if rounding makes the linear
@@ -333,9 +341,28 @@ moving obstacles as non-cooperative agents.
   to `5e-4`. The authors tuned Table I with Bayesian optimization.
 - The benchmark keeps Table I, the sensing range, the noise, and the adaptation, and replaces
   the number of neighbors and the horizons by the
-  [calibrated values](#calibrated-values-orca-and-avocado), with an angular deviation.
+  [calibrated values](#calibrated-values-orca-avocado-and-ddavocado), with an angular deviation.
 - **Ours:** static circles as circumscribed 16-sided polygons and, with communication
   noise, one simulator per robot, because each one perceives a different world.
+
+### DD-AVOCADO (`ddavocado`)
+
+[Martinez-Baselga et al., 2026](https://doi.org/10.3390/robotics15040072), "Adaptive Optimal
+Collision Avoidance of Dynamic Agents for Differential-Drive Robots". AVOCADO with discs enlarged
+by the largest tracking error, `r_r + r_i + 2 error_max`, and the solution restricted to `P_AHV`, a
+rectangle of holonomic velocities that the robot follows with at most that error. The result is
+mapped to `[v, w]` by the controller of NH-ORCA. The authors published no code.
+
+- The opinions and the half-planes come from the authors' AVOCADO library, unmodified, which
+  exposes them (`getAgentORCALine`, `getAlpha`). The linear program is solved again with the
+  sides of `P_AHV` as hard constraints, by the port of the same programs (`src/orca.py`).
+- Values: `error_max = 0.1 m` and `T = 0.35 s`, of the hardware experiments of the article, and, as
+  in `avocado`, Table I with the [calibrated values](#calibrated-values-orca-avocado-and-ddavocado).
+- **Ours:** the choice of the rectangle inside the admissible set (largest area), the robot without
+  reverse, independent limits of `v` and `w` (`wheel_base = 0`, as in NH-ORCA), and the measured
+  velocities as current ones.
+- [`conf/README.md`](../../conf/README.md#dd-avocado) explains how it works, what differs from the
+  article, and what the article leaves open.
 
 ### DWA (`dwa`)
 
@@ -356,6 +383,24 @@ rotate-away mode and speed-dependent side clearance.
   predict motion: other robots are still obstacles at their current position. The paper
   recommends a smaller `α` in wide and populated environments; the benchmark keeps the
   value of the experiments.
+
+### Heter-CA (`heterca`)
+
+[Chen et al., 2024](https://doi.org/10.1109/TMC.2023.3279906). Reactive laws for robots of different
+sizes and limits. The robots that will cross the path are predicted from the communicated
+position, heading, and speed (Algorithm 2), the obstacles come from the LiDAR (Algorithm 3), the
+nearest one is avoided (Algorithm 4), and within `d_max` of the goal the robot ignores everything
+(Algorithm 1). The authors published no code.
+
+- Values of the article: field of view of 220° and 1.2 m, LiDAR of 1° per beam and 3.5 m,
+  `N_sep = 4`, `δ = π/2`, and errors of 0.4 mm (position) and -10 mm (range).
+- **Ours:** what the article does not give (`λ = 0.5`, `d_max` from Equation 38, `ε_g`, `θ_thr`, and
+  the tolerance of "parallel") and the signs and distances that its equations leave ambiguous.
+- Each robot has its own `v_max` and `w_max`, which is what the method is about. In the benchmark
+  they are equal.
+- Moving obstacles do not communicate, so they are only seen by the LiDAR, as still ones.
+- [`conf/README.md`](../../conf/README.md#heter-ca) explains how it works, what differs from the
+  article, and how close the implementation is to its experiments.
 
 ### RL-RVO (`rlrvo`)
 
@@ -381,23 +426,30 @@ observed as polygons, as in the authors' environment (the checkpoints were train
 circular robots only). Robots that arrived (0.1 m) or collided receive a zero command. An
 incompatible sensor in the YAML raises an error.
 
-### RL-RAW (`rlraw`)
+### Hybrid-RL (`hybridrl`)
 
-[Long et al., 2018](https://arxiv.org/abs/1709.10082), network and `stage2` weights of
-[rl-collision-avoidance](https://github.com/Acmece/rl-collision-avoidance), run as in its
-`circle_test.py`: the mean of the policy, the last three scans (one per step) of 512 beams
-over 180° and 6 m, the goal in the robot frame, the current `[v, w]`, and commands clipped
-to `v` in [0, 1] m/s and `w` in [-1, 1] rad/s. No controller other than the network drives
-the robot to the goal.
+[Fan et al., 2020](https://doi.org/10.1177/0278364920916531), "Distributed multi-robot collision
+avoidance via deep reinforcement learning for navigation in complex scenarios" (preprint:
+[arXiv:1808.03841](https://arxiv.org/abs/1808.03841)). It continues the policy of
+[Long et al., 2018](https://arxiv.org/abs/1709.10082), which "may wander around its goal", with a
+hybrid control: at each step the robot uses a PID, the network, or a conservative version of the
+network, according to the nearest LiDAR reading and the distance to the goal.
 
-- The network cannot stop by itself: `v` comes from a sigmoid, and in training a robot that
-  arrives leaves the episode (`liveflag` in `ppo_stage2.py`). The benchmark stops it: within
-  the goal tolerance the command is `[0, 0]` (the authors' test sets only `v` to zero).
-- The authors' code accepts an arrival within 0.5 m (0.1 m in the paper). With the 0.2 m of
-  the benchmark, a robot that misses the goal circles around it: it is a limitation of the
-  method, not of the integration.
-- **Ours:** the scan is cast over the true geometry of obstacles and robots, instead of
-  Stage, with the noise of the YAML.
+- **Network.** The authors published neither code nor weights. The `stage2` weights are the ones of
+  [rl-collision-avoidance](https://github.com/Acmece/rl-collision-avoidance), a third-party
+  implementation of Long et al. whose author states not to belong to the group of the paper. They run
+  as in its `circle_test.py`: the mean of the policy, the last three scans (one per step) of 512 beams
+  over 180° and 6 m, the goal in the robot frame, the current `[v, w]`, and commands clipped to `v` in
+  [0, 1] m/s and `w` in [-1, 1] rad/s.
+- **Hybrid control (Algorithm 2, complete).** The PID drives the robot when the goal is nearer than
+  every reading or when nothing is within `r_safe = 0.8` m; the conservative policy (Algorithm 3), when
+  something is within `r_risk = 0.1` m; the network, in all the other cases. Table 2 prints the two
+  radii exchanged: with them as printed, the network would never be used.
+- **Ours:** the law of the PID, which the article does not give (`v = 1.5 d cos α`, `w = 2.5 α`,
+  proportional); the scan cast over the true geometry of obstacles and robots, instead of Stage, with
+  the noise of the YAML; and `v = w = 0` within the goal tolerance.
+- [`conf/README.md`](../../conf/README.md#hybrid-rl) explains how it works, what differs from the
+  article, and what each choice changes.
 
 ## Common Evaluation Limitations
 
@@ -417,7 +469,8 @@ From the repository root:
 ```powershell
 python -m unittest src.test_methods                      # each method against its authors
 python -m unittest src.test_onboard_converter            # mixed kinematics
-python -m unittest src.bench.test_benchmark              # adapter, scenarios, runner, metrics
-python -m unittest src.nn.test_observations              # RL-RAW and HPSTN observations
+python -m unittest src.bench.test_benchmark              # registration, adapter, scenarios, runner, metrics
+python -m src.bench.check_methods                        # runs a few steps of every registered method
+python -m unittest src.nn.test_observations              # Hybrid-RL (observation and sub-policies) and HPSTN
 python -m unittest src.nn.rlrvo.test_rl_rvo_obs src.nn.rlrvo.test_rl_rvo_runner
 ```

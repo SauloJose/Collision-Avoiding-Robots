@@ -7,8 +7,9 @@ import unittest
 import numpy as np
 from irsim.lib import differential_kinematics
 
-from src.bench.benchmark import HOLONOMIC_METHODS, MIXED_SCENARIOS, resolve_scenario
+from src.bench.benchmark import MIXED_SCENARIOS, resolve_scenario
 from src.bench.controllers import create_controller
+from src.bench.methods import all_methods, get_method
 from src.gymnasium_env import IRSimGymEnv
 from src.onboard_converter import LOOKAHEAD, drive_kinematics, has_converter, tracking_error
 from src.scene import world_to_command
@@ -118,8 +119,9 @@ class OnboardConverterTests(unittest.TestCase):
 
     def test_every_method_accepts_every_mixed_scenario(self) -> None:
         # Regression: DWA and RL-RVO were refused in the mixed scenarios.
-        for method in ("orca", "rvo", "vo", "avocado", "sorca", "nhorca", "dwa", "rlrvo"):
-            command = "omni" if method in HOLONOMIC_METHODS else "diff"
+        planners = [m.name for m in all_methods().values() if not m.is_learned]
+        for method in (*planners, "rlrvo"):
+            command = get_method(method).kinematics
             for scenario in MIXED_SCENARIOS:
                 with self.subTest(method=method, scenario=scenario):
                     env = self.mixed_env(command, scenario)

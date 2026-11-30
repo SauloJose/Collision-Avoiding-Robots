@@ -18,19 +18,19 @@ training and benchmarking.
 | `src/scene.py`, `src/adapter.py` (`IRSimAdapter`) | Read the IR-Sim world and connect it to the geometric planners (with optional per-observer `PerceptionNoise`); distinct from the Gymnasium adapter. |
 | `src/planner_entry.py` (`planner_main`) | Command line shared by the `entry.py` of the geometric planners. |
 | `src/onboard_converter.py` | Lets one method drive a team that mixes omnidirectional and differential robots (`IRSimGymEnv(command_kinematics=...)`). |
-| `src/nn/rlrvo/`, `src/nn/hpstn/`, `src/nn/rlraw/` | Reusable RL policy classes, specialized observation adapters, model support, runners, and tests. |
+| `src/nn/rlrvo/`, `src/nn/hpstn/`, `src/nn/hybridrl/` | Reusable RL policy classes, specialized observation adapters, model support, runners, and tests. |
 | `projects/<project>/` | Thin experiment entrypoints and a README; reusable planner/policy logic belongs in `src/`. |
-| `src/bench/` | Reusable benchmark runner (`benchmark.py`), registry of methods (`controllers.py`), metrics (`metrics.py`), perception noise model (`perception.py`), and tests; `projects/BENCHMARK/entry.py` is its CLI. |
+| `src/bench/` | Reusable benchmark runner (`benchmark.py`), registry of methods (`methods.py`, over the YAMLs of `conf/methods/`), controllers (`controllers.py`), metrics (`metrics.py`), perception noise model (`perception.py`), and tests; `projects/BENCHMARK/entry.py` is its CLI. |
 | `entryGym.py` | Orchestrate RL training: create the environment, policy, and trainer; run training; save checkpoints. |
 | `entry.py` | Load a trained solution or classical planner and run/visualize it in IR-Sim; it does not train. |
 
-Classical algorithms such as VO, RVO, ORCA, S-ORCA, NH-ORCA, AVOCADO, and DWA
-use `entry.py` to run their planners. Learned methods (`HPSTN`, `RL-RVO`, and
-`RL-RAW`) also keep their reusable implementations under `src/nn/`, leaving
+Classical algorithms such as VO, RVO, ORCA, S-ORCA, NH-ORCA, AVOCADO,
+DD-AVOCADO, DWA, and Heter-CA use `entry.py` to run their planners. Learned methods (`HPSTN`, `RL-RVO`, and
+`Hybrid-RL`) also keep their reusable implementations under `src/nn/`, leaving
 only thin entrypoints under `projects/`.
 
 The project folders include classical planners (VO, RVO, ORCA, S-ORCA,
-NH-ORCA, AVOCADO, and DWA), learned methods (HPSTN, RL-RVO, and RL-RAW),
+NH-ORCA, AVOCADO, DD-AVOCADO, DWA, and Heter-CA), learned methods (HPSTN, RL-RVO, and Hybrid-RL),
 environment preview/testing utilities, and a benchmark CLI. The benchmark
 runner, error models, and method limitations are documented in
 `src/bench/README.md`. The root README indexes the runnable projects and links
@@ -52,8 +52,8 @@ geometric planners. Supply an observation adapter to
 `IRSimGymEnv` when a method requires custom observations or temporal history;
 convert policy actions before passing them to its shared native action space.
 Examples of specialized observers include `src/nn/hpstn/hpstn_observation.py`
-(`HPSTNObservationAdapter`) and `src/nn/rlraw/rl_raw_observation.py`
-(`RLRAWObservationAdapter`).
+(`HPSTNObservationAdapter`) and `src/nn/hybridrl/hybrid_rl_observation.py`
+(`HybridRLObservationAdapter`).
 
 Recommended layout:
 
@@ -266,14 +266,14 @@ and declare the spaces in `__init__`; do not copy the placeholders as a
 working implementation. To use the generic observation without conversion,
 use `IRSimGymEnv` directly rather than creating an empty wrapper class.
 
-The HPSTN and RL-RAW projects serve as references for specialized observation
+The HPSTN and Hybrid-RL projects serve as references for specialized observation
 adapters that plug directly into `IRSimGymEnv` without duplicating the
 simulation lifecycle:
 
 * `src/nn/hpstn/hpstn_observation.py` (`HPSTNObservationAdapter`) converts
 simulated 2D LiDAR scans into obstacle features and neighboring robot states
 (optionally perturbed via `PerceptionNoise`) into temporal features.
-* `src/nn/rlraw/rl_raw_observation.py` (`RLRAWObservationAdapter`) builds
+* `src/nn/hybridrl/hybrid_rl_observation.py` (`HybridRLObservationAdapter`) builds
 temporal stacks of 2D LiDAR scans cast over the true geometry, with the noise of the
 sensor declared in the YAML.
 
@@ -460,7 +460,7 @@ values, and apply the same rules during data collection, training, and
 inference. In addition to entity counts, verify that kinematics, action
 limits, feature scales, sensors, and observation semantics are compatible
 with the checkpoint. In particular, specialized adapters such as
-`HPSTNObservationAdapter` and `RLRAWObservationAdapter` enforce their own
+`HPSTNObservationAdapter` and `HybridRLObservationAdapter` enforce their own
 sensor and kinematics requirements and do not automatically support every YAML
 that the generic adapter can load.
 
@@ -480,28 +480,26 @@ implementation to avoid duplicating state conversion.
 
 ## 6. Register a Method in the Benchmark Runner
 
-To include a new planner or trained policy in automated multi-scenario
-evaluations (`src/bench/benchmark.py`):
+A method is registered by one YAML in `conf/methods/`, which points to its file and saves its
+configuration. Neither `src/bench/benchmark.py` nor `src/bench/controllers.py` changes. The complete
+guide, with all the fields, is in [`conf/methods/README.md`](../conf/methods/README.md#add-a-method):
 
-1. For a geometric planner, implement `reset(seed)` and `compute_velocity` /
-`compute_velocities` (holonomic) or `compute_control` (differential), as described in
-[`src/README.md`](../src/README.md#planner-apis), and add it to `_PLANNERS` in
-`src/bench/controllers.py`. The adapter takes care of the obstacles, the perception noise,
-and the conversion of commands. For anything else, implement a controller with
-`act(sim, observation) -> np.ndarray` (shape `(N, 2)`) and `reset() -> None`, and register
-it with `register_method("my_method", factory)`.
-2. Add the method to `HOLONOMIC_METHODS`, `NON_HOLONOMIC_METHODS`, or `DRL_METHODS` in
-`src/bench/benchmark.py`, according to the commands it returns (`[forward, lateral]`
-for the first, `[v, w]` for the others). This selects its default scenarios and makes
-the mixed-kinematics scenarios work without any extra code: there, the robots of the
-other kinematics receive an
-[onboard converter](../src/bench/README.md#mixed-kinematics-scenario-1). Check the
-kinematics with `_check_kinematics` so that incompatible scenarios are refused.
-3. A learned method that uses the state of other agents must accept
-`options.get("perception")` (`PerceptionNoise` from `src/bench/perception.py`) and read
-them through it; `PolicyController` resets it per episode seed. Ground-truth collision and
-clearance metrics in `MetricCollector` remain unaffected by perception noise.
-4. Add tests that compare the implementation with its authors to `src/test_methods.py`.
+1. Implement the method in `src/`. A geometric planner is a class with `reset(seed)` and
+`compute_velocity` / `compute_velocities` (holonomic) or `compute_control` (differential), as
+described in [`src/README.md`](../src/README.md#planner-apis). The adapter takes care of the
+obstacles, the perception noise, and the conversion of commands. A learned method is a function
+`load(options)` that returns a `PolicySetup`
+([guide](../conf/methods/README.md#learned-methods)); one that uses the state of other agents must
+read it through `options["perception"]`. Ground-truth collision and clearance metrics in
+`MetricCollector` remain unaffected by perception noise.
+2. Copy `conf/methods/_template.yaml` to `conf/methods/<name>.yaml` and fill in `label`, `file`,
+`class` (or `loader`), and `kinematics`. The kinematics selects the default scenarios and makes the
+mixed-kinematics ones work without any extra code: there, the robots of the other kinematics receive
+an [onboard converter](../src/bench/README.md#mixed-kinematics-scenario-1). Scenarios with
+incompatible robots are refused.
+3. Save the calibrated values, if any, in `calibrated`. The results record them.
+4. Check the registration with `python -m src.bench.check_methods <name>`.
+5. Add tests that compare the implementation with its authors to `src/test_methods.py`.
 
 Add `projects/<MyRL_proj>/README.md` describing the algorithm, dependencies,
 observation/action formats, scenario, training and inference commands,

@@ -1,6 +1,6 @@
 """Command line shared by the ``projects/*/entry.py`` of the geometric planners.
 
-The planner is the one of the benchmark (``src/bench/controllers.py``), with the same default
+The planner is the one of the benchmark (``conf/methods/<name>.yaml``), with the same default
 values; the command-line options only replace the parameters that are given.
 """
 

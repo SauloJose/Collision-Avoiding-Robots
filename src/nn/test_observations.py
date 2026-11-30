@@ -1,4 +1,4 @@
-"""Observations of RL-RAW and HPSTN. From the root: python -m unittest src.nn.test_observations"""
+"""Hybrid-RL (observation and Algorithm 2) and observation of HPSTN. From the root: python -m unittest src.nn.test_observations"""
 
 from __future__ import annotations
 
@@ -7,25 +7,26 @@ import unittest
 
 import numpy as np
 
+from src.bench.controllers import load_policy
 from src.gymnasium_env import IRSimGymEnv
 from src.nn.hpstn.hpstn_observation import HPSTNObservationAdapter
-from src.nn.rlraw.rl_raw_observation import RLRAWObservationAdapter
-from src.nn.rlraw.rl_raw_policy import RLRAWConfig, RLRAWPolicy
+from src.nn.hybridrl.hybrid_rl_observation import HybridRLObservationAdapter
+from src.nn.hybridrl.hybrid_rl_policy import HybridRLConfig, HybridRLPolicy, pid_command
 from src.scene import is_circle
 
 BENCHMARK = Path(__file__).resolve().parents[2] / "environments" / "benchmark"
 
 
-class RLRAWTests(unittest.TestCase):
+class HybridRLTests(unittest.TestCase):
     def env(self, scenario: str, seed: int = 1):
-        adapter = RLRAWObservationAdapter()
+        adapter = HybridRLObservationAdapter()
         env = IRSimGymEnv(BENCHMARK / scenario, observation_adapter=adapter, seed=seed)
         self.addCleanup(env.close)
         observation, _ = env.reset(seed=seed)
         return env, adapter, observation
 
     def test_stack_has_the_last_three_consecutive_scans(self):
-        # Regression: the frames were 0.2 s apart; the authors use one per step.
+        # Regression: the frames were 0.2 s apart; the training used one per step.
         env, _, observation = self.env("cenario0/NH_R6_env0.yaml")
         self.assertEqual(observation["scan"].shape, (6, 3, 512))
         np.testing.assert_array_equal(observation["scan"][:, 0], observation["scan"][:, 2])
@@ -70,18 +71,126 @@ class RLRAWTests(unittest.TestCase):
         observation, *_ = env.step(np.tile([0.5, -0.2], (6, 1)).astype(np.float32))
         np.testing.assert_allclose(observation["speed"], np.tile([0.5, -0.2], (6, 1)), atol=1e-6)
 
-    def test_policy_output_is_the_clipped_mean_and_the_robot_stops_at_the_goal(self):
-        policy = RLRAWPolicy(config=RLRAWConfig(arrival_threshold=0.2))
+    def test_radius_of_the_robot_is_observed(self):
+        env, _, observation = self.env("cenario1/NH_env1.yaml")
+        real = [float(np.asarray(r.radius).reshape(-1)[0]) for r in env.sim.robot_list]
+        np.testing.assert_allclose(observation["radius"], real, atol=1e-6)
+        self.assertTrue(env.observation_space.contains(observation))
+
+    @staticmethod
+    def observation(nearest, goal, speed=0.0, radius=0.2):
+        """Robots that see one obstacle at ``nearest`` m, in the middle of the scan."""
+        n = len(nearest)
+        scan = np.full((n, 3, 512), 0.5, dtype=np.float32)  # 6 m: nothing
+        scan[:, :, 200:300] = (np.asarray(nearest, dtype=np.float32) / 6.0 - 0.5)[:, None, None]
+        return {
+            "scan": scan,
+            "goal": np.asarray(goal, dtype=np.float32),
+            "speed": np.tile(np.array([speed, 0.0], dtype=np.float32), (n, 1)),
+            "radius": np.full(n, radius, dtype=np.float32),
+        }
+
+    def network(self, policy, observation):
+        return policy._network(*(observation[key] for key in ("scan", "goal", "speed")))
+
+    def test_network_alone_is_the_clipped_mean_and_the_robot_stops_at_the_goal(self):
+        policy = HybridRLPolicy(config=HybridRLConfig(arrival_threshold=0.2, hybrid=False))
         rng = np.random.default_rng(0)
         scan = rng.uniform(-0.5, 0.5, (4, 3, 512)).astype(np.float32)
         goal = np.array([[5.0, 1.0], [0.1, 0.05], [0.0, -3.0], [0.5, 0.0]], dtype=np.float32)
-        observation = {"scan": scan, "goal": goal, "speed": np.zeros((4, 2), dtype=np.float32)}
+        observation = {
+            "scan": scan, "goal": goal, "speed": np.zeros((4, 2), dtype=np.float32),
+            "radius": np.full(4, 0.2, dtype=np.float32),
+        }  # fmt: skip
         action = policy.act(observation)
         self.assertTrue(np.all((action[:, 0] >= 0.0) & (action[:, 0] <= 1.0)))
         self.assertTrue(np.all(np.abs(action[:, 1]) <= 1.0))
         np.testing.assert_array_equal(action[1], [0.0, 0.0])  # arrived: stopped
-        self.assertTrue(np.all(np.abs(action[[0, 2, 3]]).max(axis=1) > 0.0))
-        self.assertGreater(action[3, 0], 0.0)  # no final phase at 0.5 m from the goal
+        moving = [0, 2, 3]
+        np.testing.assert_array_equal(action[moving], self.network(policy, observation)[moving])
+
+    def test_pid_takes_the_robot_when_the_goal_is_nearer_than_every_reading(self):
+        config = HybridRLConfig(r_safe=None, r_risk=None, arrival_threshold=0.2)
+        policy = HybridRLPolicy(config=config)
+        goal = [[1.0, 0.0], [1.0, 0.0], [0.0, 2.0], [0.1, 0.0]]
+        observation = self.observation([1.1, 0.9, 5.0, 0.3], goal)
+        pid, safe = policy.sub_policies(observation)
+        self.assertEqual(pid.tolist(), [True, False, True, True])
+        self.assertFalse(safe.any())
+        action, network = policy.act(observation), self.network(policy, observation)
+        expected = pid_command(observation["goal"], config)
+        np.testing.assert_array_equal(action[[0, 2]], expected[[0, 2]])
+        np.testing.assert_array_equal(action[1], network[1])  # an obstacle before the goal
+        np.testing.assert_array_equal(action[3], [0.0, 0.0])  # arrived
+        self.assertGreater(float(np.abs(expected - network)[[0, 2]].max()), 0.1)
+
+    def test_only_the_last_scan_chooses_the_sub_policy(self):
+        policy = HybridRLPolicy(config=HybridRLConfig(r_safe=None, r_risk=None))
+        observation = self.observation([0.5], [[1.0, 0.0]])
+        observation["scan"][:, -1] = 0.5
+        self.assertTrue(policy.sub_policies(observation)[0][0])
+        observation["scan"][:, :2], observation["scan"][:, -1, 10] = 0.5, 0.9 / 6.0 - 0.5
+        self.assertFalse(policy.sub_policies(observation)[0][0])
+
+    def test_complete_algorithm_2(self):
+        # r_safe = 0.8 and r_risk = 0.1, from the surface of a robot of 0.2 m.
+        policy = HybridRLPolicy(config=HybridRLConfig())
+        far = [[5.0, 0.0]] * 4
+        pid, safe = policy.sub_policies(self.observation([1.05, 0.95, 0.35, 0.25], far))
+        self.assertEqual(pid.tolist(), [True, False, False, False])
+        self.assertEqual(safe.tolist(), [False, False, False, True])
+        near_goal = self.observation([0.25], [[0.22, 0.0]])  # the first condition comes first
+        self.assertEqual([x[0] for x in policy.sub_policies(near_goal)], [True, False])
+        # With the values as printed in Table 2, the network is never used.
+        literal = HybridRLPolicy(config=HybridRLConfig(r_safe=0.1, r_risk=0.8))
+        nearest = np.linspace(0.2, 5.9, 60)
+        pid, safe = literal.sub_policies(self.observation(nearest, [[8.0, 0.0]] * 60))
+        self.assertTrue(np.all(pid | safe))
+
+    def test_safe_policy_is_algorithm_3(self):
+        policy = HybridRLPolicy(config=HybridRLConfig())
+        observation = self.observation([0.25], [[5.0, 0.5]], speed=0.4)
+        ranges = (observation["scan"] + 0.5) * 6.0
+        scaled = {**observation, "scan": ranges / 1.25 / 6.0 - 0.5}
+        expected = np.clip(self.network(policy, scaled), -0.5, 0.5)
+        np.testing.assert_allclose(policy.act(observation), expected, atol=1e-6)
+        # With other scans, so that the limits do not hide the scale.
+        rng = np.random.default_rng(3)
+        ranges = rng.uniform(0.3, 6.0, (16, 3, 512)).astype(np.float32)
+        goal = rng.uniform(-4.0, 4.0, (16, 2)).astype(np.float32)
+        speed = np.zeros((16, 2), dtype=np.float32)
+        by_scale = {
+            scale: np.clip(policy._network(ranges / scale / 6.0 - 0.5, goal, speed), -0.5, 0.5)
+            for scale in (1.25, 1.0, 1.0 / 1.25)
+        }
+        action = policy._safe(ranges / 6.0 - 0.5, goal, speed)
+        np.testing.assert_allclose(action, by_scale[1.25], atol=1e-5)
+        for scale in (1.0, 1.0 / 1.25):
+            self.assertGreater(float(np.abs(action - by_scale[scale]).max()), 1e-3)
+        fast = self.observation([0.25], [[5.0, 0.5]], speed=0.6)
+        np.testing.assert_array_equal(policy.act(fast), [[0.0, 0.0]])
+
+    def test_pid_reaches_the_goal_from_every_side_and_respects_the_limits(self):
+        config = HybridRLConfig()
+        for angle in np.linspace(-np.pi, np.pi, 17):
+            for distance in (0.5, 1.0, 4.0):
+                state = np.array([0.0, 0.0, 0.0])
+                target = distance * np.array([np.cos(angle), np.sin(angle)])
+                for _ in range(300):
+                    (dx, dy), (c, s) = target - state[:2], (np.cos(state[2]), np.sin(state[2]))
+                    goal = np.array([[dx * c + dy * s, dy * c - dx * s]])
+                    v, w = pid_command(goal, config)[0]
+                    self.assertTrue(0.0 <= v <= 1.0 and abs(w) <= 1.0)
+                    state += 0.1 * np.array([v * c, v * s, w])
+                self.assertLess(float(np.linalg.norm(target - state[:2])), 0.1, (angle, distance))
+
+    def test_benchmark_uses_the_complete_algorithm_2(self):
+        policy = load_policy("hybridrl", {"arrival_threshold": 0.2}).make_policy(None, {})
+        config = policy.config
+        self.assertTrue(config.hybrid)
+        self.assertEqual((config.r_safe, config.r_risk), (0.8, 0.1))
+        self.assertEqual((config.p_scale, config.v_safe), (1.25, 0.5))
+        self.assertEqual((config.k_v, config.k_w, config.arrival_threshold), (1.5, 2.5, 0.2))
 
 
 class HPSTNTests(unittest.TestCase):

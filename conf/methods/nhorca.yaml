@@ -1,0 +1,11 @@
+# NH-ORCA (Alonso-Mora et al., 2010).
+label: NH-ORCA
+file: src/nhorca.py
+class: PyNHORCA
+kinematics: diff
+draw_lidar: false
+scenario:
+  dt: time_step
+  v_max: v_max
+  w_max: w_max
+  v_min: v_min

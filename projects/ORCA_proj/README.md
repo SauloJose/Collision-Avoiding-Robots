@@ -10,7 +10,7 @@ violates the constraints of the other robots the least.
 original C++ in `src/test_methods.py`. Its defaults are the values of the official examples;
 the benchmark and this entrypoint replace the horizons, the neighbor distance, and the
 direction of the preferred velocity by
-[values calibrated for circular scenarios](../../src/bench/README.md#calibrated-values-orca-and-avocado).
+[values calibrated for circular scenarios](../../src/bench/README.md#calibrated-values-orca-avocado-and-ddavocado).
 
 ## Run
 

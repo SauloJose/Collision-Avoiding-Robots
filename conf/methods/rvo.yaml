@@ -1,0 +1,9 @@
+# Reciprocal Velocity Obstacles (van den Berg, Lin, and Manocha, 2008).
+label: RVO
+file: src/rvo.py
+class: PyRVO
+kinematics: omni
+scenario:
+  dt: time_step
+  v_max: v_max
+  goal_tolerance: goal_tolerance

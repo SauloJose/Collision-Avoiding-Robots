@@ -1,0 +1,10 @@
+# Heter-CA (Chen et al., 2024), as written in the article.
+label: Heter-CA
+file: src/heterca.py
+class: PyHeterCA
+kinematics: diff
+scenario:
+  dt: time_step
+  v_max: v_max_per_robot   # the heterogeneity the method is about
+  w_max: w_max_per_robot
+  goal_tolerance: goal_tolerance

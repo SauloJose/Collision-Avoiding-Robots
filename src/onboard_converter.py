@@ -1,9 +1,9 @@
 """Onboard converter: a single method commanding a team with omni AND diff robots.
 
 Each method plans in a single kinematics: ORCA, RVO, VO, and AVOCADO return [forward, lateral]
-(omni); S-ORCA, NH-ORCA, DWA, and the DRL policies return [v, w] (diff). In a mixed YAML
-(scenario 1), each robot of the other kinematics gets a converter, which plays the role of the
-low-level controller of a real robot:
+(omni); S-ORCA, NH-ORCA, DD-AVOCADO, DWA, Heter-CA, and the DRL policies return [v, w] (diff). In a
+mixed YAML (scenario 1), each robot of the other kinematics gets a converter, which plays the role
+of the low-level controller of a real robot:
 
     method --[command in its kinematics]--> converter --[robot command]--> IR-Sim
 

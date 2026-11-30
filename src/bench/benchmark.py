@@ -23,7 +23,14 @@ ROOT_DIR = Path(__file__).resolve().parents[2]
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
-from src.bench.controllers import CALIBRATED, available_methods, create_controller
+from src.bench.controllers import create_controller, load_policy
+from src.bench.methods import (
+    DEFAULT_METHOD,
+    PolicySetup,
+    all_methods,
+    available_methods,
+    get_method,
+)
 from src.bench.metrics import (
     EpisodeMetrics,
     MetricCollector,
@@ -103,34 +110,6 @@ def _circular_env0(prefix: str) -> tuple[str, ...]:
 # them, so they run both with --environment 1 and in a full run / --many-methods.
 MIXED_SCENARIOS = ("NO_env1", "env1", "NO_C_env1", "C_env1", "NO_COR_env1", "COR_env1")
 
-DEFAULT_SCENARIOS = (
-    *_circular_env0("H"),
-    *_circular_env0("NH"),
-    *MIXED_SCENARIOS,
-    "NO_H_env1",
-    "H_env1",
-    "NO_NH_env1",
-    "NH_env1",
-    "H_env2",
-    "NH_env2",
-    "NO_NH_env2",
-    "NO_env2",
-    "H_env3",
-    "NH_env3",
-    "H_env4",
-    "NH_env4",
-    "H_env5",
-    *_noisy("H_env5"),
-    "NH_env5",
-    *_noisy("NH_env5"),
-    "env6",
-)
-HOLONOMIC_METHODS = {"orca", "rvo", "vo", "avocado"}
-NON_HOLONOMIC_METHODS = {"sorca", "nhorca", "dwa"}
-# Methods based on neural networks: only these use --device (CPU/GPU).
-DRL_METHODS = {"hpstn", "rlrvo", "rlraw"}
-# Methods that do not use LiDAR: the LiDAR is not drawn in --render by default.
-NO_LIDAR_METHODS = {"orca", "nhorca", "avocado", "rlrvo"}
 # Inferences discarded before measuring the decision time (warm-up).
 WARMUP_STEPS = 5
 
@@ -142,7 +121,7 @@ DEFAULT_START_JITTER = 0.05
 
 @dataclass
 class BenchmarkConfig:
-    method: str = "hpstn"
+    method: str = DEFAULT_METHOD
     scenarios: tuple[str, ...] | None = None
     episodes: int = 50
     max_steps: int = 500
@@ -169,9 +148,11 @@ class BenchmarkConfig:
     start_jitter: float = DEFAULT_START_JITTER
 
     def __post_init__(self) -> None:
-        self.method = self.method.strip().lower()  
+        method = get_method(self.method)
+        self.method = method.name
         if self.show_lidar is None:
-            self.show_lidar = self.method not in NO_LIDAR_METHODS
+            self.show_lidar = method.draw_lidar
+        self.checkpoint = self.checkpoint or method.checkpoint
         explicit_scenarios = self.scenarios is not None
         if self.environments is not None:
             if self.scenarios is not None:
@@ -248,10 +229,10 @@ class BenchmarkConfig:
             raise ValueError("device must be 'cpu', 'cuda' or 'cuda:N'.")
         if self.device == "cpu":
             return
-        if self.method not in DRL_METHODS:
+        if not get_method(self.method).is_learned:
             raise ValueError(
                 f"--device {self.device} only applies to the DRL methods "
-                f"({', '.join(sorted(DRL_METHODS))}); '{self.method}' always runs on the CPU."
+                f"({', '.join(_learned_methods())}); '{self.method}' always runs on the CPU."
             )
         import torch  # loaded only when the GPU is requested
 
@@ -313,9 +294,13 @@ class _ProgressBar:
             self.stream.flush()
 
 
+def _learned_methods() -> list[str]:
+    return [m.name for m in all_methods().values() if m.is_learned]
+
+
 def default_scenarios_for_method(method: str) -> tuple[str, ...]:
-    normalized = method.strip().lower()
-    if normalized in HOLONOMIC_METHODS:
+    """The 24 scenarios whose robots have the kinematics of the commands of the method."""
+    if get_method(method).holonomic:
         return (
             *_circular_env0("H"),
             "NO_H_env1",
@@ -328,20 +313,18 @@ def default_scenarios_for_method(method: str) -> tuple[str, ...]:
             "H_env5",
             *_noisy("H_env5"),
         )
-    if normalized in NON_HOLONOMIC_METHODS or normalized in DRL_METHODS:
-        return (
-            *_circular_env0("NH"),
-            "NO_NH_env1",
-            "NH_env1",
-            *MIXED_SCENARIOS,
-            "NO_NH_env2",
-            "NH_env2",
-            "NH_env3",
-            "NH_env4",
-            "NH_env5",
-            *_noisy("NH_env5"),
-        )
-    return DEFAULT_SCENARIOS
+    return (
+        *_circular_env0("NH"),
+        "NO_NH_env1",
+        "NH_env1",
+        *MIXED_SCENARIOS,
+        "NO_NH_env2",
+        "NH_env2",
+        "NH_env3",
+        "NH_env4",
+        "NH_env5",
+        *_noisy("NH_env5"),
+    )
 
 
 def scenarios_for_environments(method: str, environments: tuple[int, ...]) -> tuple[str, ...]:
@@ -382,11 +365,7 @@ def _command_kinematics(method: str, environment_path: Path) -> str | None:
     robots = robots if isinstance(robots, list) else [robots]
     if len({str(robot["kinematics"]["name"]) for robot in robots}) < 2:
         return None
-    if method in HOLONOMIC_METHODS:
-        return "omni"
-    if method in NON_HOLONOMIC_METHODS | DRL_METHODS:
-        return "diff"
-    return None
+    return get_method(method).kinematics
 
 
 def _scenario_first_seed(base_seed: int, scenario: str) -> int:
@@ -457,7 +436,7 @@ def _robot_count(metrics: dict[str, Any], episodes: list[dict[str, Any]]) -> int
 
 def _adapted_kind(method: str) -> str:
     """Robots that get a converter: diff in holonomic methods, omni in the others."""
-    return "diff" if str(method).lower() in HOLONOMIC_METHODS else "omni"
+    return "diff" if get_method(method).holonomic else "omni"
 
 
 def _native_violation_rate(data: dict[str, Any], method: str) -> float | None:
@@ -798,60 +777,12 @@ class BenchmarkRunner:
     def __init__(self, config: BenchmarkConfig) -> None:
         self.config = config
         self.episodes: list[EpisodeMetrics] = []
-        # HPSTN cache: loaded only once per execution (it used to be per scenario).
-        self._hpstn_policy = None
-        self._hpstn_observation_adapter = None
-        self._hpstn_reward_function = None
-        # RL-RAW cache: policy + observation adapter (once per execution).
-        self._rlraw_policy = None
-        self._rlraw_observation_adapter = None
+        # Network and observation of a learned method: loaded once per execution.
+        self._setup: PolicySetup | None = None
         # Mixed scenarios: (converted commands, reduced ones) summed over the episodes.
         self._conversions: dict[str, tuple[int, int]] = {}
         # Real kinematics (the one of the YAML) of each robot, per scenario.
         self._scenario_kinematics: dict[str, list[str]] = {}
-
-    # ---------- HPSTN caching ----------
-    def _load_hpstn(self) -> tuple[Any, Any, Any]:
-        if self._hpstn_policy is None:
-            from src.nn.hpstn.hpstn_observation import HPSTNObservationAdapter
-            from src.nn.hpstn.hpstn_reward import hpstn_reward_function
-            from src.nn.hpstn.hpstn_runner import HPSTNPolicy
-
-            self._hpstn_policy = HPSTNPolicy(
-                self.config.checkpoint or "O_HPSTN",
-                device=self.config.device,
-            )
-            self._hpstn_observation_adapter = HPSTNObservationAdapter(
-                observation_radius=float(self._hpstn_policy.config["observation_radius"]),
-                max_obstacles=int(self._hpstn_policy.config["max_obstacles"]),
-                max_neighbors=int(self._hpstn_policy.config["max_neighbors"]),
-            )
-            self._hpstn_reward_function = hpstn_reward_function
-        return (
-            self._hpstn_policy,
-            self._hpstn_observation_adapter,
-            self._hpstn_reward_function,
-        )
-
-    # ---------- RL-RAW caching ----------
-    def _load_rlraw(self) -> tuple[Any, Any]:
-        if self._rlraw_policy is None:
-            from src.nn.rlraw.rl_raw_observation import RLRAWObservationAdapter
-            from src.nn.rlraw.rl_raw_policy import RLRAWConfig, RLRAWPolicy
-
-            config = RLRAWConfig(arrival_threshold=self.config.goal_tolerance)
-            self._rlraw_policy = RLRAWPolicy(
-                self.config.checkpoint or "stage2",
-                config=config,
-                device=self.config.device,
-            )
-            self._rlraw_observation_adapter = RLRAWObservationAdapter(
-                num_beams=config.num_beams,
-                history=config.laser_hist,
-                fov=config.fov,
-                max_range=config.max_range,
-            )
-        return self._rlraw_policy, self._rlraw_observation_adapter
 
     def run(self) -> BenchmarkSummary:
         self.episodes.clear()
@@ -917,6 +848,7 @@ class BenchmarkRunner:
     def _summarize(
         self, grouped: dict[str, list[EpisodeMetrics]], total_time: float
     ) -> BenchmarkSummary:
+        method = get_method(self.config.method)
         summary = BenchmarkSummary(
             method=self.config.method,
             config={
@@ -927,7 +859,8 @@ class BenchmarkRunner:
                     else None
                 ),
                 "acceleration_limits": self.config.acceleration_limits,
-                "planner_calibration": CALIBRATED.get(self.config.method, {}),
+                "planner_parameters": dict(method.parameters),
+                "planner_calibration": dict(method.calibrated),
                 "perception_pos_std_by_scenario": {
                     s: (
                         PerceptionConfig.for_scenario(
@@ -969,13 +902,16 @@ class BenchmarkRunner:
         # Deterministic seed per scenario (does not depend on its position).
         first_seed = _scenario_first_seed(self.config.seed, scenario)
 
-        nn_policy = None
-        nn_observation_adapter = None
-        reward_function = None
-        if self.config.method == "hpstn":
-            nn_policy, nn_observation_adapter, reward_function = self._load_hpstn()
-        elif self.config.method == "rlraw":
-            nn_policy, nn_observation_adapter = self._load_rlraw()
+        options = {
+            **self.config.controller_options,
+            "checkpoint": self.config.checkpoint,
+            "arrival_threshold": self.config.goal_tolerance,
+            "device": self.config.device,
+        }
+        if self._setup is None:
+            self._setup = load_policy(self.config.method, options)
+        observation_adapter = self._setup.observation_adapter if self._setup else None
+        reward_function = self._setup.reward_function if self._setup else None
 
         command_kinematics = _command_kinematics(self.config.method, environment_path)
         env = IRSimGymEnv(
@@ -986,7 +922,7 @@ class BenchmarkRunner:
             arrival_threshold=self.config.goal_tolerance,
             seed=first_seed,
             reward_function=reward_function or default_reward_function,
-            observation_adapter=nn_observation_adapter,
+            observation_adapter=observation_adapter,
             stop_on_collision=self.config.stop_on_collision,
             command_kinematics=command_kinematics,
             start_jitter=self.config.start_jitter,
@@ -1001,19 +937,11 @@ class BenchmarkRunner:
                 ),
                 dt=float(env.sim.step_time),
             )
-        if nn_observation_adapter is not None and hasattr(nn_observation_adapter, "perception"):
-            nn_observation_adapter.perception = perception
+        if hasattr(observation_adapter, "perception"):
+            observation_adapter.perception = perception
+        options.update(perception=perception, setup=self._setup)
         controller = None
         try:
-            options = {
-                **self.config.controller_options,
-                "checkpoint": self.config.checkpoint,
-                "arrival_threshold": self.config.goal_tolerance,
-                "device": self.config.device,
-                "perception": perception,
-            }
-            if nn_policy is not None:
-                options["policy"] = nn_policy
             episodes = []
             for episode_index in range(self.config.episodes):
                 seed = (first_seed + episode_index) % _SEED_MODULUS
@@ -1031,7 +959,7 @@ class BenchmarkRunner:
                 if callable(set_episode_seed):
                     set_episode_seed(seed)
                 controller.reset()
-                if episode_index == 0 and self.config.method in DRL_METHODS:
+                if episode_index == 0 and self._setup is not None:
                     # Warm-up (CPU and GPU): discarded inferences, outside the
                     # measurement. It does not call env.step, so it does not change the simulation.
                     for _ in range(WARMUP_STEPS):
@@ -1048,7 +976,10 @@ class BenchmarkRunner:
                     contact_tolerance=self.config.contact_tolerance,
                     acceleration_limits=self.config.acceleration_limits,
                 )
+                sense = getattr(controller, "sense", None)
                 for step in range(self.config.max_steps):
+                    if callable(sense):
+                        sense(env.sim)  # the simulation of the sensor is not decision time
                     _sync_device(self.config.device)
                     started = perf_counter()
                     commands = np.asarray(
@@ -1111,7 +1042,7 @@ def _parse_args() -> list[BenchmarkConfig]:
         "--method",
         choices=available_methods(),
         default=None,
-        help="Run the benchmark for a single method (default: hpstn).",
+        help=f"Run the benchmark for a single method (default: {DEFAULT_METHOD}).",
     )
     method_group.add_argument(
         "--many-methods",
@@ -1138,8 +1069,8 @@ def _parse_args() -> list[BenchmarkConfig]:
         action=argparse.BooleanOptionalAction,
         default=None,
         help=(
-            "Draw the LiDAR in --render. Default: off for orca, nhorca, avocado, and "
-            "rlrvo; on for the other methods."
+            "Draw the LiDAR in --render. Default: the draw_lidar of the method (off for "
+            f"{', '.join(m.name for m in all_methods().values() if not m.draw_lidar)})."
         ),
     )
     parser.add_argument(
@@ -1166,7 +1097,7 @@ def _parse_args() -> list[BenchmarkConfig]:
         "--device",
         default="cpu",
         help=(
-            "Device of the DRL models (hpstn, rlrvo, rlraw): cpu, cuda, or cuda:N "
+            f"Device of the DRL models ({', '.join(_learned_methods())}): cpu, cuda, or cuda:N "
             "(default: cpu)."
         ),
     )
@@ -1234,7 +1165,7 @@ def _parse_args() -> list[BenchmarkConfig]:
     )
     args = parser.parse_args()
 
-    raw_methods = args.many_methods if args.many_methods else [args.method or "hpstn"]
+    raw_methods = args.many_methods if args.many_methods else [args.method or DEFAULT_METHOD]
     # Removes duplicates, keeping the order given on the command line
     methods = list(dict.fromkeys(raw_methods))
 

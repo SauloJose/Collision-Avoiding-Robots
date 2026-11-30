@@ -1,0 +1,14 @@
+# DD-AVOCADO (Martinez-Baselga et al., 2026): AVOCADO for differential-drive robots.
+label: DD-AVOCADO
+file: src/ddavocado.py
+class: PyDDAVOCADO
+kinematics: diff
+draw_lidar: false
+scenario:
+  dt: time_step
+  v_max: v_max
+  w_max: w_max
+  v_min: v_min
+
+# The table of AVOCADO, the method it extends (conf/README.md#dd-avocado).
+calibrated: avocado

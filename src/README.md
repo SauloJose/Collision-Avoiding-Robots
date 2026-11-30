@@ -8,6 +8,9 @@ defined in `projects/`.
 
 ## Reusable policy convention
 
+To run a new method in the benchmark, add its file here and one YAML in
+[`conf/methods/`](../conf/methods/README.md#add-a-method); no other file has to change.
+
 New methods belong in reusable modules under `src/` and should expose a class
 that groups configuration and inference (for example `RLRVOPolicy` or
 `HPSTNPolicy`). Keep `projects/<project>/entry.py` as a thin runner that
@@ -28,7 +31,10 @@ calling `step()`. See the [policy and entrypoint guide](../projects/README.md#ad
 | [`sorca.py`](./sorca.py) | `PySORCA` | ORCA-DD for differential-drive robots: ORCA on an effective center ahead of the axle. |
 | [`nhorca.py`](./nhorca.py) | `PyNHORCA` | Non-holonomic ORCA: ORCA restricted to the velocities the robot follows with a bounded error. |
 | [`avocado.py`](./avocado.py) | `PyAVOCADO` | The authors' compiled AVOCADO planner, by default with the settings of their scripts. |
+| [`ddavocado.py`](./ddavocado.py) | `PyDDAVOCADO` | AVOCADO for differential-drive robots: the half-planes of the authors' library and the velocities the robot can follow. |
 | [`dwa.py`](./dwa.py) | `PyDWA` | Dynamic Window Approach for differential-drive robots. |
+| [`heterca.py`](./heterca.py) | `PyHeterCA` | Heter-CA: proportional laws with the turn-right rule, from communication and LiDAR. |
+| [`lidar.py`](./lidar.py) | `WorldLidar` | 2D LiDAR over the true geometry of IR-Sim, with the noise of the YAML. Used by Heter-CA and Hybrid-RL. |
 | [`scene.py`](./scene.py) | `read_obstacles`, `Obstacles` | Reads the IR-Sim world: static circles, polygons, and moving obstacles. |
 | [`adapter.py`](./adapter.py) | `IRSimAdapter` | Calls a planner with the state of IR-Sim and converts the result into commands. |
 | [`planner_entry.py`](./planner_entry.py) | `planner_main` | Command line shared by the `entry.py` of the planners. |
@@ -37,8 +43,8 @@ calling `step()`. See the [policy and entrypoint guide](../projects/README.md#ad
 | [`gymnasium_runner.py`](./gymnasium_runner.py) | `run_gymnasium_policy` | Shares reset/step/render/close lifecycle for simulator-aware planner callbacks. |
 | [`nn/rlrvo/`](./nn/rlrvo/README.md) | `RLRVOPolicy` | Reusable pretrained RL-RVO policy and observation pipeline. |
 | [`nn/hpstn/`](./nn/hpstn/README.md) | `HPSTNPolicy` | Reusable HPSTN checkpoint policy, observation adapter, and PPO training. |
-| [`nn/rlraw/`](./nn/rlraw/) | `RLRAWPolicy`, `RLRAWObservationAdapter` | Pretrained RL-RAW policy over LiDAR scans cast on the true geometry. Needs the authors' code and weights in `extras/RLRAW` ([rl-collision-avoidance](https://github.com/Acmece/rl-collision-avoidance)). |
-| [`bench/`](./bench/README.md) | `BenchmarkConfig`, `BenchmarkRunner` | Benchmark runner, controllers, metrics, and perception noise. |
+| [`nn/hybridrl/`](./nn/hybridrl/) | `HybridRLPolicy`, `HybridRLObservationAdapter` | Hybrid-RL: pretrained network over LiDAR scans cast on the true geometry, inside a hybrid control with a PID and a safe policy. Needs the third-party code and weights of [rl-collision-avoidance](https://github.com/Acmece/rl-collision-avoidance) in `extras/HybridRL`. |
+| [`bench/`](./bench/README.md) | `BenchmarkConfig`, `BenchmarkRunner` | Benchmark runner, registry of methods (`methods.py`), controllers, metrics, and perception noise. |
 | [`world_utils.py`](./world_utils.py) | `add_environment_arguments`, `selected_world_path` | Scenario options shared by the project entrypoints. |
 
 ## Planner APIs
@@ -68,7 +74,7 @@ decides for a single robot, with the same arguments. The optional last argument 
 `Obstacles` tuple (`src/scene.py`) with static circles, polygons in counter-clockwise
 order (two vertices make a segment), and moving obstacles.
 
-### Differential planners: `PySORCA`, `PyNHORCA`, `PyDWA`
+### Differential planners: `PySORCA`, `PyNHORCA`, `PyDDAVOCADO`, `PyDWA`, `PyHeterCA`
 
 ```python
 from src.nhorca import PyNHORCA
@@ -87,7 +93,12 @@ control = planner.compute_control(  # [v, w] of one robot
 
 S-ORCA uses the current commands of all robots, DWA uses the ones of the robot itself, and
 NH-ORCA uses the velocities: those are the holonomic velocities decided in the previous
-step, which `PyNHORCA.current_velocities` keeps.
+step, which `PyNHORCA.current_velocities` keeps. DD-AVOCADO uses the measured velocities of
+everyone, and Heter-CA the linear speed of the commands.
+
+Two methods of the interface are optional. `compute_controls(...)`, without the index, decides
+for the whole team in one call (DD-AVOCADO: a single simulator of the library). `sense(sim)` reads
+the LiDAR of the planner (Heter-CA) and is called once per step, before the decisions.
 
 ## IR-Sim Adapter
 
@@ -113,8 +124,9 @@ irsim_environment.step(action=[c.reshape(2, 1) for c in commands])
 
 To get a planner exactly as the benchmark runs it, use
 `create_controller(name, env, options)` from `src/bench/controllers.py`: the defaults of the
-classes are the authors' values, and the benchmark replaces some of them in ORCA and AVOCADO
-([calibrated values](./bench/README.md#calibrated-values-orca-and-avocado)).
+classes are the authors' values, and the YAMLs of `conf/methods/` replace some of them in ORCA,
+AVOCADO, and DD-AVOCADO
+([calibrated values](./bench/README.md#calibrated-values-orca-avocado-and-ddavocado)).
 
 ## Onboard Converter
 
@@ -184,7 +196,7 @@ see [`docs/README.md`](../docs/README.md).
 Project-specific parameters and scenario selection live under `projects/`.
 The `entry.py` files run the final planner/policy in IR-Sim.
 `entryGym.py` is for reinforcement-learning training: HPSTN currently
-provides a PPO trainer; RL-RVO and RL-RAW currently provide pretrained policies,
+provides a PPO trainer; RL-RVO and Hybrid-RL currently provide pretrained policies,
 not trainers. Classical projects do not need Gymnasium training entrypoints.
 Reusable YAML scenarios are stored under `environments/`, not copied into
 planner source modules.
@@ -203,7 +215,8 @@ building reproducible benchmarks, see [`docs/README.md`](../docs/README.md).
 
 - ORCA, RVO, and VO use NumPy; their core numerical searches also use Numba.
 - ORCA additionally uses SciPy's `cKDTree` for neighbor queries.
-- S-ORCA and NH-ORCA build on the ORCA implementation.
+- S-ORCA and NH-ORCA build on the ORCA implementation, and DD-AVOCADO on the AVOCADO and the
+  NH-ORCA ones.
 - The IR-Sim adapter requires IR-Sim.
 - Gymnasium and `IRSimGymEnv` are optional when running the original
   IR-Sim-only entrypoints.

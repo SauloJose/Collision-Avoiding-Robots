@@ -38,9 +38,9 @@ scenario 0. The file name without the extension is the name used by the benchmar
 | 0 | 12 × 12 | 6, 8, 10, or 14 circles (0.2 m), one kinematics | Antipodal circle, with or without 13 static obstacles |
 | 1 | 12 × 12 | 14 (see below) | Antipodal circle, with or without the same 13 obstacles |
 | 1 (`COR_`) | 8 × 8 | 8 (see below) | Corridor of scenario 3: four lanes, head-on |
-| 2 | 12 × 12 | 6 circles (0.2 m) | Crossroads between four blocks, with or without four moving obstacles placed at random in the center |
+| 2 | 22 × 22 | 6 circles (0.2 m) | Closed cross: two equal corridors (22 × 5 m), 1.5 m from the outer robots to the side walls. The robots go from one end of a corridor to the other (20 m), 1 m away from the end walls. With or without four moving obstacles placed at random in the center: two avoid the robots, two ignore them (`target_roles: obstacle`) |
 | 3 | 8 × 8 | 8 circles (0.2 m) | Corridor between two walls: four lanes, head-on |
-| 4 | 14 × 14 | 10 circles (0.3 m), with LiDAR | Two groups swap sides through a 2.4 m door |
+| 4 | 12 × 12 | 10 circles (0.2 m), with LiDAR | Narrow passage of HPSTN, with the dimensions of its authors: two groups swap sides through a 2 m door, in an arena of 10 m. `H_G_env4` and `NH_G_env4`: the same, with 5 circles and 5 rectangles (0.65 × 0.4 m) of the same kinematics |
 | 5 | 12 × 12 | 10 circles (0.2 m) | Antipodal circle with the same 13 obstacles, clean and with three noise levels |
 | 6 | 20 × 20 | 8, mixed kinematics and geometries | Warehouse: shelves, boxes, and five moving obstacles |
 
@@ -67,8 +67,8 @@ has a `NO_` version without obstacles.
 | `env1` | 7 omni, 7 diff | 7 circles, 7 rectangles | Both different |
 | `COR_env1` | 4 omni, 4 diff | 4 circles, 4 rectangles | Both different, in a corridor: in each lane, the two robots differ in both |
 
-Circles have a radius of 0.2 m and rectangles are 0.65 × 0.4 m. Green robots are
-omnidirectional and blue ones are differential. `C_env1`, `env1`, `COR_env1`, their
+Circles have a radius of 0.2 m and rectangles are 0.65 × 0.4 m. In every scenario, green robots are
+omnidirectional and blue ones are differential (a test enforces it). `C_env1`, `env1`, `COR_env1`, their
 `NO_` versions, and `env6` mix kinematics: the benchmark runs **every** method on them
 through the [onboard converter](../src/bench/README.md#mixed-kinematics-scenario-1).
 

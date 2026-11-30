@@ -1,0 +1,306 @@
+# Narrow passage of HPSTN with mixed geometry: the starts, the goals, and the door of H_env4, with
+# five circles (r = 0.2 m, even robots) and five rectangles (0.65 x 0.4 m, odd robots), all of the
+# same kinematics. The two robots that exchange places always have different geometries.
+world:
+  width: 12
+  height: 12
+  offset: [0, 0]
+  step_time: 0.1
+  control_mode: manual
+
+robot:
+  - kinematics: {name: omni}
+    name: r0
+    shape: {name: circle, radius: 0.2}
+    state: [9.3333, 11.0, -1.5708]
+    goal: [2.6667, 1.0, -1.5708]
+    vel_max: [1.5, 1.5]
+    vel_min: [-1.5, -1.5]
+    color: 'g'
+    sensors:
+      - name: lidar2d
+        range_min: 0.0
+        range_max: 5.0
+        angle_range: 3.141592653589793
+        number: 180
+        noise: false
+        alpha: 0.15
+        show: false
+    plot:
+      show_goal: true
+      show_arrow: true
+      show_text: true          # shows the name of the robot (r0..r9)
+      show_goal_text: true     # shows the name of the goal (g0..g9)
+      goal_color: 'g'
+      show_trail: false
+      trail_alpha: 0.6
+      trail_linewidth: 1.0
+
+  - kinematics: {name: omni}
+    name: r1
+    shape: {name: rectangle, length: 0.65, width: 0.4}
+    state: [7.6667, 11.0, -1.5708]
+    goal: [4.3333, 1.0, -1.5708]
+    vel_max: [1.5, 1.5]
+    vel_min: [-1.5, -1.5]
+    color: 'g'
+    sensors:
+      - name: lidar2d
+        range_min: 0.0
+        range_max: 5.0
+        angle_range: 3.141592653589793
+        number: 180
+        noise: false
+        alpha: 0.15
+        show: false
+    plot:
+      show_goal: true
+      show_arrow: true
+      show_text: true          # shows the name of the robot (r0..r9)
+      show_goal_text: true     # shows the name of the goal (g0..g9)
+      goal_color: 'g'
+      show_trail: false
+      trail_alpha: 0.6
+      trail_linewidth: 1.0
+
+  - kinematics: {name: omni}
+    name: r2
+    shape: {name: circle, radius: 0.2}
+    state: [6.0, 11.0, -1.5708]
+    goal: [6.0, 1.0, -1.5708]
+    vel_max: [1.5, 1.5]
+    vel_min: [-1.5, -1.5]
+    color: 'g'
+    sensors:
+      - name: lidar2d
+        range_min: 0.0
+        range_max: 5.0
+        angle_range: 3.141592653589793
+        number: 180
+        noise: false
+        alpha: 0.15
+        show: false
+    plot:
+      show_goal: true
+      show_arrow: true
+      show_text: true          # shows the name of the robot (r0..r9)
+      show_goal_text: true     # shows the name of the goal (g0..g9)
+      goal_color: 'g'
+      show_trail: false
+      trail_alpha: 0.6
+      trail_linewidth: 1.0
+
+  - kinematics: {name: omni}
+    name: r3
+    shape: {name: rectangle, length: 0.65, width: 0.4}
+    state: [4.3333, 11.0, -1.5708]
+    goal: [7.6667, 1.0, -1.5708]
+    vel_max: [1.5, 1.5]
+    vel_min: [-1.5, -1.5]
+    color: 'g'
+    sensors:
+      - name: lidar2d
+        range_min: 0.0
+        range_max: 5.0
+        angle_range: 3.141592653589793
+        number: 180
+        noise: false
+        alpha: 0.15
+        show: false
+    plot:
+      show_goal: true
+      show_arrow: true
+      show_text: true          # shows the name of the robot (r0..r9)
+      show_goal_text: true     # shows the name of the goal (g0..g9)
+      goal_color: 'g'
+      show_trail: false
+      trail_alpha: 0.6
+      trail_linewidth: 1.0
+
+  - kinematics: {name: omni}
+    name: r4
+    shape: {name: circle, radius: 0.2}
+    state: [2.6667, 11.0, -1.5708]
+    goal: [9.3333, 1.0, -1.5708]
+    vel_max: [1.5, 1.5]
+    vel_min: [-1.5, -1.5]
+    color: 'g'
+    sensors:
+      - name: lidar2d
+        range_min: 0.0
+        range_max: 5.0
+        angle_range: 3.141592653589793
+        number: 180
+        noise: false
+        alpha: 0.15
+        show: false
+    plot:
+      show_goal: true
+      show_arrow: true
+      show_text: true          # shows the name of the robot (r0..r9)
+      show_goal_text: true     # shows the name of the goal (g0..g9)
+      goal_color: 'g'
+      show_trail: false
+      trail_alpha: 0.6
+      trail_linewidth: 1.0
+
+  - kinematics: {name: omni}
+    name: r5
+    shape: {name: rectangle, length: 0.65, width: 0.4}
+    state: [2.6667, 1.0, 1.5708]
+    goal: [9.3333, 11.0, 1.5708]
+    vel_max: [1.5, 1.5]
+    vel_min: [-1.5, -1.5]
+    color: 'g'
+    sensors:
+      - name: lidar2d
+        range_min: 0.0
+        range_max: 5.0
+        angle_range: 3.141592653589793
+        number: 180
+        noise: false
+        alpha: 0.15
+        show: false
+    plot:
+      show_goal: true
+      show_arrow: true
+      show_text: true          # shows the name of the robot (r0..r9)
+      show_goal_text: true     # shows the name of the goal (g0..g9)
+      goal_color: 'g'
+      show_trail: false
+      trail_alpha: 0.6
+      trail_linewidth: 1.0
+
+  - kinematics: {name: omni}
+    name: r6
+    shape: {name: circle, radius: 0.2}
+    state: [4.3333, 1.0, 1.5708]
+    goal: [7.6667, 11.0, 1.5708]
+    vel_max: [1.5, 1.5]
+    vel_min: [-1.5, -1.5]
+    color: 'g'
+    sensors:
+      - name: lidar2d
+        range_min: 0.0
+        range_max: 5.0
+        angle_range: 3.141592653589793
+        number: 180
+        noise: false
+        alpha: 0.15
+        show: false
+    plot:
+      show_goal: true
+      show_arrow: true
+      show_text: true          # shows the name of the robot (r0..r9)
+      show_goal_text: true     # shows the name of the goal (g0..g9)
+      goal_color: 'g'
+      show_trail: false
+      trail_alpha: 0.6
+      trail_linewidth: 1.0
+
+  - kinematics: {name: omni}
+    name: r7
+    shape: {name: rectangle, length: 0.65, width: 0.4}
+    state: [6.0, 1.0, 1.5708]
+    goal: [6.0, 11.0, 1.5708]
+    vel_max: [1.5, 1.5]
+    vel_min: [-1.5, -1.5]
+    color: 'g'
+    sensors:
+      - name: lidar2d
+        range_min: 0.0
+        range_max: 5.0
+        angle_range: 3.141592653589793
+        number: 180
+        noise: false
+        alpha: 0.15
+        show: false
+    plot:
+      show_goal: true
+      show_arrow: true
+      show_text: true          # shows the name of the robot (r0..r9)
+      show_goal_text: true     # shows the name of the goal (g0..g9)
+      goal_color: 'g'
+      show_trail: false
+      trail_alpha: 0.6
+      trail_linewidth: 1.0
+
+  - kinematics: {name: omni}
+    name: r8
+    shape: {name: circle, radius: 0.2}
+    state: [7.6667, 1.0, 1.5708]
+    goal: [4.3333, 11.0, 1.5708]
+    vel_max: [1.5, 1.5]
+    vel_min: [-1.5, -1.5]
+    color: 'g'
+    sensors:
+      - name: lidar2d
+        range_min: 0.0
+        range_max: 5.0
+        angle_range: 3.141592653589793
+        number: 180
+        noise: false
+        alpha: 0.15
+        show: false
+    plot:
+      show_goal: true
+      show_arrow: true
+      show_text: true          # shows the name of the robot (r0..r9)
+      show_goal_text: true     # shows the name of the goal (g0..g9)
+      goal_color: 'g'
+      show_trail: false
+      trail_alpha: 0.6
+      trail_linewidth: 1.0
+
+  - kinematics: {name: omni}
+    name: r9
+    shape: {name: rectangle, length: 0.65, width: 0.4}
+    state: [9.3333, 1.0, 1.5708]
+    goal: [2.6667, 11.0, 1.5708]
+    vel_max: [1.5, 1.5]
+    vel_min: [-1.5, -1.5]
+    color: 'g'
+    sensors:
+      - name: lidar2d
+        range_min: 0.0
+        range_max: 5.0
+        angle_range: 3.141592653589793
+        number: 180
+        noise: false
+        alpha: 0.15
+        show: false
+    plot:
+      show_goal: true
+      show_arrow: true
+      show_text: true          # shows the name of the robot (r0..r9)
+      show_goal_text: true     # shows the name of the goal (g0..g9)
+      goal_color: 'g'
+      show_trail: false
+      trail_alpha: 0.6
+      trail_linewidth: 1.0
+
+obstacle:
+  - kinematics: {name: static}
+    shape:
+      name: polygon
+      vertices: [[-0.04, -5.0], [0.04, -5.0], [0.04, 5.0], [-0.04, 5.0]]
+    state: [1.0, 6.0, 0.0]
+    color: 'k'
+  - kinematics: {name: static}
+    shape:
+      name: polygon
+      vertices: [[-0.04, -5.0], [0.04, -5.0], [0.04, 5.0], [-0.04, 5.0]]
+    state: [11.0, 6.0, 0.0]
+    color: 'k'
+  - kinematics: {name: static}
+    shape:
+      name: polygon
+      vertices: [[-2.0, -0.04], [2.0, -0.04], [2.0, 0.04], [-2.0, 0.04]]
+    state: [3.0, 6.0, 0.0]
+    color: 'k'
+  - kinematics: {name: static}
+    shape:
+      name: polygon
+      vertices: [[-2.0, -0.04], [2.0, -0.04], [2.0, 0.04], [-2.0, 0.04]]
+    state: [9.0, 6.0, 0.0]
+    color: 'k'

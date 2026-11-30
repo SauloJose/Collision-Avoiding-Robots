@@ -13,7 +13,7 @@ robot:
     goal: [4.4364, 10.8123, 0.0]
     vel_max: [1.5, 1.5]
     vel_min: [0, -1.5]
-    color: 'g'
+    color: 'b'
     plot: {show_goal: true, show_arrow: true, goal_color: 'y', show_text: true, show_goal_text: true}
 
   - name: r1
@@ -23,7 +23,7 @@ robot:
     goal: [7.5636, 10.8123, 0.0]
     vel_max: [1.5, 1.5]
     vel_min: [0, -1.5]
-    color: 'g'
+    color: 'b'
     plot: {show_goal: true, show_arrow: true, goal_color: 'y', show_text: true, show_goal_text: true}
 
   - name: r2
@@ -33,7 +33,7 @@ robot:
     goal: [10.0936, 8.9742, 0.0]
     vel_max: [1.5, 1.5]
     vel_min: [0, -1.5]
-    color: 'g'
+    color: 'b'
     plot: {show_goal: true, show_arrow: true, goal_color: 'y', show_text: true, show_goal_text: true}
 
   - name: r3
@@ -43,7 +43,7 @@ robot:
     goal: [11.06, 6.0, 0.0]
     vel_max: [1.5, 1.5]
     vel_min: [0, -1.5]
-    color: 'g'
+    color: 'b'
     plot: {show_goal: true, show_arrow: true, goal_color: 'y', show_text: true, show_goal_text: true}
 
   - name: r4
@@ -53,7 +53,7 @@ robot:
     goal: [10.0936, 3.0258, 0.0]
     vel_max: [1.5, 1.5]
     vel_min: [0, -1.5]
-    color: 'g'
+    color: 'b'
     plot: {show_goal: true, show_arrow: true, goal_color: 'y', show_text: true, show_goal_text: true}
 
   - name: r5
@@ -63,7 +63,7 @@ robot:
     goal: [7.5636, 1.1877, 0.0]
     vel_max: [1.5, 1.5]
     vel_min: [0, -1.5]
-    color: 'g'
+    color: 'b'
     plot: {show_goal: true, show_arrow: true, goal_color: 'y', show_text: true, show_goal_text: true}
 
   - name: r6
@@ -73,7 +73,7 @@ robot:
     goal: [4.4364, 1.1877, 0.0]
     vel_max: [1.5, 1.5]
     vel_min: [0, -1.5]
-    color: 'g'
+    color: 'b'
     plot: {show_goal: true, show_arrow: true, goal_color: 'y', show_text: true, show_goal_text: true}
 
   - name: r7
@@ -83,7 +83,7 @@ robot:
     goal: [1.9064, 3.0258, 0.0]
     vel_max: [1.5, 1.5]
     vel_min: [0, -1.5]
-    color: 'g'
+    color: 'b'
     plot: {show_goal: true, show_arrow: true, goal_color: 'y', show_text: true, show_goal_text: true}
 
   - name: r8
@@ -93,7 +93,7 @@ robot:
     goal: [0.94, 6.0, 0.0]
     vel_max: [1.5, 1.5]
     vel_min: [0, -1.5]
-    color: 'g'
+    color: 'b'
     plot: {show_goal: true, show_arrow: true, goal_color: 'y', show_text: true, show_goal_text: true}
 
   - name: r9
@@ -103,7 +103,7 @@ robot:
     goal: [1.9064, 8.9742, 0.0]
     vel_max: [1.5, 1.5]
     vel_min: [0, -1.5]
-    color: 'g'
+    color: 'b'
     plot: {show_goal: true, show_arrow: true, goal_color: 'y', show_text: true, show_goal_text: true}
 
 obstacle:

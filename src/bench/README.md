@@ -53,7 +53,7 @@ radii.
 
 ## Scenario Selection
 
-Without `--scenarios`, each method runs the 24 scenarios of its type. `--environment N` keeps
+Without `--scenarios`, each method runs the 25 scenarios of its type. `--environment N` keeps
 only the ones of environment `N`.
 
 | Environment | Holonomic (`orca`, `rvo`, `vo`, `avocado`) | Non-holonomic and DRL (`sorca`, `nhorca`, `ddavocado`, `dwa`, `heterca`, `rlrvo`, `hpstn`, `hybridrl`) |
@@ -63,7 +63,7 @@ only the ones of environment `N`.
 | 1, mixed kinematics | `NO_env1`, `env1`, `NO_C_env1`, `C_env1`, `NO_COR_env1`, `COR_env1` | the same six |
 | 2 | `NO_env2`, `H_env2` | `NO_NH_env2`, `NH_env2` |
 | 3 | `H_env3` | `NH_env3` |
-| 4 | `H_env4` | `NH_env4` |
+| 4 | `H_env4`, `H_G_env4` | `NH_env4`, `NH_G_env4` |
 | 5 | `H_env5`, `H_env5_{low,medium,high}` | `NH_env5`, `NH_env5_{low,medium,high}` |
 
 `--scenarios` accepts any name above, the other YAMLs of `environments/benchmark/cenario*/`
@@ -183,7 +183,7 @@ for every scenario of the run.
 | Arrival time / completion time | Mean over the robots / slowest robot. A robot that does not arrive counts with the horizon (`max_steps * step_time`). |
 | Distance, speed | Path length until arrival, and path length divided by the active time. |
 | Minimum clearance | Smallest shape-to-shape distance of the whole episode (0 = contact). |
-| Freeze | Time below `velocity_epsilon` while away from the goal. An episode has a freeze incident if one robot stays frozen for longer than `deadlock_time`. |
+| Freeze | Time below `velocity_epsilon` while away from the goal. An episode has a freeze incident (FI) if one robot stays frozen for longer than `deadlock_time`. **It is not a deadlock rate**: it also counts robots that stopped after colliding and robots that waited and arrived ([why](../../docs/hypotheses.md#threats-to-validity)). |
 | Kinematic violation (VC) | Fraction of decisions, up to arrival, whose command is outside `[vel_min, vel_max]` (or above the acceleration limit, if configured), before any clipping. |
 | Decision time | Wall time of one `act()` call for the whole team: median and 95th percentile. The simulation of the LiDAR (`hybridrl`, `heterca`) is not included. |
 
@@ -216,7 +216,7 @@ which are built on ORCA, are not affected.
 | Neighbor distance | 15 m | 3 m | 2.5 m | 2.5 m |
 | Maximum number of neighbors | 10 | 10 | 15 | 14 |
 | Horizon, agents | 5 s (10 s in `Circle.cc`) | 1 s | 2.5 s | 1 s |
-| Horizon, static obstacles | 5 s (10 s in `Circle.cc`) | 1 s | 2.5 s | 3 s |
+| Horizon, static obstacles | 5 s (10 s in `Circle.cc`) | 1 s | 2.5 s | 1.5 s |
 | Angular bias `b0` | none | 0.10 rad | none | 0.15 rad |
 | Angular noise | none | 0.02 rad | none | 0.02 rad |
 
@@ -234,6 +234,9 @@ which are built on ORCA, are not affected.
   at 14. With r = 0.2 m and v = 1.5 m/s, 1 s gives 7.5, inside that range, while the literal
   5 s would give 37.5. The same holds for ORCA's neighbor distance: 7.5 and 10 radii in the
   examples, 15 here, and 75 with the literal 15 m.
+- **Horizon of the static obstacles of AVOCADO.** It is the only value chosen in all the scenarios (24 at the time),
+  for `avocado` and `ddavocado` together, with episode seeds other than the ones of the benchmark
+  ([measurements](../../conf/README.md#horizon-of-the-static-obstacles)).
 - The sensing range of AVOCADO (2.5 m, the limited sensing of its paper), its adaptation
   (`const_alpha = 100`), and its opinion parameters (Table I) are **not** changed.
 

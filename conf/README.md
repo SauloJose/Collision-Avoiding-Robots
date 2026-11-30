@@ -2,7 +2,8 @@
 
 Every parameter each method runs with in the benchmark (the defaults), next to the value the
 authors use, when they publish one. The code and the YAMLs of [`conf/methods/`](./methods/README.md)
-are the source of these values; this file only documents them, and
+are the source of these values; this file only documents them (the behavior that follows from them is
+explained in [`docs/expected-behavior.md`](../docs/expected-behavior.md)), and
 [How to Change a Value](#how-to-change-a-value) says where each one is. To add a method, see
 [`conf/methods/README.md`](./methods/README.md#add-a-method).
 
@@ -11,7 +12,7 @@ The last column of the tables tells where the benchmark value comes from:
 | Status | Meaning |
 |---|---|
 | same | The authors' value. |
-| calibrated | Replaced by a value calibrated in the circular scenarios. Only ORCA, AVOCADO, and DD-AVOCADO have these. |
+| calibrated | Replaced by a value calibrated in the circular scenarios (`time_horizon_obst` of AVOCADO and DD-AVOCADO, in all the scenarios). Only ORCA, AVOCADO, and DD-AVOCADO have these. |
 | adapted | The authors' value, converted to the robot or the simulator of the benchmark. |
 | ours | The authors give no value, or the benchmark requires a choice. |
 
@@ -36,7 +37,7 @@ line (`python -m src.bench.benchmark`).
 | Setting | Value | Where |
 |---|---|---|
 | Time step | 0.1 s | YAMLs |
-| Circular robots | radius 0.2 m (0.3 m in scenario 4) | YAMLs |
+| Circular robots | radius 0.2 m | YAMLs |
 | Rectangular robots | 0.65 m by 0.4 m; the geometric planners see the bounding disc (0.38 m) | YAMLs |
 | Speed limits of omnidirectional robots | 1.5 m/s in each axis | YAMLs |
 | Speed limits of differential robots | `v` in [0, 1.5] m/s, `w` in [-1.5, 1.5] rad/s | YAMLs |
@@ -124,7 +125,7 @@ neighbor distance follow the [scale](#scale-of-the-horizons) of the robots.
 | `neighbor_dist` (sensing range) | 2.5 m (paper and code) | 2.5 m | same |
 | `max_neighbors` | 15 (code) | 14 | calibrated |
 | `time_horizon` | 2.5 s (code) | 1 s | calibrated |
-| `time_horizon_obst` | 2.5 s (code) | 3 s | calibrated |
+| `time_horizon_obst` | 2.5 s (code) | 1.5 s ([why](#horizon-of-the-static-obstacles)) | calibrated |
 | `base_bias` (angular bias) | none | 0.15 rad | calibrated |
 | `noise_scale` (angular noise) | none | 0.02 rad, uniform, seeded by the episode | calibrated |
 | `max_noise` (velocity noise) | 5e-4 (default of `actors.py`), 1e-4 (`experiments.py`) | 5e-4 | same |
@@ -203,7 +204,7 @@ deviation to `error_max` and makes room for it:
 | `neighbor_dist` | not given (AVOCADO: 2.5 m) | 2.5 m | same (AVOCADO) |
 | `max_neighbors` | not given (AVOCADO: 15) | 14 | calibrated |
 | `time_horizon` | not given (AVOCADO: 2.5 s) | 1 s | calibrated |
-| `time_horizon_obst` | not given (AVOCADO: 2.5 s) | 3 s | calibrated |
+| `time_horizon_obst` | not given (AVOCADO: 2.5 s) | 1.5 s ([why](#horizon-of-the-static-obstacles)) | calibrated |
 | `base_bias` (angular bias) | none | 0.15 rad | calibrated |
 | `noise_scale` (angular noise) | none | 0.02 rad, uniform, seeded by the episode | calibrated |
 | `max_noise` | not given | 5e-4 | same (AVOCADO) |
@@ -506,7 +507,7 @@ claim of the authors.
 | **RVO** | **benchmark** | 0.2 | 1.5 | no horizon | no horizon | **75** |
 | **VO** | **benchmark** | 0.2 | 1.5 | 5 | **37.5** | unlimited |
 
-With r = 0.2 m (every scenario but the 4th) and v = 1.5 m/s, one second corresponds to 7.5 radii, inside the range of the
+With r = 0.2 m and v = 1.5 m/s, one second corresponds to 7.5 radii, inside the range of the
 published values (2.5 to 14). This is the argument for the calibrated horizons of ORCA, AVOCADO,
 and DD-AVOCADO.
 
@@ -523,16 +524,54 @@ one considers the 10 nearest.
 
 ## Measured Effect of the Choices
 
-All the numbers of this section were measured on 2026-11-29 with the 24 default scenarios of
-each method, 5 episodes per scenario, and the [common settings](#common-settings). They are
-the mean individual success / the mean episode success, in %. With 5 episodes, differences of
-one or two points are within chance.
+The numbers of this section were measured with the 24 default scenarios of each method, 5 episodes
+per scenario (unless noted), and the [common settings](#common-settings). They are the mean
+individual success / the mean episode success, in %. With 5 episodes, differences of one or two
+points are within chance.
 
-With the default values:
+**Two sets of conditions.** On 2026-11-30 scenario 4 received the dimensions of its authors (before: an
+arena of 12 m, a door of 2.4 m, and robots of 0.3 m), and `time_horizon_obst` of AVOCADO and DD-AVOCADO
+went from 3 s to 1.5 s. The first table and the horizon of the static obstacles were measured after
+that. On the same day scenario 2 became a closed cross (corridors of 22 m by 5 m, two of the four moving obstacles ignoring the
+robots), and `H_G_env4` and `NH_G_env4` entered the list: the first table has both, and the horizon of the static obstacles does
+not. **All the other tables, here and in [Expected Failures](#expected-failures), are of 2026-11-29**:
+they compare choices under equal conditions, but are not comparable with the first table.
+
+With the default values (2026-11-30, 25 scenarios, 5 to 100 episodes per scenario,
+[details](../docs/expected-behavior.md#conditions-of-the-numbers)):
 
 | VO | RVO | ORCA | AVOCADO | S-ORCA | NH-ORCA | DD-AVOCADO | DWA | Heter-CA | RL-RVO | HPSTN | Hybrid-RL |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| 92.6 / 79.2 | 89.4 / 75.8 | 96.8 / 90.8 | 93.9 / 83.3 | 92.5 / 79.2 | 94.0 / 82.5 | 92.5 / 89.2 | 9.9 / 0.0 | 50.0 / 2.5 | 86.9 / 43.3 | 97.0 / 83.3 | 90.3 / 64.2 |
+| 92.4 / 76.4 | 81.1 / 66.4 | 97.0 / 89.6 | 97.8 / 93.4 | 90.9 / 74.6 | 93.0 / 80.8 | 91.7 / 81.2 | 9.9 / 0.0 | 49.4 / 4.8 | 83.9 / 44.8 | 91.1 / 77.6 | 90.3 / 65.3 |
+
+### Horizon of the Static Obstacles
+
+`time_horizon_obst` of AVOCADO and DD-AVOCADO, which share the table. The value was chosen with the base
+seed 1000 and confirmed with the base seed 0 (the one of the benchmark) and 10 episodes per scenario, in
+the 24 scenarios:
+
+| Value | AVOCADO, seed 1000 | AVOCADO, seed 0 | DD-AVOCADO, seed 1000 | DD-AVOCADO, seed 0 |
+|---|---|---|---|---|
+| 1 s | 97.3 / 90.0 | | 92.2 / 73.3 | |
+| 1.25 s | 98.7 / 95.8 | 98.0 / 93.3 | 93.9 / 83.3 | 93.1 / 84.6 |
+| **1.5 s (benchmark)** | **97.9 / 94.2** | **97.7 / 93.8** | **94.0 / 83.3** | **93.5 / 84.6** |
+| 1.75 s | 92.5 / 81.7 | | 94.5 / 81.7 | |
+| 2 s | 89.7 / 74.2 | 91.0 / 80.0 | 93.7 / 83.3 | 91.8 / 77.9 |
+| 2.5 s (authors of AVOCADO) | 91.4 / 84.2 | | 93.7 / 81.7 | |
+| 3 s (until 2026-11-29) | 93.6 / 80.0 | 93.6 / 81.7 | 93.9 / 87.5 | 93.3 / 89.6 |
+
+- AVOCADO is good from 1 to 1.5 s and loses from 1.75 s on, mostly in the noisy scenarios and in
+  `H_R14_env0`. DD-AVOCADO hardly changes its individual success, and loses episodes below 1.25 s.
+- Narrow passage of AVOCADO (`H_env4`, 30 episodes): 100 / 100 from 1 to 2.5 s, and 93.7 / 40.0 with 3 s.
+- Narrow passage of DD-AVOCADO (`NH_env4`): 65.0 / 0.0 with 1.25 s and 82.3 / 30.0 with 1.5 s (30
+  episodes), which decided between the two. With 100 episodes and the seeds of the benchmark: 77.7 / 11.0
+  with 1.5 s, 82.9 / 25.0 with 2 s, and 61.1 / 5.0 with 3 s. The episode success of this scenario varies a
+  lot between samples: the library draws noise without a seed.
+- The cost is paid by DD-AVOCADO: its episode success falls from 89.6 to 84.6, and in the three noisy
+  scenarios from 100 to 83 (seed 0). All the loss of those three is in `_low` (94 / 50), without collisions;
+  `_medium` and `_high` stay at 100 / 100. The individual success is the same within chance.
+
+### Choices of Each Method
 
 Calibration of ORCA and AVOCADO, adding one group at a time to the authors' values:
 
@@ -677,13 +716,13 @@ more than 2 s at some moment, as in 86% of the episodes (65% with only the PID n
 
 The worst scenarios are `NH_R8_env0` and `NH_env4` (60% of the robots arrive in both, and all of them in
 no episode). In `NH_R8_env0` the robots collide with each other (1.4 times per episode), which does not
-happen without the PID in open space (95% arrive). In `NH_env4`, where every robot has a radius of
-0.3 m instead of 0.2 m, what helps are the safe policy and the PID in open space together: 60% arrive,
+happen without the PID in open space (95% arrive). In the former `NH_env4`, where every robot had a
+radius of 0.3 m instead of 0.2 m, what helps are the safe policy and the PID in open space together: 60% arrive,
 against 26% with only the first, 6% with only the second, and 10% with neither.
 
-**Deadlocks of DD-AVOCADO.** In the 24 scenarios it has **no collision at all**, not even with
-communication noise: the slack `2 error_max` (0.2 m) is twice the noise of `_high`. What fails is the
-arrival, by deadlock: 31% of the episodes have a robot stopped for more than 2 s. With the authors'
+**Deadlocks of DD-AVOCADO.** In the 24 scenarios (5 episodes each) it has **no collision at all**, not even
+with communication noise (in 100 episodes of `_high` there are 0.03 per episode): the slack `2 error_max` (0.2 m) is twice the noise of `_high`
+([measured below](#why-dd-avocado-resists-the-noise-and-avocado-does-not)). What fails is the arrival, by deadlock: 31% of the episodes have a robot stopped for more than 2 s. With the authors'
 values they are 58%, and 86% of the ones without obstacles.
 
 | | All | Without obstacles | Scattered obstacles | Corridors and walls | Noise (scenario 5) |
@@ -730,10 +769,43 @@ which their enlarged discs (1.1 r + E) touch.
 
 **Communication noise.** The radius factor 1.1 enlarges each robot by 0.02 m, less than the
 noise of `_medium` (0.05 m) and `_high` (0.10 m), so the planners that rely on the communicated
-positions collide: in the three noisy scenarios, ORCA has 81.3 / 60.0 and AVOCADO 63.3 / 20.0.
+positions collide: in the three noisy scenarios, ORCA has 81.3 / 60.0 and AVOCADO 88.0 / 66.7 (63.3 /
+20.0 with the former `time_horizon_obst` of 3 s).
 With a margin of 0.1 m in place of the factor, the authors' values of ORCA reach 100 / 100 in
 those scenarios, but S-ORCA and NH-ORCA get worse in the mean of the 24 scenarios (68.8 / 41.7
 and 85.3 / 74.2, instead of 92.5 / 79.2 and 94.0 / 82.5). The benchmark keeps the factor.
+
+### Why DD-AVOCADO resists the noise and AVOCADO does not
+
+The main cause is the margin. DD-AVOCADO enlarges every agent by `error_max` (0.1 m) to make room for
+the tracking error, and that room also absorbs the error of the communicated positions. Measured on
+2026-11-30 with 20 episodes per scenario and `time_horizon_obst` of 3 s
+(individual / episode success, in %):
+
+| | No noise (`env5`) | `_medium` (0.05 m) | `_high` (0.10 m) |
+|---|---|---|---|
+| AVOCADO | 92.0 / 80.0 | 64.5 / 10.0 | 41.0 / 5.0 |
+| AVOCADO, every radius enlarged by 0.1 m more | 99.0 / 90.0 | 99.5 / 95.0 | 100 / 100 |
+| DD-AVOCADO | 98.5 / 95.0 | 100 / 100 | 99.0 / 95.0 |
+| DD-AVOCADO, without the enlargement of the radii | 88.5 / 55.0 | 55.0 / 5.0 | 34.5 / 0.0 |
+| DD-AVOCADO, without the rectangle `P_AHV` | 100 / 100 | 98.5 / 90.0 | 95.5 / 80.0 |
+| ORCA | 100 / 100 | 86.0 / 55.0 | 64.0 / 15.0 |
+| ORCA, every radius enlarged by 0.1 m more | 100 / 100 | 100 / 100 | 99.0 / 90.0 |
+
+Without the enlargement DD-AVOCADO is as fragile as AVOCADO, and with it AVOCADO and ORCA are as robust as
+DD-AVOCADO. The margin was not designed for this: it is a side effect of the treatment of the kinematics.
+The rectangle `P_AHV` helps less, in the highest noise. The adaptation makes no difference in AVOCADO
+(`const_alpha = 0.5`: 90.5 / 70.0, 65.0 / 10.0, and 39.0 / 5.0); in DD-AVOCADO it was not isolated.
+
+### Narrow passage (scenario 4)
+
+The dimensions are the ones of the code of HPSTN. The geometric planners aim straight at the goal and none
+of the methods plans a path, so a robot pushed away from the door goes on against the wall and stays there.
+In 10 episodes of the new scenario (with `time_horizon_obst` of 3 s), of the robots that neither arrived nor
+collided, the ones stopped against the wall were all of NH-ORCA (17), AVOCADO (6), and ORCA (4), and 35 of
+the 41 of S-ORCA. The ones of DD-AVOCADO were mostly in the door (36 of 46).
+
+### Other limitations
 
 **S-ORCA outside its kinematic model.** The paper assumes wheels that turn backward. The
 robots of the benchmark do not reverse and turn at most at 1.5 rad/s, so S-ORCA is the only

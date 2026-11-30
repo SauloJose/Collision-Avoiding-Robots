@@ -13,7 +13,7 @@ robot:
     goal: [11.0, 7.0, 0.0]
     vel_max: [1.5, 1.5]
     vel_min: [0, -1.5]
-    color: 'g'
+    color: 'b'
     plot: {show_goal: true, show_arrow: true, goal_color: 'y', show_text: true, show_goal_text: true}
 
   - kinematics: {name: diff}
@@ -23,7 +23,7 @@ robot:
     goal: [11.0, 6.0, 0.0]
     vel_max: [1.5, 1.5]
     vel_min: [0, -1.5]
-    color: 'g'
+    color: 'b'
     plot: {show_goal: true, show_arrow: true, goal_color: 'y', show_text: true, show_goal_text: true}
 
   - kinematics: {name: diff}
@@ -33,7 +33,7 @@ robot:
     goal: [11.0, 5.0, 0.0]
     vel_max: [1.5, 1.5]
     vel_min: [0, -1.5]
-    color: 'g'
+    color: 'b'
     plot: {show_goal: true, show_arrow: true, goal_color: 'y', show_text: true, show_goal_text: true}
 
   - kinematics: {name: diff}
@@ -43,7 +43,7 @@ robot:
     goal: [5.0, 0.8, -1.57]
     vel_max: [1.5, 1.5]
     vel_min: [0, -1.5]
-    color: 'g'
+    color: 'b'
     plot: {show_goal: true, show_arrow: true, goal_color: 'y', show_text: true, show_goal_text: true}
 
   - kinematics: {name: diff}
@@ -53,7 +53,7 @@ robot:
     goal: [6.0, 0.8, -1.57]
     vel_max: [1.5, 1.5]
     vel_min: [0, -1.5]
-    color: 'g'
+    color: 'b'
     plot: {show_goal: true, show_arrow: true, goal_color: 'y', show_text: true, show_goal_text: true}
 
   - kinematics: {name: diff}
@@ -63,5 +63,5 @@ robot:
     goal: [7.0, 0.8, -1.57]
     vel_max: [1.5, 1.5]
     vel_min: [0, -1.5]
-    color: 'g'
+    color: 'b'
     plot: {show_goal: true, show_arrow: true, goal_color: 'y', show_text: true, show_goal_text: true}

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from contextlib import redirect_stderr
+import io
 from pathlib import Path
 import tempfile
 from types import SimpleNamespace
@@ -18,12 +20,14 @@ from src.bench.benchmark import (
     BenchmarkRunner,
     BenchmarkSummary,
     _command_kinematics,
+    _scenario_first_seed,
     default_scenarios_for_method,
     format_summary_table,
     resolve_scenario,
 )
 from src.bench import check_methods, methods
 from src.bench.controllers import create_controller, planner_parameters
+from src.bench.eta import ScenarioLoad, TimeEstimator, format_duration, team_size
 from src.bench.methods import all_methods, available_methods, get_method
 from src.bench.metrics import MetricCollector
 from src.bench.perception import PerceptionConfig, PerceptionNoise
@@ -217,7 +221,7 @@ class AdapterTests(unittest.TestCase):
                 if method in ("avocado", "ddavocado"):  # literal values, not read from the YAML
                     self.assertEqual(
                         (planner.max_neighbors, planner.time_horizon, planner.time_horizon_obst),
-                        (14, 1.0, 3.0),
+                        (14, 1.0, 1.5),
                     )
                     self.assertEqual((planner.base_bias, planner.noise_scale), (0.15, 0.02))
                     self.assertEqual((planner.neighbor_dist, planner.max_noise), (2.5, 5e-4))
@@ -324,7 +328,7 @@ class ScenarioTests(unittest.TestCase):
     def test_default_scenarios_follow_method_kinematics(self) -> None:
         for method in available_methods():
             scenarios = default_scenarios_for_method(method)
-            self.assertEqual(len(scenarios), 24)
+            self.assertEqual(len(scenarios), 25)
             self.assertTrue(set(MIXED_SCENARIOS) <= set(scenarios))
             for scenario in set(scenarios) - set(MIXED_SCENARIOS):
                 robots = yaml.safe_load(
@@ -336,6 +340,36 @@ class ScenarioTests(unittest.TestCase):
         self.assertEqual(
             BenchmarkConfig(method="orca", scenarios=("H_env3",)).scenarios, ("H_env3",)
         )
+
+    def test_mixed_geometry_of_scenario_4_only_changes_the_shapes(self) -> None:
+        def load(name: str) -> dict:
+            return yaml.safe_load(resolve_scenario(name).read_text(encoding="utf-8-sig"))
+
+        for kind in ("H", "NH"):
+            plain, mixed = load(f"{kind}_env4"), load(f"{kind}_G_env4")
+            self.assertEqual(plain["obstacle"], mixed["obstacle"])
+            self.assertEqual(plain["world"], mixed["world"])
+            shapes = [robot.pop("shape")["name"] for robot in mixed["robot"]]
+            self.assertEqual({robot.pop("shape")["name"] for robot in plain["robot"]}, {"circle"})
+            self.assertEqual(sorted(shapes), ["circle"] * 5 + ["rectangle"] * 5)
+            self.assertEqual(plain["robot"], mixed["robot"])
+            # Paired: the same seeds, so the same displacement of the starts.
+            self.assertEqual(
+                _scenario_first_seed(0, f"{kind}_env4"), _scenario_first_seed(0, f"{kind}_G_env4")
+            )
+            # Who exchanges places with whom: always a circle and a rectangle.
+            at = {tuple(r["state"][:2]): s for r, s in zip(mixed["robot"], shapes)}
+            for robot, shape in zip(mixed["robot"], shapes):
+                self.assertNotEqual(at[tuple(robot["goal"][:2])], shape)
+
+    def test_moving_obstacles_of_scenario_2(self) -> None:
+        for name in ("H_env2", "NH_env2"):
+            world = yaml.safe_load(resolve_scenario(name).read_text(encoding="utf-8-sig"))
+            moving = [o for o in world["obstacle"] if "behavior" in o]
+            self.assertEqual([o["number"] for o in moving], [2, 2])
+            self.assertEqual(
+                [o["behavior"].get("target_roles", "all") for o in moving], ["all", "obstacle"]
+            )
 
     def test_converter_is_used_only_in_mixed_scenarios(self) -> None:
         for scenario in (*MIXED_SCENARIOS, "env6"):
@@ -355,6 +389,8 @@ class ScenarioTests(unittest.TestCase):
                 for index, robot in enumerate(robots):
                     self.assertEqual(robot["name"], f"r{index}")
                     diff = robot["kinematics"]["name"] == "diff"
+                    # Green: holonomic (omni). Blue: non-holonomic (diff).
+                    self.assertEqual(robot["color"], "b" if diff else "g")
                     self.assertEqual(robot["vel_max"], [1.5, 1.5])
                     self.assertEqual(robot["vel_min"], [0, -1.5] if diff else [-1.5, -1.5])
                 sizes = [
@@ -422,7 +458,7 @@ class RegistrationTests(unittest.TestCase):
         self.assertEqual(summary.config["planner_parameters"], {"t_h": 2.5})
         self.assertEqual(summary.config["planner_calibration"], {"d_max": 4.0})
         self.assertIn("Method: NEW", format_summary_table(summary))
-        self.assertEqual(len(default_scenarios_for_method("new")), 24)
+        self.assertEqual(len(default_scenarios_for_method("new")), 25)
         with self.assertRaisesRegex(ValueError, "always runs on the CPU"):
             BenchmarkConfig(method="new", device="cuda")
         env = make_env("H_env3")
@@ -615,6 +651,90 @@ class RunnerTests(unittest.TestCase):
         self.assertIn("H_env2", table)
         self.assertIn("5.00 ± 1.41", table)
         self.assertIn("75.0", table)
+
+
+class RemainingTimeTests(unittest.TestCase):
+    def estimator(self, *loads, episodes=2, max_steps=100) -> TimeEstimator:
+        return TimeEstimator([ScenarioLoad(*load) for load in loads], episodes, max_steps)
+
+    def test_unknown_before_the_first_episode(self) -> None:
+        self.assertIsNone(self.estimator((10,)).remaining())
+
+    def test_costs_of_the_whole_team_scale_with_the_robots(self) -> None:
+        estimator = self.estimator((5,), (10,))
+        estimator.add(0, steps=50, setup=1.0, reading=0.02, inference=0.03)
+        expected, maximum = estimator.remaining()
+        # 1 episode of 50 steps at 0.05 s, and 2 of twice as many robots at 0.10 s. Their steps are
+        # the mean of the scenario that is known (50) and of one that takes max_steps (100).
+        self.assertAlmostEqual(expected, (1 + 50 * 0.05) + 2 * (1 + 75 * 0.10))
+        self.assertAlmostEqual(maximum, (1 + 100 * 0.05) + 2 * (1 + 100 * 0.10))
+
+    def test_maximum_takes_the_slowest_reading_and_the_slowest_inference(self) -> None:
+        estimator = self.estimator((5,), episodes=3)
+        estimator.add(0, steps=40, setup=1.0, reading=0.02, inference=0.06)
+        estimator.add(0, steps=60, setup=3.0, reading=0.04, inference=0.02)
+        expected, maximum = estimator.remaining()
+        self.assertAlmostEqual(expected, 2.0 + 50 * (0.03 + 0.04))
+        self.assertAlmostEqual(maximum, 3.0 + 100 * (0.04 + 0.06))
+
+    def test_lidars_are_expected_before_their_scenarios_begin(self) -> None:
+        estimator = self.estimator((10, 0.0), (10, 1.8), episodes=1)
+        estimator.add(0, steps=50, setup=0.0, reading=0.02, inference=0.03)
+        self.assertAlmostEqual(estimator.remaining()[0], 75 * (0.05 + 1.8))
+        # And they are not charged to the scenarios that have none.
+        estimator = self.estimator((10, 1.8), (10, 0.0), episodes=1)
+        estimator.add(0, steps=50, setup=0.0, reading=1.82, inference=0.03)
+        self.assertAlmostEqual(estimator.remaining()[0], 75 * 0.05)
+
+    def test_nothing_is_left_at_the_end(self) -> None:
+        estimator = self.estimator((5,), episodes=1)
+        estimator.add(0, steps=50, setup=1.0, reading=0.02, inference=0.03)
+        self.assertEqual(estimator.remaining(), (0.0, 0.0))
+
+    def test_durations(self) -> None:
+        for seconds, text in ((0, "0s"), (59.4, "59s"), (59.6, "1m 00s"), (845, "14m 05s"), (7620, "2h 07m")):
+            self.assertEqual(format_duration(seconds), text)
+
+    def test_size_of_the_teams(self) -> None:
+        for scenario in ("H_R6_env0", "NH_env4", "H_env5_low", "env6"):
+            env = make_env(scenario)
+            beams = sum(s.number for robot in env.sim.robot_list for s in robot.sensors)
+            self.assertEqual(
+                team_size(resolve_scenario(scenario)), (len(env.sim.robot_list), beams), scenario
+            )
+            env.close()
+
+    def test_run_shows_the_remaining_time(self) -> None:
+        shown = io.StringIO()
+        with tempfile.TemporaryDirectory() as folder, redirect_stderr(shown):
+            BenchmarkRunner(
+                BenchmarkConfig(
+                    method="orca", scenarios=("H_env3",), episodes=2, max_steps=10,
+                    output_path=Path(folder) / "results.json",
+                )
+            ).run()  # fmt: skip
+        self.assertIn("ETA --", shown.getvalue())
+        self.assertRegex(shown.getvalue(), r"1/2.*ETA \d+s \(max \d+s\)")
+        self.assertIn("ETA 0s (max 0s)", shown.getvalue())
+
+    def test_timing_the_lidars_does_not_change_the_results(self) -> None:
+        # Heter-CA draws the noise of its LiDAR from the generator of IR-Sim.
+        def run() -> list:
+            with tempfile.TemporaryDirectory() as folder, redirect_stderr(io.StringIO()):
+                config = BenchmarkConfig(
+                    method="heterca", scenarios=("NH_env5_low",), episodes=1, max_steps=15,
+                    output_path=Path(folder) / "results.json",
+                )  # fmt: skip
+                data = BenchmarkRunner(config).run().scenarios["NH_env5_low"]
+            robots = data["episode_results"][0]["robots"]
+            return [(r["distance_travelled"], r["min_clearance"]) for r in robots]
+
+        timed = run()
+        with mock.patch.object(
+            BenchmarkRunner, "_time_estimator",
+            lambda self, scenarios: TimeEstimator([ScenarioLoad(10)], 1, 15),
+        ):  # fmt: skip
+            self.assertEqual(run(), timed)
 
 
 class MetricTests(unittest.TestCase):

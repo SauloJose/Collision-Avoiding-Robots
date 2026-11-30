@@ -65,6 +65,7 @@ The nine geometric planners share one adapter: `src/scene.py` reads the IR-Sim w
 │   │   ├── check_methods.py # lists the registered methods and tests each one
 │   │   ├── controllers.py   # runs a planner or a policy in the benchmark
 │   │   ├── metrics.py       # per-episode and aggregate navigation/safety metrics
+│   │   ├── eta.py           # remaining time of a run
 │   │   ├── perception.py    # inter-agent position/velocity noise model
 │   │   └── labels.py        # robot and goal labels in the benchmark scenarios
 │   └── nn/
@@ -98,7 +99,7 @@ The nine geometric planners share one adapter: `src/scene.py` reads the IR-Sim w
 │   └── gerador_yaml.py
 ├── extras/                  # third-party sources (AVOCADO, Hybrid-RL)
 ├── results/cenarios/        # rendered image of each benchmark scenario
-├── docs/
+├── docs/                    # expected behavior, hypotheses, results, heterogeneity and noise
 └── output_dir/              # benchmark results (not versioned)
 ```
 
@@ -221,7 +222,7 @@ Each scenario is a YAML in `environments/benchmark/cenario<N>/`, and its name is
 
 | Command | Scenarios executed |
 | --- | --- |
-| `--method <m>` | The 24 default scenarios of the method's type (environments 0 to 5) |
+| `--method <m>` | The 25 default scenarios of the method's type (environments 0 to 5) |
 | `--environment N [N ...]` | Only the scenarios of environment N, already filtered for the method's type |
 | `--scenarios name ...` | Exactly the listed names or YAML paths, **without** checking the type of the method |
 

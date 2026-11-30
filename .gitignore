@@ -7,6 +7,7 @@ output_dir/
 .pytest_cache/
 .claude/
 .results/
+.docs/analysis
 
 # Python caches and compiled files
 __pycache__/

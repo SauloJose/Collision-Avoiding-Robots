@@ -1,8 +1,9 @@
-# "Door/corridor" scenario: 10 robots (r = 0.3 m) switching sides through a 2.4 m opening
-# 12 x 12 m arena (from 1 to 13 in x and y) inside a 14 x 14 m world, proportional to the image.
+# Narrow passage of HPSTN (Zhou et al.), with the dimensions of the code of its authors
+# (extras/HPSTN/env/worlds/world.yaml, robot_init_mode 4): 10 robots (r = 0.2 m) switch sides
+# through a 2 m door, in a 10 x 10 m arena (from 1 to 11 in x and y) inside a 12 x 12 m world.
 world:
-  width: 14
-  height: 14
+  width: 12
+  height: 12
   offset: [0, 0]
   step_time: 0.1
   control_mode: manual
@@ -10,12 +11,12 @@ world:
 robot:
   - kinematics: {name: diff}
     name: r0
-    shape: {name: circle, radius: 0.3}
-    state: [11, 13.0, -1.5708]
-    goal: [3, 1.0, -1.5708]
+    shape: {name: circle, radius: 0.2}
+    state: [9.3333, 11.0, -1.5708]
+    goal: [2.6667, 1.0, -1.5708]
     vel_max: [1.5, 1.5]
     vel_min: [0, -1.5]
-    color: 'tab:blue'
+    color: 'b'
     sensors:
       - name: lidar2d
         range_min: 0.0
@@ -37,12 +38,12 @@ robot:
 
   - kinematics: {name: diff}
     name: r1
-    shape: {name: circle, radius: 0.3}
-    state: [9, 13.0, -1.5708]
-    goal: [5, 1.0, -1.5708]
+    shape: {name: circle, radius: 0.2}
+    state: [7.6667, 11.0, -1.5708]
+    goal: [4.3333, 1.0, -1.5708]
     vel_max: [1.5, 1.5]
     vel_min: [0, -1.5]
-    color: 'tab:orange'
+    color: 'b'
     sensors:
       - name: lidar2d
         range_min: 0.0
@@ -64,12 +65,12 @@ robot:
 
   - kinematics: {name: diff}
     name: r2
-    shape: {name: circle, radius: 0.3}
-    state: [7, 13.0, -1.5708]
-    goal: [7, 1.0, -1.5708]
+    shape: {name: circle, radius: 0.2}
+    state: [6.0, 11.0, -1.5708]
+    goal: [6.0, 1.0, -1.5708]
     vel_max: [1.5, 1.5]
     vel_min: [0, -1.5]
-    color: 'tab:green'
+    color: 'b'
     sensors:
       - name: lidar2d
         range_min: 0.0
@@ -91,12 +92,12 @@ robot:
 
   - kinematics: {name: diff}
     name: r3
-    shape: {name: circle, radius: 0.3}
-    state: [5, 13.0, -1.5708]
-    goal: [9, 1.0, -1.5708]
+    shape: {name: circle, radius: 0.2}
+    state: [4.3333, 11.0, -1.5708]
+    goal: [7.6667, 1.0, -1.5708]
     vel_max: [1.5, 1.5]
     vel_min: [0, -1.5]
-    color: 'tab:red'
+    color: 'b'
     sensors:
       - name: lidar2d
         range_min: 0.0
@@ -118,12 +119,12 @@ robot:
 
   - kinematics: {name: diff}
     name: r4
-    shape: {name: circle, radius: 0.3}
-    state: [3, 13.0, -1.5708]
-    goal: [11, 1.0, -1.5708]
+    shape: {name: circle, radius: 0.2}
+    state: [2.6667, 11.0, -1.5708]
+    goal: [9.3333, 1.0, -1.5708]
     vel_max: [1.5, 1.5]
     vel_min: [0, -1.5]
-    color: 'tab:purple'
+    color: 'b'
     sensors:
       - name: lidar2d
         range_min: 0.0
@@ -145,12 +146,12 @@ robot:
 
   - kinematics: {name: diff}
     name: r5
-    shape: {name: circle, radius: 0.3}
-    state: [3, 1.0, 1.5708]
-    goal: [11, 13.0, 1.5708]
+    shape: {name: circle, radius: 0.2}
+    state: [2.6667, 1.0, 1.5708]
+    goal: [9.3333, 11.0, 1.5708]
     vel_max: [1.5, 1.5]
     vel_min: [0, -1.5]
-    color: 'tab:brown'
+    color: 'b'
     sensors:
       - name: lidar2d
         range_min: 0.0
@@ -172,12 +173,12 @@ robot:
 
   - kinematics: {name: diff}
     name: r6
-    shape: {name: circle, radius: 0.3}
-    state: [5, 1.0, 1.5708]
-    goal: [9, 13.0, 1.5708]
+    shape: {name: circle, radius: 0.2}
+    state: [4.3333, 1.0, 1.5708]
+    goal: [7.6667, 11.0, 1.5708]
     vel_max: [1.5, 1.5]
     vel_min: [0, -1.5]
-    color: 'tab:pink'
+    color: 'b'
     sensors:
       - name: lidar2d
         range_min: 0.0
@@ -199,12 +200,12 @@ robot:
 
   - kinematics: {name: diff}
     name: r7
-    shape: {name: circle, radius: 0.3}
-    state: [7, 1.0, 1.5708]
-    goal: [7, 13.0, 1.5708]
+    shape: {name: circle, radius: 0.2}
+    state: [6.0, 1.0, 1.5708]
+    goal: [6.0, 11.0, 1.5708]
     vel_max: [1.5, 1.5]
     vel_min: [0, -1.5]
-    color: 'tab:gray'
+    color: 'b'
     sensors:
       - name: lidar2d
         range_min: 0.0
@@ -226,12 +227,12 @@ robot:
 
   - kinematics: {name: diff}
     name: r8
-    shape: {name: circle, radius: 0.3}
-    state: [9, 1.0, 1.5708]
-    goal: [5, 13.0, 1.5708]
+    shape: {name: circle, radius: 0.2}
+    state: [7.6667, 1.0, 1.5708]
+    goal: [4.3333, 11.0, 1.5708]
     vel_max: [1.5, 1.5]
     vel_min: [0, -1.5]
-    color: 'tab:olive'
+    color: 'b'
     sensors:
       - name: lidar2d
         range_min: 0.0
@@ -253,12 +254,12 @@ robot:
 
   - kinematics: {name: diff}
     name: r9
-    shape: {name: circle, radius: 0.3}
-    state: [11, 1.0, 1.5708]
-    goal: [3, 13.0, 1.5708]
+    shape: {name: circle, radius: 0.2}
+    state: [9.3333, 1.0, 1.5708]
+    goal: [2.6667, 11.0, 1.5708]
     vel_max: [1.5, 1.5]
     vel_min: [0, -1.5]
-    color: 'tab:cyan'
+    color: 'b'
     sensors:
       - name: lidar2d
         range_min: 0.0
@@ -282,24 +283,24 @@ obstacle:
   - kinematics: {name: static}
     shape:
       name: polygon
-      vertices: [[-0.04, -6.0], [0.04, -6.0], [0.04, 6.0], [-0.04, 6.0]]
-    state: [1.0, 7.0, 0.0]
+      vertices: [[-0.04, -5.0], [0.04, -5.0], [0.04, 5.0], [-0.04, 5.0]]
+    state: [1.0, 6.0, 0.0]
     color: 'k'
   - kinematics: {name: static}
     shape:
       name: polygon
-      vertices: [[-0.04, -6.0], [0.04, -6.0], [0.04, 6.0], [-0.04, 6.0]]
-    state: [13.0, 7.0, 0.0]
+      vertices: [[-0.04, -5.0], [0.04, -5.0], [0.04, 5.0], [-0.04, 5.0]]
+    state: [11.0, 6.0, 0.0]
     color: 'k'
   - kinematics: {name: static}
     shape:
       name: polygon
-      vertices: [[-2.4, -0.04], [2.4, -0.04], [2.4, 0.04], [-2.4, 0.04]]
-    state: [3.4, 7.0, 0.0]
+      vertices: [[-2.0, -0.04], [2.0, -0.04], [2.0, 0.04], [-2.0, 0.04]]
+    state: [3.0, 6.0, 0.0]
     color: 'k'
   - kinematics: {name: static}
     shape:
       name: polygon
-      vertices: [[-2.4, -0.04], [2.4, -0.04], [2.4, 0.04], [-2.4, 0.04]]
-    state: [10.6, 7.0, 0.0]
+      vertices: [[-2.0, -0.04], [2.0, -0.04], [2.0, 0.04], [-2.0, 0.04]]
+    state: [9.0, 6.0, 0.0]
     color: 'k'

@@ -24,6 +24,13 @@ if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
 from src.bench.controllers import create_controller, load_policy
+from src.bench.eta import (
+    ScenarioLoad,
+    TimeEstimator,
+    format_duration,
+    sensor_time,
+    team_size,
+)
 from src.bench.methods import (
     DEFAULT_METHOD,
     PolicySetup,
@@ -51,6 +58,7 @@ CLR_CYAN = "\033[96m"
 CLR_GREEN = "\033[92m"
 CLR_YELLOW = "\033[93m"
 CLR_BLUE = "\033[94m"
+CLR_LINE_END = "\033[K"  # erases what is left of the previous line
 
 BENCHMARK_DIR = ROOT_DIR / "environments" / "benchmark"
 
@@ -64,12 +72,14 @@ _NOISE_SUFFIX_RE = re.compile(r"_(?:" + "|".join(NOISE_LEVELS) + r")$")
 # with / without walls);
 # "H_R<n>_env0" / "NH_R<n>_env0" (circular with objects, n robots, only omni / only differential)
 # and "NO_H_R<n>_env0" / "NO_NH_R<n>_env0" (the same, without objects).
+# "H_G_env4" / "NH_G_env4" (scenario 4 with circles and rectangles of the same kinematics).
 # All of them optionally followed by "_low", "_medium", or "_high" (e.g. "NH_env5_high").
 SCENARIO_PATTERN = re.compile(
     r"^(?:"
     r"(?:NO_)?(?:H_|NH_)?env([1-6])"  # group 1: classic envN family
     r"|(?:NO_)?(?:C|COR)_env(1)"  # group 2: scenario 1 (mixed circles / mixed corridor)
     r"|(?:NO_)?(?:H_|NH_)R\d+_env(0)"  # group 3: circular ones of scenario 0
+    r"|(?:H_|NH_)G_env(4)"  # group 4: scenario 4 with mixed geometry
     r")(?:_(?:" + "|".join(NOISE_LEVELS) + r"))?$"
 )
 
@@ -261,9 +271,12 @@ class BenchmarkSummary:
 
 
 class _ProgressBar:
-    def __init__(self, total: int, stream: TextIO, *, width: int = 24) -> None:
+    def __init__(
+        self, total: int, stream: TextIO, estimator: TimeEstimator, *, width: int = 24
+    ) -> None:
         self.total = total
         self.stream = stream
+        self.estimator = estimator
         self.width = width
         self.completed = 0
         self.started = False
@@ -280,11 +293,16 @@ class _ProgressBar:
         ratio = self.completed / self.total
         filled = int(self.width * ratio)
         colored_bar = f"{CLR_GREEN}{'=' * filled}{CLR_RESET}{'-' * (self.width - filled)}"
+        remaining = self.estimator.remaining()
+        eta = "--"
+        if remaining is not None:
+            expected, maximum = map(format_duration, remaining)
+            eta = f"{expected} (max {maximum})"
 
         self.stream.write(
             f"\r{CLR_BOLD}Benchmark{CLR_RESET} [{colored_bar}] "
             f"{CLR_CYAN}{self.completed}/{self.total}{CLR_RESET} "
-            f"{CLR_YELLOW}{ratio:6.1%}{CLR_RESET} | {status}"
+            f"{CLR_YELLOW}{ratio:6.1%}{CLR_RESET} | ETA {eta} | {status}{CLR_LINE_END}"
         )
         self.stream.flush()
 
@@ -299,7 +317,7 @@ def _learned_methods() -> list[str]:
 
 
 def default_scenarios_for_method(method: str) -> tuple[str, ...]:
-    """The 24 scenarios whose robots have the kinematics of the commands of the method."""
+    """The 25 scenarios whose robots have the kinematics of the commands of the method."""
     if get_method(method).holonomic:
         return (
             *_circular_env0("H"),
@@ -310,6 +328,7 @@ def default_scenarios_for_method(method: str) -> tuple[str, ...]:
             "H_env2",
             "H_env3",
             "H_env4",
+            "H_G_env4",
             "H_env5",
             *_noisy("H_env5"),
         )
@@ -322,6 +341,7 @@ def default_scenarios_for_method(method: str) -> tuple[str, ...]:
         "NH_env2",
         "NH_env3",
         "NH_env4",
+        "NH_G_env4",
         "NH_env5",
         *_noisy("NH_env5"),
     )
@@ -376,9 +396,10 @@ def _scenario_first_seed(base_seed: int, scenario: str) -> int:
 
     The noise suffix (_low/_medium/_high) is ignored: the three variants of a scenario use the
     same sequence of seeds, which allows a paired comparison of the noise levels. Scenarios
-    without a suffix keep the previous seeds.
+    without a suffix keep the previous seeds. The same for the mixed geometry of scenario 4:
+    H_G_env4 uses the seeds of H_env4.
     """
-    base_name = _NOISE_SUFFIX_RE.sub("", scenario)
+    base_name = _NOISE_SUFFIX_RE.sub("", scenario).replace("_G_env", "_env")
     digest = hashlib.blake2b(base_name.encode("utf-8"), digest_size=4).digest()
     offset = int.from_bytes(digest, "big") % _SEED_MODULUS
     return (base_seed + offset) % _SEED_MODULUS
@@ -791,18 +812,19 @@ class BenchmarkRunner:
         scenarios = self.config.scenarios
         if scenarios is None:
             raise RuntimeError("Benchmark scenarios were not initialized.")
-        progress = _ProgressBar(len(scenarios) * self.config.episodes, sys.stderr)
-
         start_benchmark_time = perf_counter()
+        progress = _ProgressBar(
+            len(scenarios) * self.config.episodes, sys.stderr, self._time_estimator(scenarios)
+        )
 
         try:
             progress.start()
             with open(os.devnull, "w", encoding="utf-8") as quiet_output:
                 with redirect_stdout(quiet_output), redirect_stderr(quiet_output):
-                    for scenario in scenarios:
+                    for position, scenario in enumerate(scenarios):
                         environment_path = resolve_scenario(scenario)
                         scenario_episodes = self._run_scenario(
-                            scenario, environment_path, progress,
+                            scenario, environment_path, progress, position
                         )
                         self.episodes.extend(scenario_episodes)
                         grouped.setdefault(scenario, []).extend(scenario_episodes)
@@ -821,6 +843,30 @@ class BenchmarkRunner:
             return summary
         finally:
             progress.finish()
+
+    # ---------- remaining time ----------
+    def _time_estimator(self, scenarios: tuple[str, ...]) -> TimeEstimator:
+        """Reads the size of every team, and times the LiDARs of the scenarios that have them."""
+        loads: list[ScenarioLoad] = []
+        for scenario in scenarios:
+            try:
+                path = resolve_scenario(scenario)
+            except FileNotFoundError:  # reported when its turn comes
+                loads.append(ScenarioLoad(0))
+                continue
+            robots, beams = team_size(path)
+            loads.append(ScenarioLoad(robots, self._sensor_time(path) if beams else 0.0))
+        return TimeEstimator(loads, self.config.episodes, self.config.max_steps)
+
+    @staticmethod
+    def _sensor_time(path: Path) -> float:
+        with open(os.devnull, "w", encoding="utf-8") as quiet:
+            with redirect_stdout(quiet), redirect_stderr(quiet):
+                env = IRSimGymEnv(path)
+                try:
+                    return sensor_time(env.sim)
+                finally:
+                    env.close()
 
     # ---------- results ----------
     def _output_path(self) -> Path | None:
@@ -898,6 +944,7 @@ class BenchmarkRunner:
         scenario: str,
         environment_path: Path,
         progress: _ProgressBar,
+        position: int,
     ) -> list[EpisodeMetrics]:
         # Deterministic seed per scenario (does not depend on its position).
         first_seed = _scenario_first_seed(self.config.seed, scenario)
@@ -944,6 +991,7 @@ class BenchmarkRunner:
         try:
             episodes = []
             for episode_index in range(self.config.episodes):
+                episode_started = perf_counter()
                 seed = (first_seed + episode_index) % _SEED_MODULUS
                 if perception is not None:
                     perception.reset(seed)
@@ -977,6 +1025,7 @@ class BenchmarkRunner:
                     acceleration_limits=self.config.acceleration_limits,
                 )
                 sense = getattr(controller, "sense", None)
+                steps_started = perf_counter()
                 for step in range(self.config.max_steps):
                     if callable(sense):
                         sense(env.sim)  # the simulation of the sensor is not decision time
@@ -1001,12 +1050,24 @@ class BenchmarkRunner:
 
                     if terminated or truncated:
                         break
+                steps_time = perf_counter() - steps_started
 
                 if command_kinematics is not None:
                     total, reduced = self._conversions.get(scenario, (0, 0))
                     conversions, saturated = conversion_counts(env.sim)
                     self._conversions[scenario] = (total + conversions, reduced + saturated)
                 episodes.append(collector.finish(scenario, seed))
+
+                # Remaining time. The first decisions of a scenario may include a compilation.
+                decisions = np.asarray(collector.decision_times_ms) / 1000.0
+                usual = decisions if episode_index else decisions[WARMUP_STEPS:]
+                progress.estimator.add(
+                    position,
+                    steps=len(decisions),
+                    setup=steps_started - episode_started,
+                    reading=(steps_time - float(decisions.sum())) / len(decisions),
+                    inference=float((usual if len(usual) else decisions).mean()),
+                )
                 progress.advance(scenario, episode_index + 1)
             return episodes
         finally:
@@ -1059,7 +1120,7 @@ def _parse_args() -> list[BenchmarkConfig]:
             "Scenario shortcuts (env1, C_env1, COR_env1, H_env1, NH_env1, NO_env1, NO_C_env1, NO_COR_env1, "
             "NO_H_env1, NO_NH_env1, "
             "H_R6/8/10/14_env0, NH_R6/8/10/14_env0, NO_H_R6/8/10/14_env0, "
-            "NO_NH_R6/8/10/14_env0, H_env2..H_env5, NH_env2..NH_env5, "
+            "NO_NH_R6/8/10/14_env0, H_env2..H_env5, NH_env2..NH_env5, H_G_env4, NH_G_env4, "
             "NO_env2, NO_NH_env2, env6; variants with lidar noise: "
             "H_env5_low/_medium/_high, NH_env5_low/_medium/_high) or YAML paths."
         ),

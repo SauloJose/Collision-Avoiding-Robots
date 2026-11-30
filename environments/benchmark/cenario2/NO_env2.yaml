@@ -1,6 +1,6 @@
 world:
-  width: 12
-  height: 12
+  width: 22
+  height: 22
   offset: [0, 0]
   step_time: 0.1
   control_mode: manual
@@ -9,8 +9,8 @@ robot:
   - kinematics: {name: omni}
     name: r0
     shape: {name: circle, radius: 0.2}
-    state: [1.0, 7.0, 0.0]
-    goal: [11.0, 7.0, 0.0]
+    state: [1.0, 12.0, 0.0]
+    goal: [21.0, 12.0, 0.0]
     vel_max: [1.5, 1.5]
     vel_min: [-1.5, -1.5]
     color: 'g'
@@ -19,8 +19,8 @@ robot:
   - kinematics: {name: omni}
     name: r1
     shape: {name: circle, radius: 0.2}
-    state: [1.0, 6.0, 0.0]
-    goal: [11.0, 6.0, 0.0]
+    state: [1.0, 11.0, 0.0]
+    goal: [21.0, 11.0, 0.0]
     vel_max: [1.5, 1.5]
     vel_min: [-1.5, -1.5]
     color: 'g'
@@ -29,8 +29,8 @@ robot:
   - kinematics: {name: omni}
     name: r2
     shape: {name: circle, radius: 0.2}
-    state: [1.0, 5.0, 0.0]
-    goal: [11.0, 5.0, 0.0]
+    state: [1.0, 10.0, 0.0]
+    goal: [21.0, 10.0, 0.0]
     vel_max: [1.5, 1.5]
     vel_min: [-1.5, -1.5]
     color: 'g'
@@ -39,8 +39,8 @@ robot:
   - kinematics: {name: omni}
     name: r3
     shape: {name: circle, radius: 0.2}
-    state: [5.0, 11.2, -1.57]
-    goal: [5.0, 0.8, -1.57]
+    state: [10.0, 21.0, -1.57]
+    goal: [10.0, 1.0, -1.57]
     vel_max: [1.5, 1.5]
     vel_min: [-1.5, -1.5]
     color: 'g'
@@ -49,8 +49,8 @@ robot:
   - kinematics: {name: omni}
     name: r4
     shape: {name: circle, radius: 0.2}
-    state: [6.0, 11.2, -1.57]
-    goal: [6.0, 0.8, -1.57]
+    state: [11.0, 21.0, -1.57]
+    goal: [11.0, 1.0, -1.57]
     vel_max: [1.5, 1.5]
     vel_min: [-1.5, -1.5]
     color: 'g'
@@ -59,36 +59,62 @@ robot:
   - kinematics: {name: omni}
     name: r5
     shape: {name: circle, radius: 0.2}
-    state: [7.0, 11.2, -1.57]
-    goal: [7.0, 0.8, -1.57]
+    state: [12.0, 21.0, -1.57]
+    goal: [12.0, 1.0, -1.57]
     vel_max: [1.5, 1.5]
     vel_min: [-1.5, -1.5]
     color: 'g'
     plot: {show_goal: true, show_arrow: true, goal_color: 'y', show_text: true, show_goal_text: true}
 
 obstacle:
+  # Four blocks: two equal corridors of 22 m by 5 m that cross in the middle. The side walls are
+  # 1.5 m away from the outer robots.
   - kinematics: {name: static}
     shape:
       name: polygon
-      vertices: [[-2.0, -2.25], [2.0, -2.25], [2.0, 2.25], [-2.0, 2.25]]
-    state: [2.0, 9.75, 0.0]
+      vertices: [[-4.25, -4.25], [4.25, -4.25], [4.25, 4.25], [-4.25, 4.25]]
+    state: [4.25, 17.75, 0.0]
     color: 'k'
   - kinematics: {name: static}
     shape:
       name: polygon
-      vertices: [[-2.0, -2.25], [2.0, -2.25], [2.0, 2.25], [-2.0, 2.25]]
-    state: [10.0, 9.75, 0.0]
+      vertices: [[-4.25, -4.25], [4.25, -4.25], [4.25, 4.25], [-4.25, 4.25]]
+    state: [17.75, 17.75, 0.0]
     color: 'k'
   - kinematics: {name: static}
     shape:
       name: polygon
-      vertices: [[-2.0, -2.25], [2.0, -2.25], [2.0, 2.25], [-2.0, 2.25]]
-    state: [2.0, 2.25, 0.0]
+      vertices: [[-4.25, -4.25], [4.25, -4.25], [4.25, 4.25], [-4.25, 4.25]]
+    state: [4.25, 4.25, 0.0]
     color: 'k'
   - kinematics: {name: static}
     shape:
       name: polygon
-      vertices: [[-2.0, -2.25], [2.0, -2.25], [2.0, 2.25], [-2.0, 2.25]]
-    state: [10.0, 2.25, 0.0]
+      vertices: [[-4.25, -4.25], [4.25, -4.25], [4.25, 4.25], [-4.25, 4.25]]
+    state: [17.75, 4.25, 0.0]
     color: 'k'
-    
+  # Walls that close the ends of the corridors: the free area is only the cross.
+  - kinematics: {name: static}
+    shape:
+      name: polygon
+      vertices: [[-0.04, -2.5], [0.04, -2.5], [0.04, 2.5], [-0.04, 2.5]]
+    state: [0.04, 11.0, 0.0]
+    color: 'k'
+  - kinematics: {name: static}
+    shape:
+      name: polygon
+      vertices: [[-0.04, -2.5], [0.04, -2.5], [0.04, 2.5], [-0.04, 2.5]]
+    state: [21.96, 11.0, 0.0]
+    color: 'k'
+  - kinematics: {name: static}
+    shape:
+      name: polygon
+      vertices: [[-2.5, -0.04], [2.5, -0.04], [2.5, 0.04], [-2.5, 0.04]]
+    state: [11.0, 0.04, 0.0]
+    color: 'k'
+  - kinematics: {name: static}
+    shape:
+      name: polygon
+      vertices: [[-2.5, -0.04], [2.5, -0.04], [2.5, 0.04], [-2.5, 0.04]]
+    state: [11.0, 21.96, 0.0]
+    color: 'k'

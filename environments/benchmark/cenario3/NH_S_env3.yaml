@@ -15,7 +15,7 @@ robot:
     goal: [3, 1.3, -1.5708]
     vel_max: [1.5, 1.5]
     vel_min: [0, -1.5]
-    color: 'tab:blue'
+    color: 'b'
     sensors:
       - name: lidar2d
         range_min: 0.0
@@ -41,7 +41,7 @@ robot:
     goal: [5, 1.3, -1.5708]
     vel_max: [1.5, 1.5]
     vel_min: [0, -1.5]
-    color: 'tab:orange'
+    color: 'b'
     sensors:
       - name: lidar2d
         range_min: 0.0
@@ -67,7 +67,7 @@ robot:
     goal: [7, 1.3, -1.5708]
     vel_max: [1.5, 1.5]
     vel_min: [0, -1.5]
-    color: 'tab:green'
+    color: 'b'
     sensors:
       - name: lidar2d
         range_min: 0.0
@@ -93,7 +93,7 @@ robot:
     goal: [9, 1.3, -1.5708]
     vel_max: [1.5, 1.5]
     vel_min: [0, -1.5]
-    color: 'tab:red'
+    color: 'b'
     sensors:
       - name: lidar2d
         range_min: 0.0
@@ -119,7 +119,7 @@ robot:
     goal: [11, 1.3, -1.5708]
     vel_max: [1.5, 1.5]
     vel_min: [0, -1.5]
-    color: 'tab:purple'
+    color: 'b'
     sensors:
       - name: lidar2d
         range_min: 0.0
@@ -145,7 +145,7 @@ robot:
     goal: [11, 12.7, 1.5708]
     vel_max: [1.5, 1.5]
     vel_min: [0, -1.5]
-    color: 'tab:brown'
+    color: 'b'
     sensors:
       - name: lidar2d
         range_min: 0.0
@@ -171,7 +171,7 @@ robot:
     goal: [9, 12.7, 1.5708]
     vel_max: [1.5, 1.5]
     vel_min: [0, -1.5]
-    color: 'tab:pink'
+    color: 'b'
     sensors:
       - name: lidar2d
         range_min: 0.0
@@ -197,7 +197,7 @@ robot:
     goal: [7, 12.7, 1.5708]
     vel_max: [1.5, 1.5]
     vel_min: [0, -1.5]
-    color: 'tab:gray'
+    color: 'b'
     sensors:
       - name: lidar2d
         range_min: 0.0
@@ -223,7 +223,7 @@ robot:
     goal: [5, 12.7, 1.5708]
     vel_max: [1.5, 1.5]
     vel_min: [0, -1.5]
-    color: 'tab:olive'
+    color: 'b'
     sensors:
       - name: lidar2d
         range_min: 0.0
@@ -249,7 +249,7 @@ robot:
     goal: [3, 12.7, 1.5708]
     vel_max: [1.5, 1.5]
     vel_min: [0, -1.5]
-    color: 'tab:cyan'
+    color: 'b'
     sensors:
       - name: lidar2d
         range_min: 0.0

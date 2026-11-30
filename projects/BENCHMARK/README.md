@@ -21,7 +21,7 @@ Registered methods: `orca`, `rvo`, `vo`, `avocado` (holonomic), `sorca`, `nhorca
 `python -m src.bench.check_methods` lists them with their configuration and tests each one.
 
 ```powershell
-# One method on the 24 default scenarios of its type
+# One method on the 25 default scenarios of its type
 python -m src.bench.benchmark --method avocado --episodes 30
 
 # Several methods in sequence, only on environment 1
@@ -33,7 +33,7 @@ python -m src.bench.benchmark --method dwa --scenarios NH_R14_env0 C_env1
 
 | Option | Scenarios executed |
 |---|---|
-| (none) | The 24 default scenarios of the method's type |
+| (none) | The 25 default scenarios of the method's type |
 | `--environment N [N ...]` | Only environment `N` (0 to 5), already filtered for the method's type |
 | `--scenarios name ...` | Exactly the listed names or YAML paths, without filtering |
 
@@ -54,7 +54,7 @@ extra option.
 | `--seed` | `0` | Base seed |
 | `--start-jitter` | `0.05` | Maximum displacement (m) of each start, drawn from the episode seed and equal for every method (see [Reproducibility](../../src/bench/README.md#reproducibility)); `0` disables it |
 | `--goal-tolerance` | `0.2` | Distance (m) at which a robot has arrived |
-| `--velocity-epsilon`, `--deadlock-time` | `0.01`, `2.0` | Speed (m/s) and duration (s) that define a freeze |
+| `--velocity-epsilon`, `--deadlock-time` | `0.01`, `2.0` | Speed (m/s) and duration (s) that define a freeze (a stop, not a deadlock: [why](../../docs/hypotheses.md#threats-to-validity)) |
 | `--acceleration-limits A B` | off | Acceleration limits checked by the kinematic violation metric |
 | `--stop-on-collision` | off | End the episode at the first collision |
 | `--checkpoint` | per method | Checkpoint of the DRL methods |
@@ -68,8 +68,8 @@ extra option.
 
 ## Output
 
-The run shows a progress bar and prints a summary table and a per-scenario breakdown at
-the end. Files go to `output_dir/BENCHMARK/<method>/`, which is not versioned:
+The run shows a progress bar with the [remaining time](#remaining-time) and prints a summary
+table and a per-scenario breakdown at the end. Files go to `output_dir/BENCHMARK/<method>/`, which is not versioned:
 
 | File | Contents |
 |---|---|
@@ -95,6 +95,44 @@ robot in the YAML), `kinematic_adapter: true`, `adapter_saturation_rate`, and
 `kinematic_violation_rate_native`. The last two are the CSV columns
 `adapter_saturation_rate_pct` and `kinematic_violation_rate_native_pct`, empty in the
 other scenarios.
+
+## Remaining Time
+
+```text
+Benchmark [======------------------] 600/2400  25.0% | ETA 21m 40s (max 1h 12m) | H_R14_env0 ep 100
+```
+
+`ETA` is the expected time until all the episodes of all the scenarios of the method finish, and
+`max` is its upper estimate. Both are updated after each episode and appear after the first one
+(`--` before it). With `--many-methods` they refer to the current method.
+
+The cost of an episode has three parts, measured in the episodes that already finished
+([`src/bench/eta.py`](../../src/bench/eta.py)):
+
+| Part | What it includes |
+|---|---|
+| Setup | Reset of the environment, once per episode |
+| Inference | The decision of the whole team, at each step |
+| Reading | The rest of the step: sensors of the whole team, simulation, and metrics |
+
+| Value | Times used | Steps of each episode left |
+|---|---|---|
+| `ETA` | the mean ones | the mean of the episodes of the scenario. Scenarios that did not begin: the mean of the others and of one more that takes `--max-steps` |
+| `max` | the slowest reading and the slowest inference (means of an episode), and the slowest setup | `--max-steps` |
+
+A scenario that already has episodes uses its own times. For the others, inference and reading are
+taken per robot and multiplied by the robots of the scenario, read from its YAML. The LiDARs of IR-Sim
+dominate the scenarios whose YAML has them (4 and the noisy ones of 5), so they are timed apart: three
+readings of the whole team in each of those scenarios, before the first episode. The reading of a step
+is not timed: it is the time of the episode minus the decision times, which the metrics already store.
+The first five decisions of each scenario are left out (compilation).
+
+The additional scenario of `--max-steps` stands for the ones in which a method deadlocks, which come
+last in the list: without it they would never be expected, and the start of a run would be too
+optimistic. Its weight decreases as the scenarios finish.
+
+The estimate supposes that the load of the machine does not change. `max` is not an absolute limit: a
+scenario that was not reached yet may be slower, per robot, than all the ones before it.
 
 ## Use from Python
 

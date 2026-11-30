@@ -6,10 +6,11 @@ kinematics: omni
 draw_lidar: false
 
 # Values calibrated in the circular scenarios, in place of the authors' (conf/README.md#avocado).
+# DD-AVOCADO uses this table too. time_horizon_obst was chosen for both, in all the scenarios.
 # Everything else is the authors', including the adaptive alpha and the range of 2.5 m.
 calibrated:
   max_neighbors: 14
   time_horizon: 1.0        # s
-  time_horizon_obst: 3.0   # s
+  time_horizon_obst: 1.5   # s
   base_bias: 0.15          # rad
   noise_scale: 0.02        # rad

@@ -68,8 +68,13 @@ extra option.
 
 ## Output
 
-The run shows a progress bar with the [remaining time](#remaining-time) and prints a summary
-table and a per-scenario breakdown at the end. Files go to `output_dir/BENCHMARK/<method>/`, which is not versioned:
+For each method, the terminal shows a progress bar with the [remaining time](#remaining-time) and, at
+the end, a summary table. The full report (the tables and the per-scenario breakdown of every method
+of the run) goes to `projects/BENCHMARK/results/benchmark_data.txt`, independently of `--output`. It is
+written when each method finishes, and the first one **replaces** the report of the previous run: copy
+the file to keep it.
+
+The data files go to `output_dir/BENCHMARK/<method>/`, which is not versioned:
 
 | File | Contents |
 |---|---|

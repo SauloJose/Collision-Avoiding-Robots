@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from contextlib import redirect_stderr
+from contextlib import redirect_stderr, redirect_stdout
 import io
 from pathlib import Path
 import tempfile
@@ -25,7 +25,7 @@ from src.bench.benchmark import (
     format_summary_table,
     resolve_scenario,
 )
-from src.bench import check_methods, methods
+from src.bench import benchmark, check_methods, methods
 from src.bench.controllers import create_controller, planner_parameters
 from src.bench.eta import ScenarioLoad, TimeEstimator, format_duration, team_size
 from src.bench.methods import all_methods, available_methods, get_method
@@ -651,6 +651,30 @@ class RunnerTests(unittest.TestCase):
         self.assertIn("H_env2", table)
         self.assertIn("5.00 ± 1.41", table)
         self.assertIn("75.0", table)
+
+    def test_details_go_to_the_report_and_not_to_the_terminal(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            report = Path(folder) / "results" / "benchmark_data.txt"
+            report.parent.mkdir()
+            report.write_text("report of the previous run", encoding="utf-8")
+            configs = [self.config(folder, method=m, max_steps=5) for m in ("orca", "avocado")]
+            shown = io.StringIO()
+            with (
+                mock.patch.object(benchmark, "REPORT_PATH", report),
+                mock.patch.object(benchmark, "_parse_args", return_value=configs),
+                redirect_stdout(shown),
+                redirect_stderr(io.StringIO()),
+            ):
+                benchmark.main()
+            saved = report.read_text(encoding="utf-8")
+        for name in ("ORCA", "AVOCADO"):
+            self.assertIn(f"Method: {name}", shown.getvalue())
+            self.assertIn(f"Method: {name}", saved)
+        self.assertNotIn("FULL DETAILS", shown.getvalue())
+        self.assertEqual(saved.count("FULL DETAILS"), 2)
+        self.assertEqual(saved.count("▶ Scenario"), 4)
+        self.assertNotIn("previous run", saved)
+        self.assertNotIn("\033", saved)
 
 
 class RemainingTimeTests(unittest.TestCase):

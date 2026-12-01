@@ -187,7 +187,7 @@ Available choices are `world`, `world-r`, `world-c`, `world-ro`, `world-co`, and
 
 ## Benchmarking and noise evaluation
 
-The repository includes an automated benchmark suite (`src/bench/benchmark.py`, also accessible via `projects/BENCHMARK/entry.py`) that evaluates all registered methods across standardized scenarios (`cenario0` through `cenario6`) and exports summary tables, per-scenario CSVs (`*_summary_<date>.csv`), per-episode CSVs (`*_episodes_<date>.csv`), and full JSON logs under `output_dir/BENCHMARK/<method>/`.
+The repository includes an automated benchmark suite (`src/bench/benchmark.py`, also accessible via `projects/BENCHMARK/entry.py`) that evaluates all registered methods across standardized scenarios (`cenario0` through `cenario6`) and exports per-scenario CSVs (`*_summary_<date>.csv`), per-episode CSVs (`*_episodes_<date>.csv`), and full JSON logs under `output_dir/BENCHMARK/<method>/`. The report of the last run (summary tables and details per scenario) is in `projects/BENCHMARK/results/benchmark_data.txt`.
 
 | Document | Contents |
 | --- | --- |

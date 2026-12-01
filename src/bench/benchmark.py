@@ -59,8 +59,11 @@ CLR_GREEN = "\033[92m"
 CLR_YELLOW = "\033[93m"
 CLR_BLUE = "\033[94m"
 CLR_LINE_END = "\033[K"  # erases what is left of the previous line
+_ANSI_RE = re.compile(r"\033\[[0-9;]*[A-Za-z]")
 
 BENCHMARK_DIR = ROOT_DIR / "environments" / "benchmark"
+# Full report (tables and details) of the last run of the command line.
+REPORT_PATH = ROOT_DIR / "projects" / "BENCHMARK" / "results" / "benchmark_data.txt"
 
 # Available LiDAR noise levels (suffix of the scenario name: <base>_<level>).
 NOISE_LEVELS = ("low", "medium", "high")
@@ -533,9 +536,9 @@ def _kinematic_violation_lines(data: dict[str, Any], method: str) -> list[str]:
 
 
 def format_summary_table(summary: BenchmarkSummary) -> str:
-    """Summary table + details per scenario.
+    """Summary table, one row per scenario.
 
-    * Rates (success, freeze, kinematic violation): in %, without standard deviation.
+    * Rates (success): in %, without standard deviation.
     * Other metrics: mean ± standard deviation between episodes.
     * Collisions: per episode (unique contact events).
     """
@@ -577,11 +580,21 @@ def format_summary_table(summary: BenchmarkSummary) -> str:
         *(format_row(row) for row in rows),
         separator,
     ]
+    return "\n".join(output_lines)
 
-    output_lines.append(
+
+def format_details(summary: BenchmarkSummary) -> str:
+    """Details per scenario: all the metrics, including the ones that the table does not show.
+
+    * Rates (success, freeze, kinematic violation): in %, without standard deviation.
+    * Other metrics: mean ± standard deviation between episodes.
+    * Collisions: per episode (unique contact events).
+    """
+    device_label = str(summary.config.get("device", "cpu")).upper()
+    output_lines = [
         f"\n{CLR_BOLD}{CLR_YELLOW}=== FULL DETAILS PER SCENARIO "
         f"(rates in %; others: mean ± standard deviation between episodes) ==={CLR_RESET}"
-    )
+    ]
 
     for scenario, data in summary.scenarios.items():
         episodes = data.get("episode_results", [])
@@ -644,6 +657,13 @@ def format_summary_table(summary: BenchmarkSummary) -> str:
         )
 
     return "\n".join(output_lines)
+
+
+def write_report(text: str, *, append: bool) -> None:
+    """Saves a text in REPORT_PATH, without the colors of the terminal."""
+    REPORT_PATH.parent.mkdir(parents=True, exist_ok=True)
+    with open(REPORT_PATH, "a" if append else "w", encoding="utf-8") as report:
+        report.write(_ANSI_RE.sub("", text) + "\n")
 
 
 def export_to_csv(summary: BenchmarkSummary, output_json_path: Path) -> None:
@@ -1271,13 +1291,21 @@ def main() -> None:
     configs = _parse_args()
     total_methods = len(configs)
     for idx, config in enumerate(configs, start=1):
+        report = []
         if total_methods > 1:
-            print(
+            header = (
                 f"\n{CLR_BOLD}{CLR_CYAN}>>> [{idx}/{total_methods}] Starting method: "
                 f"{config.method.upper()}{CLR_RESET}"
             )
+            print(header)
+            report.append(header)
         summary = BenchmarkRunner(config).run()
-        print(format_summary_table(summary))
+        table = format_summary_table(summary)
+        print(table)
+        # Written after each method (an interrupted run keeps the finished ones). The first one
+        # replaces the report of the previous run.
+        report += [table, format_details(summary)]
+        write_report("\n".join(report), append=idx > 1)
 
 
 if __name__ == "__main__":

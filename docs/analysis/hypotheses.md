@@ -4,7 +4,8 @@ What the benchmark already says about each hypothesis of the research, what prev
 today, and the experiments that would verify it. The explanation of each method is in
 [`expected-behavior.md`](expected-behavior.md), which also defines the levels of evidence used here:
 **Isolated**, **By construction**, **Observed**, and **Hypothesis**. All the tables and the charts are in
-[`results-analysis.md`](results-analysis.md).
+[`results-analysis.md`](results-analysis.md). Unless another number of episodes is given, the numbers are the ones of the run of 10
+episodes per method and scenario analyzed there (2026-11-30).
 
 - [The Hypotheses](#the-hypotheses)
 - [Summary](#summary)
@@ -37,10 +38,10 @@ mechanism with everything else that differs between them.
 
 | | What the data already supports | What prevents the test today | First experiment |
 |---|---|---|---|
-| **H1** | In S4, with the same seeds, changing only the shape of half of the robots takes 15 to 47 points of SI from five methods, without more collisions | S1 changes the fleet, not the representation; `CC` and `VC` are already zero, so the gain has to appear in SI and SR | Same planner and fleet, with the radius of each robot, a common small one, and a common large one |
-| **H2** | Heter-CA and DWA, which take moving obstacles as still, collide with them in 13 of 20 episodes; ORCA, AVOCADO, and DD-AVOCADO, which receive the true velocity, in 0 of 20 | No method estimates motion from the LiDAR; only one speed (0.2 m/s) | Same planner with the true velocity, zero, and a delayed and noisy estimate |
-| **H3** | In the mixed S4 the blocked robots are in the door (NH-ORCA 68 of 134, DD-AVOCADO 65 of 115); in the homogeneous one NH-ORCA has 1 of 38 there | S3 and the mixed corridor have no deadlock; the mixed S4 has one factor of heterogeneity (geometry); FI is not a deadlock rate | Real deadlocks from the results, and a priority tested in the mixed S4 |
-| **H4** | From no noise to `_high`, with the same seeds: ORCA, AVOCADO, and NH-ORCA lose 34 to 44 points of SI and collide 1.9 to 2.8 times per episode | A fixed margin of 0.1 m already eliminates the collisions in S5, so an adaptive one cannot win there in `CC` | Price of the margin in narrow spaces, and noise in S4 |
+| **H1** | In S4, with the same seeds, changing only the shape of half of the robots takes 17 to 46 points of SI from six methods, without a measurable increase of the collisions | S1 changes the fleet, not the representation; `CC` and `VC` are already zero, so the gain has to appear in SI and SR | Same planner and fleet, with the radius of each robot, a common small one, and a common large one |
+| **H2** | Heter-CA and DWA, which take moving obstacles as still, collide with them in 6 and 7 of 10 episodes (13 of 20 in both with more episodes); ORCA, AVOCADO, S-ORCA, and DD-AVOCADO, which receive the true velocity, in 0 of 10 | No method estimates motion from the LiDAR; only one speed (0.2 m/s) | Same planner with the true velocity, zero, and a delayed and noisy estimate |
+| **H3** | In the mixed S4 half of the blocked robots are in the door (NH-ORCA 68 of 134, DD-AVOCADO 65 of 115); in the homogeneous one NH-ORCA has 1 of 38 there (20 episodes) | S3 has no deadlock, and the mixed corridor only in S-ORCA and Heter-CA; the mixed S4 has one factor of heterogeneity (geometry); FI is not a deadlock rate | Real deadlocks from the results, and a priority tested in the mixed S4 |
+| **H4** | From no noise to `_high`, with the same seeds: ORCA, AVOCADO, and NH-ORCA lose 39 to 44 points of SI and collide 2.3 to 2.8 times per episode | A fixed margin of 0.1 m already eliminates the collisions in S5, so an adaptive one cannot win there in `CC` | Price of the margin in narrow spaces, and noise in S4 |
 
 ## Threats to Validity
 
@@ -50,57 +51,62 @@ post-processing), *config* (YAML, command line, or `controller_options`), *code*
 | # | Problem | Evidence | Correction | Effort |
 |---|---|---|---|---|
 | **T1** | **FI does not measure deadlocks.** It counts episodes with a robot stopped for 2 s, which includes robots that stopped after colliding and robots that waited and arrived | Table below | Real deadlock: a robot that neither arrived nor collided (`arrival_time` null and `collisions_total` 0 in the JSON) | none |
-| **T2** | **H3 needs heterogeneity, and S3 and S4 are homogeneous** (8 and 10 equal circles). `COR_env1`, the heterogeneous corridor, is at the ceiling. **Partly solved** on 2026-11-30: `H_G_env4` and `NH_G_env4` (mixed geometry, same kinematics) | ORCA, AVOCADO, NH-ORCA, and DD-AVOCADO have 100 / 100 in `COR_env1` and in S3; in the mixed S4, 0 to 10% of SR for ORCA, NH-ORCA, and DD-AVOCADO | Mixed kinematics in S4, if the priority uses it | config |
+| **T2** | **H3 needs heterogeneity, and S3 and S4 are homogeneous** (8 and 10 equal circles). `COR_env1`, the heterogeneous corridor, is at the ceiling for four of the five planners of the ORCA family. **Partly solved** on 2026-11-30: `H_G_env4` and `NH_G_env4` (mixed geometry, same kinematics) | ORCA, AVOCADO, NH-ORCA, and DD-AVOCADO have 100 / 100 in `COR_env1` and in S3; S-ORCA has 91.2 / 40.0 in `COR_env1`; in the mixed S4, 0 to 10% of SR for ORCA, S-ORCA, NH-ORCA, and DD-AVOCADO | Mixed kinematics in S4, if the priority uses it | config |
 | **T3** | S1 changes the **fleet** (S1a, S1b, S1c); H1 is about the **representation** of the same fleet | By construction | Representation as a factor of the planner (E1.1) | code |
-| **T4** | `VC` of the robots with the onboard converter is measured in the kinematics of the method, not of the platform | Saturation of the converter in S1b, S1c, and the mixed corridor: 4.0 to 12.4% (ORCA, 100 episodes), with `VC` 0.0 | Use `adapter_saturation_rate` as the violation of those robots | none |
+| **T4** | `VC` of the robots with the onboard converter is measured in the kinematics of the method, not of the platform | Saturation of the converter in S1b, S1c, and the mixed corridor: 4.3 to 14.5% (ORCA; 4.0 to 12.4% with 100 episodes), with `VC` 0.0 | Use `adapter_saturation_rate` as the violation of those robots | none |
 | **T5** | S6 only exists as `env6.yaml`: it has no noise levels, it is not in the default lists, and all of its moving obstacles avoid the robots | By construction | `env6_low`, `_medium`, `_high`, and obstacles with `target_roles: obstacle` | config |
 | **T6** | The noise is Gaussian without truncation, only in the position of the others (the velocity derives from it), without orientation noise and with exact static obstacles. The levels of the LiDAR (0.01, 0.05, 0.15 m) and of the communication (0.02, 0.05, 0.10 m) were not calibrated with each other | By construction | Declare it, or change the model before the final runs | none / code |
 | **T7** | Mean time and makespan count 50 s for who does not arrive, so they repeat the success | By construction | Also report them only in the episodes in which both compared methods succeed | none |
 | **T8** | Number of episodes. With 80% of power and 5% of significance, per arm: 31 to detect 60 → 90%, 93 for 50 → 70%, 199 for 80 → 90%, and 387 for 50 → 60%. The 95% interval of a rate of 50% has ±17 points with 30 episodes and ±10 with 100 | Computed | At least 100 episodes, and the minimum relevant effect defined before | none |
-| **T9** | The seeds derive from the name of the scenario: they are paired between methods in the same YAML and between noise levels, but **not** between `H_` and `NH_`, S1a, S1b, and S1c, or with and without `NO_`. AVOCADO and DD-AVOCADO have unseeded noise | By construction | Unpaired tests in those comparisons | none |
+| **T9** | The seeds derive from the name of the scenario: they are paired between methods in the same YAML and between noise levels, but **not** between `H_` and `NH_`, S1a, S1b, and S1c, or with and without `NO_`. AVOCADO and DD-AVOCADO have unseeded noise, of small effect: between two runs, the outcome was the same in 250 and 234 of 250 episodes. A repetition with the same seed is not a new sample | By construction; the last part **Observed** | Unpaired tests in those comparisons | none |
 | **T10** | A robot that collides stops and becomes an obstacle (`collision_mode: stop` of IR-Sim), so one collision can cause deadlocks in the others | By construction | Separate the episodes without collisions when analyzing deadlocks | none |
 
 What the frozen episodes (FI) are made of, in the 25 scenarios (2026-11-30):
 
 | Method | FI | Arrived, all of them | Unfinished robots | Only robots that had collided |
 |---|---|---|---|---|
-| VO | 50 of 175 | 0% | 26% | 74% |
-| RVO | 42 of 175 | 0% | 12% | 88% |
-| ORCA | 163 of 2170 | 2% | 17% | 82% |
-| AVOCADO | 15 of 280 | 0% | 7% | 93% |
-| S-ORCA | 87 of 175 | 30% | 70% | 0% |
-| NH-ORCA | 429 of 2170 | 39% | 34% | 28% |
-| DD-AVOCADO | 124 of 280 | 50% | 50% | 0% |
-| DWA | 117 of 175 | 0% | 85% | 15% |
-| Heter-CA | 271 of 280 | 2% | 96% | 2% |
-| RL-RVO | 114 of 175 | 2% | 62% | 36% |
-| HPSTN | 371 of 1150 | 83% | 10% | 7% |
-| Hybrid-RL | 1866 of 2170 | 65% | 16% | 19% |
+| VO † | 50 of 175 | 0% | 26% | 74% |
+| RVO † | 42 of 175 | 0% | 12% | 88% |
+| ORCA | 25 of 250 | 0% | 48% | 52% |
+| AVOCADO | 15 of 250 | 0% | 7% | 93% |
+| S-ORCA | 110 of 250 | 41% | 59% | 0% |
+| NH-ORCA | 58 of 250 | 34% | 48% | 17% |
+| DD-AVOCADO | 111 of 250 | 57% | 43% | 0% |
+| DWA | 147 of 250 | 0% | 86% | 14% |
+| Heter-CA | 241 of 250 | 2% | 95% | 2% |
+| RL-RVO † | 114 of 175 | 2% | 62% | 36% |
+| HPSTN | 113 of 250 | 50% | 29% | 20% |
+| Hybrid-RL | 210 of 250 | 55% | 27% | 18% |
 
-*Unfinished*: at least one robot neither arrived nor collided. It is still more than a deadlock, because it includes robots that
-are moving when the time ends. A stricter metric, the condition C9 of the text evaluated at the end of the episode and without
+†: earlier data, with 5 episodes per scenario. *Unfinished*: at least one robot neither arrived nor collided. It is still more than a
+deadlock, because it includes robots that are moving when the time ends. A stricter metric, the condition C9 of the text evaluated at the end of the episode and without
 collision, was proposed and is **not implemented yet**.
 
 For H3 this is decisive. A priority makes robots **wait**, which increases FI even when it eliminates the
-deadlocks: the hypothesis could be refuted by the metric. HPSTN, in which 83% of the frozen
-episodes are successes, shows how far the two can be.
+deadlocks: the hypothesis could be refuted by the metric. DD-AVOCADO, Hybrid-RL, and HPSTN, in which 57, 55, and 50% of the frozen
+episodes are successes, show how far the two can be.
 
 ## H1: heterogeneity of the fleet
 
 **What the data says** ([tables](results-analysis.md#h1-heterogeneity-of-the-fleet)).
 
-1. **Isolated** (paired seeds, only the shape of five of the ten robots changes): from S4 to the mixed S4, SI falls 47.0 points in
-   NH-ORCA [31.5, 62.0], 34.5 in DD-AVOCADO [20.0, 49.0], 29.0 in HPSTN [2.0, 58.0], 15.0 in ORCA [11.0, 19.0], and 15.0 in Heter-CA
-   [4.5, 25.5]. Collisions do not change. AVOCADO (1.5) and Hybrid-RL do not fall.
-2. **Isolated** (the fleet changes): in S1, what costs to NH-ORCA and DD-AVOCADO is the *geometry*, not the kinematics. DD-AVOCADO,
-   free circle: 100 / 100 homogeneous, 46.4 / 40.0 with rectangles, 100 / 100 with mixed kinematics, and 45.0 / 40.0 with both.
-3. **Observed**: the cost is in the arrival. NH-ORCA and DD-AVOCADO have at most 0.04 collisions per episode in all of S1. The
-   planners see the rectangle (0.65 by 0.4 m) as a disc of 0.38 m, which is safe and occupies 1.8 times the area.
-4. **Observed**: HPSTN is the exception, and the only case of H1 as *collision*: 4 of 100 episodes in the homogeneous circle and 4 of
-   10 with both factors (p = 0.002). It comes with the kinematics, not with the geometry (0 of 100).
-5. **Observed**: in the mixed scenarios, the holonomic methods ask the differential robots for commands that have to be reduced: 4.0
-   to 12.4% of the conversions with ORCA (100 episodes). The differential methods, 0.0%.
-6. **By construction** and **Observed**: S-ORCA assumes a robot that reverses, and is the only one with violations (4.8% of the
+1. **Isolated** (paired seeds, only the shape of five of the ten robots changes): from S4 to the mixed S4, SI falls 46.0 points in
+   NH-ORCA [24.0, 67.0], 33.0 in DD-AVOCADO [16.0, 49.0], 29.0 in HPSTN [2.0, 57.0], 21.0 in S-ORCA [9.0, 33.0], 17.0 in ORCA
+   [11.0, 23.0], and 17.0 in Heter-CA [4.0, 29.0]. In these six, no change of the collisions can be told from zero. AVOCADO (1.0),
+   Hybrid-RL, and DWA do not fall. With 20 episodes the falls are similar: 47.0 in NH-ORCA, 34.5 in DD-AVOCADO, 17.0 in S-ORCA, and
+   15.0 in ORCA and Heter-CA.
+2. **Isolated** (the fleet changes): in S1, what costs to S-ORCA, NH-ORCA, and DD-AVOCADO is the *geometry*, not the kinematics.
+   DD-AVOCADO, free circle: 100 / 100 homogeneous, 46.4 / 40.0 with rectangles, 100 / 100 with mixed kinematics, and 47.1 / 40.0 with
+   both. S-ORCA, among obstacles: 98.6 / 80.0, 66.4 / 0.0, 100 / 100, and 57.1 / 0.0.
+3. **Observed**: the cost is in the arrival. S-ORCA, NH-ORCA, and DD-AVOCADO have no collision in all of S1 (NH-ORCA, at most 0.04 per
+   episode with 100 episodes). The planners see the rectangle (0.65 by 0.4 m) as a disc of 0.38 m, which is safe and occupies 1.8
+   times the area.
+4. **Observed**: HPSTN is the exception, and the only case of H1 as *collision*: in the free circle, 0 of 10 episodes homogeneous and 4 of
+   10 with both factors (p = 0.09; with the 100 episodes of the homogeneous one, 4 of 100 and p = 0.002). It comes with the
+   kinematics, not with the geometry (0 of 10, and 0 of 100).
+5. **Observed**: in the mixed scenarios, the holonomic methods ask the differential robots for commands that have to be reduced: 4.3
+   to 14.5% of the conversions with ORCA and 5.5 to 10.0% with AVOCADO. The differential methods, 0.0%.
+6. **By construction** and **Observed**: S-ORCA assumes a robot that reverses, and is the only one with violations (5.2% of the
    decisions). A kinematic model that is not the one of the platform produces `VC`.
 
 **Consequence for H1.** As stated, it predicts fewer collisions and violations, and both are already at the
@@ -123,24 +129,28 @@ with each kind alone and before any contact: the trajectories of the first kind 
 the ones of the second in 0 of 30. Before that, the four obstacles avoided the robots, so S2 did not have the non-cooperative agents
 of the hypothesis.
 
-**What the data says** (20 episodes, 10 for HPSTN; true velocities, no noise):
+**What the data says** (10 episodes; true velocities, no noise):
 
 | Method | What it knows about the moving obstacles | Without them | With them | `CC_dyn` per episode | Episodes with it |
 |---|---|---|---|---|---|
-| VO | Position and velocity | 96.7 / 90.0 | 100 / 100 | 0.00 | 0 of 20 |
-| ORCA, AVOCADO, DD-AVOCADO | Same | 100 / 100 | 100 / 100 | 0.00 | 0 of 20 |
-| S-ORCA | Same | 96.7 / 90.0 | 95.0 / 75.0 | 0.00 | 0 of 20 |
-| NH-ORCA | Same | 100 / 100 | 98.3 / 90.0 | 0.10 | 2 of 20 |
-| RL-RVO | Same, but trained without obstacles | 96.7 / 90.0 | 46.7 / 10.0 | 0.25 | 4 of 20 |
-| Hybrid-RL | LiDAR (three scans) | 86.7 / 60.0 | 94.2 / 75.0 | 0.25 | 4 of 20 |
-| DWA | Taken as still | 0.0 / 0.0 | 27.5 / 0.0 | 0.75 | 13 of 20 |
-| Heter-CA | LiDAR (one scan), taken as still | 91.7 / 70.0 | 59.2 / 0.0 | 0.85 | 13 of 20 |
-| RVO, HPSTN | | 0.0 / 0.0 and 33.3 / 0.0 | 0.0 / 0.0 and 35.0 / 0.0 | 0.00 | do not cross the scenario ([dead ends](expected-behavior.md#9-dead-ends)) |
+| ORCA, AVOCADO, DD-AVOCADO | Position and velocity | 100 / 100 | 100 / 100 | 0.00 | 0 of 10 |
+| S-ORCA | Same | 96.7 / 90.0 | 98.3 / 90.0 | 0.00 | 0 of 10 |
+| NH-ORCA | Same | 100 / 100 | 98.3 / 90.0 | 0.10 | 1 of 10 |
+| Hybrid-RL | LiDAR (three scans) | 86.7 / 60.0 | 95.0 / 80.0 | 0.10 | 1 of 10 |
+| Heter-CA | LiDAR (one scan), taken as still | 91.7 / 70.0 | 58.3 / 0.0 | 0.80 | 6 of 10 |
+| DWA | Taken as still | 0.0 / 0.0 | 31.7 / 0.0 | 0.90 | 7 of 10 |
+| HPSTN | LiDAR (three scans) | 33.3 / 0.0 | 35.0 / 0.0 | 0.00 | does not cross the scenario ([dead ends](expected-behavior.md#9-dead-ends)) |
+| VO † | Position and velocity | 96.7 / 90.0 | 100 / 100 | 0.00 | 0 of 20 |
+| RL-RVO † | Same, but trained without obstacles | 96.7 / 90.0 | 46.7 / 10.0 | 0.25 | 4 of 20 |
+| RVO † | Same | 0.0 / 0.0 | 0.0 / 0.0 | 0.00 | does not cross the scenario |
+
+†: earlier data, with 20 episodes.
 
 1. **Observed**: the two methods that take them as still are the two that collide the most with them. Heter-CA is the cleaner one: it
-   does well without them, and 13 of 20 against 0 of 20 has p = 1.3e-5. It is consistent with H2 and does not prove it: the methods
-   differ in everything else.
-2. **Observed**: Hybrid-RL, with successive scans and no velocity, is in the middle (not significant against 0 of 20, p = 0.11).
+   does well without them, and 6 of 10 against 0 of 10 has p = 0.011 (13 of 20 against 0 of 20, p = 1.3e-5). It is consistent with H2
+   and does not prove it: the methods differ in everything else.
+2. **Observed**: Hybrid-RL, with successive scans and no velocity, has 1 of 10 here and 4 of 20 with more episodes (p = 0.11 against 0
+   of 20): undecided.
 3. **By construction**: with the velocity filter of the benchmark, a robot that stops is still seen at half of its
    speed after 0.2 s. It is a ready-made naive estimator to compare with.
 
@@ -158,18 +168,19 @@ of the hypothesis.
 
 **What the data says.**
 
-1. **Observed**: blocked episodes (unfinished robots slower than 0.05 m/s at the end) in S4 and in the mixed S4 (20 episodes):
-   AVOCADO 0 and 15%, ORCA 35 and 90%, NH-ORCA 75 and 90%, DD-AVOCADO 75 and 100%, HPSTN 50 and 50%, Hybrid-RL and Heter-CA 100
-   and 100%. Samples of the episode success vary a lot: DD-AVOCADO had 20% in 20 episodes of S4 and 11% in 100.
-2. **Observed**, and it decides what H3 can solve: there are **two kinds of deadlock** in S4. *Against the wall*: the robot was pushed
+1. **Observed**: episodes with unfinished robots in S4 and in the mixed S4: AVOCADO 0 and 10%, ORCA 30 and 90%, NH-ORCA 70 and 100%,
+   DD-AVOCADO 80 and 100%, HPSTN 50 and 70%, and S-ORCA, Hybrid-RL, Heter-CA, and DWA 100 and 100%. Samples of the episode success
+   vary a lot: DD-AVOCADO has 20% in 10 and in 20 episodes of S4, and 11% in 100.
+2. **Observed** (20 episodes, the positions are not saved by the benchmark), and it decides what H3 can solve: there are **two kinds of deadlock** in S4. *Against the wall*: the robot was pushed
    away from the door and aims at a goal behind the wall; there is no conflict, and no priority solves it. *In the door*: robots block
    each other, the conflict of H3. In the homogeneous S4, the unfinished robots in the door are 0 of 8 (ORCA), 1 of 38 (NH-ORCA), and
    15 of 46 (DD-AVOCADO); in the mixed one, 0 of 36, **68 of 134**, and **65 of 115**. The heterogeneity creates the conflict.
 3. **Isolated** (2026-11-29): the angular bias, a fixed rule that breaks the symmetry without any priority, takes
    ORCA from 93.8 / 80.8 to 96.7 / 84.2 and AVOCADO from 86.7 / 65.0 to 89.5 / 72.5 in the 24 scenarios. So "without
    priority" has to be without this bias, or the baseline already has the effect of part of the treatment.
-4. **Observed**: S3 and `COR_env1` do not discriminate: ORCA, AVOCADO, NH-ORCA, and DD-AVOCADO have 100 / 100 in both. They differ in
-   time (S3: makespan of 4.5 s in ORCA and 14.6 s in DD-AVOCADO).
+4. **Observed**: S3 and `COR_env1` do not discriminate ORCA, AVOCADO, NH-ORCA, and DD-AVOCADO, which have 100 / 100 in both. They
+   differ in time (S3: makespan of 4.5 s in ORCA and 14.6 s in DD-AVOCADO). S-ORCA is the exception: 100 / 100 in S3 and 91.2 / 40.0 in
+   `COR_env1`, with unfinished robots in 60% of the episodes and no collision.
 
 **Consequence for H3.** The baselines in which it can be verified are the ones that lock *in the door*
 (DD-AVOCADO and NH-ORCA, **in the mixed S4**), not the ones that go against the wall (ORCA, Hybrid-RL). With the current FI and the
@@ -196,13 +207,13 @@ of the heterogeneity.
    34.5 / 0.0 (20 episodes).
 2. **Isolated** (2026-11-29): the margin has a price. In the mean of the 24 scenarios, 0.1 m in place of the factor
    takes S-ORCA from 92.5 / 79.2 to 68.8 / 41.7 and NH-ORCA from 94.0 / 82.5 to 85.3 / 74.2.
-3. **Observed**: the methods with large discs are the ones that jam in the narrow passage, more with rectangles: S-ORCA 60.5 / 0.0
-   in S4 and 43.5 / 0.0 in the mixed one, DD-AVOCADO 77.7 / 11.0 (100 episodes) and 42.5 / 0.0. DD-AVOCADO has 100 / 100 in S5 with
-   `_high` noise: it is the best method there and one of the worst here. The comparison mixes holonomic and differential methods
-   (ORCA and AVOCADO pass the passage better and are holonomic), so the margin is not the only difference.
+3. **Observed**: the methods with large discs are the ones that jam in the narrow passage, more with rectangles: S-ORCA 62.0 / 0.0
+   in S4 and 41.0 / 0.0 in the mixed one, DD-AVOCADO 72.0 / 20.0 (77.7 / 11.0 with 100 episodes) and 39.0 / 0.0. Both have 100 / 100 in
+   S5 with `_high` noise: they are the best methods there and among the worst here. The comparison mixes holonomic and differential
+   methods (ORCA and AVOCADO pass the passage better and are holonomic), so the margin is not the only difference.
 4. **By construction**: the velocity also has uncertainty, 3.25 times the one of the position (0.325 m/s in `_high`),
    with a delay of about 0.2 s. A margin only for the position ignores it.
-5. DD-AVOCADO is **not** an example of H4: its margin is fixed and was made for the tracking error.
+5. DD-AVOCADO and S-ORCA are **not** examples of H4: their margins are fixed and were made for the kinematics.
 
 **Consequence for H4.** Compared with point estimates, almost any margin wins, and the result is trivial. Compared
 with a fixed margin of the worst case, an adaptive one **cannot win in `CC` in S5**, where the fixed one is already

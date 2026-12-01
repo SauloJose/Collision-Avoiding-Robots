@@ -6,7 +6,7 @@ ENV/
 output_dir/
 .pytest_cache/
 .claude/
-.results/
+results/
 docs/analysis
 
 # Python caches and compiled files

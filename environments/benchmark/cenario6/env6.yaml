@@ -128,6 +128,12 @@ obstacle:
     state: [7.2, 5.2, 0.0]
     color: 'k'
 
+  # Five moving obstacles, each drawn (start and goal) inside its own free region.
+  # Two avoid everything, the robots included: the left and the right columns (0 and 3).
+  # Three only avoid the other obstacles and ignore the robots (target_roles: obstacle):
+  # the top aisle (1), the center (2), and the bottom aisle (4).
+
+  # 0: left column, avoids the robots.
   - number: 1
     kinematics: {name: omni}
     behavior: {name: rvo, loop: true}
@@ -141,9 +147,10 @@ obstacle:
       - {name: circle, radius: 0.15}
     color: 'r'
 
+  # 1: top aisle, ignores the robots.
   - number: 1
     kinematics: {name: omni}
-    behavior: {name: rvo, loop: true}
+    behavior: {name: rvo, loop: true, target_roles: obstacle}
     distribution:
       name: random
       range_low: [11.5, 11.0, -3.1416]
@@ -154,9 +161,10 @@ obstacle:
       - {name: circle, radius: 0.15}
     color: 'r'
 
+  # 2: center, ignores the robots.
   - number: 1
     kinematics: {name: omni}
-    behavior: {name: rvo, loop: true}
+    behavior: {name: rvo, loop: true, target_roles: obstacle}
     distribution:
       name: random
       range_low: [5.8, 8.5, -3.1416]
@@ -167,6 +175,7 @@ obstacle:
       - {name: circle, radius: 0.15}
     color: 'r'
 
+  # 3: right column, avoids the robots.
   - number: 1
     kinematics: {name: omni}
     behavior: {name: rvo, loop: true}
@@ -180,9 +189,10 @@ obstacle:
       - {name: circle, radius: 0.15}
     color: 'r'
 
+  # 4: bottom aisle, ignores the robots.
   - number: 1
     kinematics: {name: omni}
-    behavior: {name: rvo, loop: true}
+    behavior: {name: rvo, loop: true, target_roles: obstacle}
     distribution:
       name: random
       range_low: [11.5, 3.5, -3.1416]

@@ -42,7 +42,7 @@ scenario 0. The file name without the extension is the name used by the benchmar
 | 3 | 8 × 8 | 8 circles (0.2 m) | Corridor between two walls: four lanes, head-on |
 | 4 | 12 × 12 | 10 circles (0.2 m), with LiDAR | Narrow passage of HPSTN, with the dimensions of its authors: two groups swap sides through a 2 m door, in an arena of 10 m. `H_G_env4` and `NH_G_env4`: the same, with 5 circles and 5 rectangles (0.65 × 0.4 m) of the same kinematics |
 | 5 | 12 × 12 | 10 circles (0.2 m) | Antipodal circle with the same 13 obstacles, clean and with three noise levels |
-| 6 | 20 × 20 | 8, mixed kinematics and geometries | Warehouse: shelves, boxes, and five moving obstacles |
+| 6 | 20 × 20 | 8, mixed kinematics and geometries | Warehouse: six shelves, four boxes, and five moving obstacles, each placed at random in its own free region. Two avoid the robots (left and right columns); three ignore them (`target_roles: obstacle`: top aisle, center, and bottom aisle) |
 
 The 13 obstacles are nine circles and four squares. Scenarios 2 to 5 have an `H_` and an
 `NH_` version of each layout. Two YAMLs are outside the default lists of the benchmark:

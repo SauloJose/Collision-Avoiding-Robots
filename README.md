@@ -218,11 +218,11 @@ python -m src.bench.benchmark --method dwa --scenarios NH_R14_env0 C_env1 --outp
 
 Each scenario is a YAML in `environments/benchmark/cenario<N>/`, and its name is the file name without the extension (e.g. `NH_R8_env0` → `cenario0/NH_R8_env0.yaml`). For every selected scenario, the benchmark runs `--episodes` episodes with seeds derived from the scenario name (reproducible and independent of the order of the list). In each episode the starts are displaced by at most 5 cm, drawn from the seed and equal for every method (`--start-jitter`); otherwise a deterministic method would repeat the same episode. At each step the method computes the commands, the simulator advances, and `MetricCollector` records success, collisions, clearance, arrival time, speed, and freezing from the true state.
 
-**Scenario choice depends on the method type.** Holonomic methods (`VO`, `RVO`, `ORCA`, `AVOCADO`) use the `H_` (omni-only) scenarios; non-holonomic and DRL methods (`S-ORCA`, `NH-ORCA`, `DD-AVOCADO`, `DWA`, `Heter-CA`, `HPSTN`, `RL-RVO`, `Hybrid-RL`) use the `NH_` (differential-only) ones. The mixed scenarios of environment 1 are run by all of them.
+**Scenario choice depends on the method type.** Holonomic methods (`VO`, `RVO`, `ORCA`, `AVOCADO`) use the `H_` (omni-only) scenarios; non-holonomic and DRL methods (`S-ORCA`, `NH-ORCA`, `DD-AVOCADO`, `DWA`, `Heter-CA`, `HPSTN`, `RL-RVO`, `Hybrid-RL`) use the `NH_` (differential-only) ones. The mixed scenarios of environment 1 and the warehouse of environment 6 (`env6`) are run by all of them.
 
 | Command | Scenarios executed |
 | --- | --- |
-| `--method <m>` | The 25 default scenarios of the method's type (environments 0 to 5) |
+| `--method <m>` | The 26 default scenarios of the method's type (environments 0 to 6) |
 | `--environment N [N ...]` | Only the scenarios of environment N, already filtered for the method's type |
 | `--scenarios name ...` | Exactly the listed names or YAML paths, **without** checking the type of the method |
 

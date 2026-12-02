@@ -53,7 +53,7 @@ radii.
 
 ## Scenario Selection
 
-Without `--scenarios`, each method runs the 25 scenarios of its type. `--environment N` keeps
+Without `--scenarios`, each method runs the 26 scenarios of its type. `--environment N` keeps
 only the ones of environment `N`.
 
 | Environment | Holonomic (`orca`, `rvo`, `vo`, `avocado`) | Non-holonomic and DRL (`sorca`, `nhorca`, `ddavocado`, `dwa`, `heterca`, `rlrvo`, `hpstn`, `hybridrl`) |
@@ -65,9 +65,10 @@ only the ones of environment `N`.
 | 3 | `H_env3` | `NH_env3` |
 | 4 | `H_env4`, `H_G_env4` | `NH_env4`, `NH_G_env4` |
 | 5 | `H_env5`, `H_env5_{low,medium,high}` | `NH_env5`, `NH_env5_{low,medium,high}` |
+| 6, mixed kinematics | `env6` (warehouse) | the same |
 
 `--scenarios` accepts any name above, the other YAMLs of `environments/benchmark/cenario*/`
-(such as `env6`, the warehouse), or a YAML path, without filtering by method type.
+(such as `SO_env2`), or a YAML path, without filtering by method type.
 
 ## Mixed Kinematics (Scenario 1)
 

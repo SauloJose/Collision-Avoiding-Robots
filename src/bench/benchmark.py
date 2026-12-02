@@ -122,6 +122,9 @@ def _circular_env0(prefix: str) -> tuple[str, ...]:
 # with and without objects): they are valid for any method and are in the default list of all of
 # them, so they run both with --environment 1 and in a full run / --many-methods.
 MIXED_SCENARIOS = ("NO_env1", "env1", "NO_C_env1", "C_env1", "NO_COR_env1", "COR_env1")
+# Scenario 6 (warehouse) also mixes kinematics and geometries, so it is valid for any method as
+# well. It closes the default list of all of them: it runs with --environment 6 and in a full run.
+WAREHOUSE_SCENARIO = "env6"
 
 # Inferences discarded before measuring the decision time (warm-up).
 WARMUP_STEPS = 5
@@ -320,7 +323,11 @@ def _learned_methods() -> list[str]:
 
 
 def default_scenarios_for_method(method: str) -> tuple[str, ...]:
-    """The 25 scenarios whose robots have the kinematics of the commands of the method."""
+    """The 26 default scenarios of the method.
+
+    Robots with the kinematics of the commands of the method, plus the ones that mix kinematics
+    (scenario 1 and the warehouse of scenario 6), which run through the onboard converter.
+    """
     if get_method(method).holonomic:
         return (
             *_circular_env0("H"),
@@ -334,6 +341,7 @@ def default_scenarios_for_method(method: str) -> tuple[str, ...]:
             "H_G_env4",
             "H_env5",
             *_noisy("H_env5"),
+            WAREHOUSE_SCENARIO,
         )
     return (
         *_circular_env0("NH"),
@@ -347,6 +355,7 @@ def default_scenarios_for_method(method: str) -> tuple[str, ...]:
         "NH_G_env4",
         "NH_env5",
         *_noisy("NH_env5"),
+        WAREHOUSE_SCENARIO,
     )
 
 
@@ -356,8 +365,8 @@ def scenarios_for_environments(method: str, environments: tuple[int, ...]) -> tu
     Starts from the default list of the method (holonomic: NO_env2/H_envN...; differential and
     DRL: NO_NH_env2/NH_envN...), so the type of kinematics is respected and the
     _low/_medium/_high variants come along. The mixed-kinematics scenarios of scenario 1 (env1,
-    C_env1, COR_env1, and the NO_ ones) are already part of that list, so --environment 1 and a
-    full run choose exactly the same env1 scenarios.
+    C_env1, COR_env1, and the NO_ ones) and env6 are already part of that list, so
+    --environment N and a full run choose exactly the same scenarios of environment N.
     """
     pool = default_scenarios_for_method(method)
     selected: list[str] = []
@@ -1207,7 +1216,8 @@ def _parse_args() -> list[BenchmarkConfig]:
             "Run only the scenarios of environment N (0-6), choosing the right variants for "
             "the type of the method (holonomic/differential), including _low/_medium/_high. "
             "In environment 1: H_env1 (holonomic) or NH_env1 (differential/DRL), plus C_env1, "
-            "env1, and COR_env1, each one with and without objects (NO_). The default run "
+            "env1, and COR_env1, each one with and without objects (NO_). Environment 6 is "
+            "env6 (warehouse, mixed kinematics) for every method. The default run "
             "(without --environment/--scenarios, also with --many-methods) already includes "
             "all of them. Cannot be used with --scenarios. --cenario is the former name."
         ),

@@ -16,6 +16,7 @@ import yaml
 from src.adapter import RADIUS_FACTOR, IRSimAdapter
 from src.bench.benchmark import (
     MIXED_SCENARIOS,
+    WAREHOUSE_SCENARIO,
     BenchmarkConfig,
     BenchmarkRunner,
     BenchmarkSummary,
@@ -328,9 +329,10 @@ class ScenarioTests(unittest.TestCase):
     def test_default_scenarios_follow_method_kinematics(self) -> None:
         for method in available_methods():
             scenarios = default_scenarios_for_method(method)
-            self.assertEqual(len(scenarios), 25)
-            self.assertTrue(set(MIXED_SCENARIOS) <= set(scenarios))
-            for scenario in set(scenarios) - set(MIXED_SCENARIOS):
+            self.assertEqual(len(scenarios), 26)
+            mixed = {*MIXED_SCENARIOS, WAREHOUSE_SCENARIO}
+            self.assertTrue(mixed <= set(scenarios))
+            for scenario in set(scenarios) - mixed:
                 robots = yaml.safe_load(
                     resolve_scenario(scenario).read_text(encoding="utf-8-sig")
                 )["robot"]
@@ -340,6 +342,13 @@ class ScenarioTests(unittest.TestCase):
         self.assertEqual(
             BenchmarkConfig(method="orca", scenarios=("H_env3",)).scenarios, ("H_env3",)
         )
+
+    def test_environment_6_is_the_warehouse_for_every_method(self) -> None:
+        for method in available_methods():
+            config = BenchmarkConfig(method=method, environments=(6,))
+            self.assertEqual(config.scenarios, ("env6",))
+            self.assertEqual(default_scenarios_for_method(method)[-1], "env6")
+            self.assertEqual(config.output_path.name, f"results_{method}_env6.json")
 
     def test_mixed_geometry_of_scenario_4_only_changes_the_shapes(self) -> None:
         def load(name: str) -> dict:
@@ -371,8 +380,18 @@ class ScenarioTests(unittest.TestCase):
                 [o["behavior"].get("target_roles", "all") for o in moving], ["all", "obstacle"]
             )
 
+    def test_moving_obstacles_of_scenario_6(self) -> None:
+        # Two avoid the robots (the left and the right columns); three ignore them.
+        world = yaml.safe_load(resolve_scenario("env6").read_text(encoding="utf-8-sig"))
+        moving = [o for o in world["obstacle"] if "behavior" in o]
+        self.assertEqual([o["number"] for o in moving], [1] * 5)
+        self.assertEqual(
+            [o["behavior"].get("target_roles", "all") for o in moving],
+            ["all", "obstacle", "obstacle", "all", "obstacle"],
+        )
+
     def test_converter_is_used_only_in_mixed_scenarios(self) -> None:
-        for scenario in (*MIXED_SCENARIOS, "env6"):
+        for scenario in (*MIXED_SCENARIOS, WAREHOUSE_SCENARIO):
             path = resolve_scenario(scenario)
             self.assertEqual(_command_kinematics("orca", path), "omni")
             self.assertEqual(_command_kinematics("nhorca", path), "diff")
@@ -458,7 +477,7 @@ class RegistrationTests(unittest.TestCase):
         self.assertEqual(summary.config["planner_parameters"], {"t_h": 2.5})
         self.assertEqual(summary.config["planner_calibration"], {"d_max": 4.0})
         self.assertIn("Method: NEW", format_summary_table(summary))
-        self.assertEqual(len(default_scenarios_for_method("new")), 25)
+        self.assertEqual(len(default_scenarios_for_method("new")), 26)
         with self.assertRaisesRegex(ValueError, "always runs on the CPU"):
             BenchmarkConfig(method="new", device="cuda")
         env = make_env("H_env3")

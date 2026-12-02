@@ -7,7 +7,7 @@ import unittest
 import numpy as np
 from irsim.lib import differential_kinematics
 
-from src.bench.benchmark import MIXED_SCENARIOS, resolve_scenario
+from src.bench.benchmark import MIXED_SCENARIOS, WAREHOUSE_SCENARIO, resolve_scenario
 from src.bench.controllers import create_controller
 from src.bench.methods import all_methods, get_method
 from src.gymnasium_env import IRSimGymEnv
@@ -122,7 +122,7 @@ class OnboardConverterTests(unittest.TestCase):
         planners = [m.name for m in all_methods().values() if not m.is_learned]
         for method in (*planners, "rlrvo"):
             command = get_method(method).kinematics
-            for scenario in MIXED_SCENARIOS:
+            for scenario in (*MIXED_SCENARIOS, WAREHOUSE_SCENARIO):
                 with self.subTest(method=method, scenario=scenario):
                     env = self.mixed_env(command, scenario)
                     observation, _ = env.reset(seed=1)

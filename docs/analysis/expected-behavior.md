@@ -321,7 +321,8 @@ It does not measure the quality of DWA in its own problem.
 reproduced: 96.7% with 6 robots and 90.8% with 12, against 100% and 93.3%, with longer paths (7.8 and 13.7 m,
 against 6.5 and 12.2 m). The group swap is not: 65%, against 93.3%. The article reports a stuck rate of 0%
 in the warehouse and in the real experiments (Figs. 11 and 13), which is not reproduced: 6.7% in our
-warehouse, whose layout was estimated from a figure. Measuring the distance of the obstacles to their center,
+warehouse, whose layout was estimated from a figure (measured before 2026-12-02, when all of its moving
+obstacles still avoided the robots). Measuring the distance of the obstacles to their center,
 instead of their surface, was tested and did not help (61.4 / 9.2 in the 24 scenarios, with 1.43 collisions
 per episode).
 

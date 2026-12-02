@@ -21,11 +21,14 @@ Registered methods: `orca`, `rvo`, `vo`, `avocado` (holonomic), `sorca`, `nhorca
 `python -m src.bench.check_methods` lists them with their configuration and tests each one.
 
 ```powershell
-# One method on the 25 default scenarios of its type
+# One method on the 26 default scenarios of its type
 python -m src.bench.benchmark --method avocado --episodes 30
 
 # Several methods in sequence, only on environment 1
 python -m src.bench.benchmark --many-methods orca nhorca dwa --environment 1
+
+# Only the warehouse (env6), 50 episodes per method
+python -m src.bench.benchmark --many-methods orca avocado sorca nhorca ddavocado dwa heterca hpstn hybridrl --environment 6 --episodes 50
 
 # Specific scenarios (names or YAML paths)
 python -m src.bench.benchmark --method dwa --scenarios NH_R14_env0 C_env1
@@ -33,14 +36,14 @@ python -m src.bench.benchmark --method dwa --scenarios NH_R14_env0 C_env1
 
 | Option | Scenarios executed |
 |---|---|
-| (none) | The 25 default scenarios of the method's type |
-| `--environment N [N ...]` | Only environment `N` (0 to 5), already filtered for the method's type |
+| (none) | The 26 default scenarios of the method's type |
+| `--environment N [N ...]` | Only environment `N` (0 to 6), already filtered for the method's type |
 | `--scenarios name ...` | Exactly the listed names or YAML paths, without filtering |
 
 `--environment` (formerly `--cenario`, still accepted) and `--scenarios` are mutually exclusive.
 In environment 1, the selection
 includes the mixed-kinematics scenarios (`env1`, `C_env1`, `COR_env1`, and their `NO_`
-versions); they and `env6` (`--scenarios env6`) are run by every method through the
+versions); they and `env6`, the only scenario of environment 6, are run by every method through the
 [onboard converter](../../src/bench/README.md#mixed-kinematics-scenario-1), with no
 extra option.
 

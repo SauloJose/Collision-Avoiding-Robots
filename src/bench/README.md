@@ -145,8 +145,8 @@ generator, and so does Heter-CA with its 221 beams (`src/lidar.py`). The YAMLs a
 ### 2. Communication noise
 
 - **Perceived position:** independent Gaussian noise per axis,
-  $\text{pos}_{\text{perceived}} = \text{pos}_{\text{true}} + \mathcal{N}(0, \text{pos\_std}^2)$,
-  with `pos_std` given by the scenario suffix: `low = 0.02 m`, `medium = 0.05 m`,
+  $\text{pos}_{\text{perceived}} = \text{pos}_{\text{true}} + \mathcal{N}(0, \sigma^2)$,
+  with $\sigma$ = `pos_std` given by the scenario suffix: `low = 0.02 m`, `medium = 0.05 m`,
   `high = 0.10 m`, and `0` without a suffix. These values are provisional: they have not
   been calibrated against the LiDAR noise above.
 - **Perceived velocity:** finite difference of consecutive perceived positions, smoothed

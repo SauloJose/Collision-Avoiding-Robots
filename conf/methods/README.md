@@ -102,7 +102,8 @@ Edit the `calibrated` table of the YAML. The methods that have one:
 To calibrate another method, add the table to its YAML. To return to the authors' values, remove the
 table: they are the defaults of the classes. Each results file records what it used in
 `config.planner_parameters` and `config.planner_calibration`. Update
-[`conf/README.md`](../README.md) too: it compares every value with the authors' one.
+[`conf/README.md`](../README.md) and [`docs/method-parameters.md`](../../docs/method-parameters.md)
+too: both compare every value with the authors' one.
 
 For a single run, without editing anything, use
 [`controller_options`](../README.md#how-to-change-a-value).

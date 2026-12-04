@@ -5,7 +5,8 @@ authors use, when they publish one. The code and the YAMLs of [`conf/methods/`](
 are the source of these values; this file only documents them (the behavior that follows from them is
 explained in [`docs/expected-behavior.md`](../docs/expected-behavior.md)), and
 [How to Change a Value](#how-to-change-a-value) says where each one is. To add a method, see
-[`conf/methods/README.md`](./methods/README.md#add-a-method).
+[`conf/methods/README.md`](./methods/README.md#add-a-method). A summary with only the tables, and
+where each value is set, is in [`docs/method-parameters.md`](../docs/method-parameters.md).
 
 The last column of the tables tells where the benchmark value comes from:
 

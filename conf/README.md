@@ -412,7 +412,8 @@ test script of the checkpoint (`test_world.yaml`).
 
 ### HPSTN
 
-[ZCBao/hpstn](https://github.com/ZCBao/hpstn), checkpoint `O_HPSTN` and its `config.yaml`.
+[Zhou et al., 2026](https://doi.org/10.1109/TASE.2026.3702740), and [ZCBao/hpstn](https://github.com/ZCBao/hpstn), checkpoint
+`O_HPSTN` and its `config.yaml`.
 
 | Parameter | Authors | Benchmark | Status |
 |---|---|---|---|

@@ -422,8 +422,8 @@ defines it; the code of the authors uses the velocity requested in the previous 
 
 ### HPSTN (`hpstn`)
 
-Network, observation, and action conversion of [ZCBao/hpstn](https://github.com/ZCBao/hpstn),
-checkpoint `O_HPSTN` by default. 180-beam LiDAR (180°, 5 m) for obstacles, communication
+[Zhou et al., 2026](https://doi.org/10.1109/TASE.2026.3702740), network, observation, and action conversion of
+[ZCBao/hpstn](https://github.com/ZCBao/hpstn), checkpoint `O_HPSTN` by default. 180-beam LiDAR (180°, 5 m) for obstacles, communication
 for at most five neighbors within 5 m, and three frames of history. Rectangular robots are
 observed as polygons, as in the authors' environment (the checkpoints were trained with
 circular robots only). Robots that arrived (0.1 m) or collided receive a zero command. An

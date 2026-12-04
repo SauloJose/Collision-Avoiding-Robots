@@ -28,7 +28,7 @@ The code implements and evaluates the following navigation and collision-avoidan
 - `DWA` (Dynamic Window Approach)
 - `Heter-CA` (reactive method for robots of different sizes and limits, with communication and LiDAR)
 - `RL-RVO` (reinforcement-learned reciprocal velocity obstacles)
-- `HPSTN` (hierarchical policy with temporal/spatial observations combining LiDAR and neighbor states)
+- `HPSTN` (Hierarchical Perception Spatio-Temporal Network: a learned policy that combines LiDAR and the states of the neighbors)
 - `Hybrid-RL` (reinforcement learning policy over raw 2D LiDAR scans, inside a hybrid control with a PID and a safe policy)
 
 Each method follows its authors: the equations of the paper, the official code when there is one, and the authors' parameter values. The exception is the neighborhood, the horizons, and the angular deviation of `orca`, `avocado`, and `ddavocado`, [calibrated](src/bench/README.md#calibrated-values-orca-avocado-and-ddavocado) for circular scenarios; [`conf/README.md`](conf/README.md) compares every value with the authors' one. Each method is registered by one YAML, so adding one does not change the benchmark code ([how to add a method](conf/methods/README.md#add-a-method)). The sources, the values, and the few choices the authors leave open are in [`src/bench/README.md`](src/bench/README.md#method-details), and `src/test_methods.py` checks them.
@@ -42,6 +42,7 @@ The nine geometric planners share one adapter: `src/scene.py` reads the IR-Sim w
 ├── README.md
 ├── LICENSE                  # MIT, for the code of this repository
 ├── THIRD_PARTY_NOTICES.md   # licenses of the third-party code and weights
+├── LICENSES/                # full text of the Apache License 2.0 (ports of RVO2 and RVO)
 ├── pyproject.toml           # package metadata and dependencies (pip install -e .)
 ├── setup.py                 # for tools that still call setup.py
 ├── requirements.txt         # exact versions of the experiments, AVOCADO, and the project
@@ -192,7 +193,7 @@ Available choices are `world`, `world-r`, `world-c`, `world-ro`, `world-co`, and
 
 ## Benchmarking and noise evaluation
 
-The repository includes an automated benchmark suite (`src/bench/benchmark.py`, also accessible via `projects/BENCHMARK/entry.py`) that evaluates all registered methods across standardized scenarios (`cenario0` through `cenario6`) and exports per-scenario CSVs (`*_summary_<date>.csv`), per-episode CSVs (`*_episodes_<date>.csv`), and full JSON logs under `output_dir/BENCHMARK/<method>/`. The report of the last run (summary tables and details per scenario) is in `projects/BENCHMARK/results/benchmark_data.txt`.
+The repository includes an automated benchmark suite (`src/bench/benchmark.py`, also accessible via `projects/BENCHMARK/entry.py`) that evaluates all registered methods across standardized scenarios (`cenario0` through `cenario6`) and exports per-scenario CSVs (`*_summary_<date>_<time>.csv`), per-episode CSVs (`*_episodes_<date>_<time>.csv`), and full JSON logs under `output_dir/BENCHMARK/<method>/`. The report of the last run (summary tables and details per scenario) is in `projects/BENCHMARK/results/benchmark_data.txt`.
 
 | Document | Contents |
 | --- | --- |
@@ -281,11 +282,12 @@ python -m src.bench.benchmark --method hpstn --scenarios NH_env5 --perception-po
 
 ## Installation
 
-Python 3.11 is required; the experiments used 3.11.9. AVOCADO's library is compiled during the
-installation, so a C++ compiler is needed too: on Windows, the "Desktop development with C++"
-workload of the [Visual Studio Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/);
-on Linux, `g++` (the `build-essential` package); on macOS, the Xcode command line tools. pip
-downloads CMake and Cython by itself.
+Python 3.11 or newer is required; the experiments used 3.11.9, the only version tested. AVOCADO's
+library is compiled during the installation, so a C++ compiler is needed too: on Windows, the
+"Desktop development with C++" workload of the
+[Visual Studio Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/); on Linux,
+`g++` (the `build-essential` package); on macOS, the Xcode command line tools. pip downloads CMake
+and Cython by itself.
 
 ```bash
 git clone --recurse-submodules https://github.com/SauloJose/Collision-Avoiding-Robots.git
@@ -448,7 +450,7 @@ The scenarios in `environments/` describe 2D worlds with robots, goals, obstacle
 environments/teste/<homo|heter>/<format>/<holonomic|non_holonomic|mixed>/objects/<none|static|dynamic|mixed>/
 ```
 
-Formats describe the layout, for example `circular`, `square`, `narrow`, `cross`, `linear`, or `custom`. Object categories indicate whether the environment has no obstacles, static obstacles, dynamic obstacles, or both (`mixed`). The directory and filename use `homo` for homogeneous robots and `heter` for heterogeneous robots; for example, `homo_env_10.yaml`.
+Formats describe the layout: `circular`, `random`, `dense`, `narrow`, `linear`, or `custom`. Object categories indicate whether the environment has no obstacles, static obstacles, dynamic obstacles, or both (`mixed`). The directory and filename use `homo` for homogeneous robots and `heter` for heterogeneous robots; for example, `homo_env_10.yaml`.
 
 This organization separates scenario properties into four independent choices:
 
@@ -467,22 +469,25 @@ A typical YAML structure is:
 
 ```yaml
 world:
-  width: 20
-  height: 20
+  width: 12
+  height: 12
+  offset: [0, 0]
   step_time: 0.1
-  sample_time: 0.1
   control_mode: manual
-  collision_mode: stop
 
 robot:
   - kinematics: {name: omni}
-    shape: {name: circle, radius: 0.3}
-    state: [2.0, 2.0, 0.0]
-    goal: [18.0, 18.0, 0.0]
-    vel_max: [0.5, 0.5]
-    vel_min: [-0.5, -0.5]
-    color: 'blue'
+    name: r0
+    shape: {name: circle, radius: 0.2}
+    state: [3.47, 1.6179, 1.0472]
+    goal: [8.53, 10.3821, 0.0]
+    vel_max: [1.5, 1.5]
+    vel_min: [-1.5, -1.5]
+    color: 'g'
 ```
+
+This is the first robot of `cenario0/NO_H_R6_env0.yaml`. In the benchmark scenarios, omnidirectional
+robots are green (`'g'`) and differential ones are blue.
 
 Bulk generation of environments can be performed with the utility:
 
@@ -521,7 +526,7 @@ print(velocities)
 * The ORCA core, its extension variants, compiled planners, and DRL policies are active and integrated into the simulation and benchmark pipelines.
 * The first run may take longer due to the JIT compilation of `numba`.
 * Parameters, seeds, and noise settings are automatically recorded in the benchmark JSON outputs to enable reproducible comparisons.
-* Results generated before 2026-11-29 used other versions of the methods and cannot be mixed with new ones.
+* This is version 1.0.0 (`pyproject.toml`). Compare only results produced by the same version of the methods.
 
 ## Main references
 
@@ -530,7 +535,7 @@ The links below point to the original project/software repositories where availa
 | Method/component | Original repository or software | Primary paper/project source |
 | --- | --- | --- |
 | IR-Sim | [Official IR-Sim repository](https://github.com/hanruihua/ir-sim) | [IR-Sim project](https://github.com/hanruihua/ir-sim) |
-| HPSTN | [Original HPSTN repository](https://github.com/ZCBao/hpstn/) | [HPSTN source](https://github.com/ZCBao/hpstn/) |
+| HPSTN | [Official HPSTN repository](https://github.com/ZCBao/hpstn/) | [Zhou et al., “Hierarchical Perception Spatio-Temporal Network for Distributed Multi-Robot Collision Avoidance,” IEEE Transactions on Automation Science and Engineering, 2026](https://doi.org/10.1109/TASE.2026.3702740) |
 | ORCA / RVO2 | [Official RVO2 repository](https://github.com/snape/RVO2) | [ORCA authors' project and publications](https://gamma.cs.unc.edu/ORCA/) |
 | S-ORCA | [RVO2 upstream software](https://github.com/snape/RVO2); [related third-party non-holonomic implementation](https://github.com/dongfangliu/NH-ORCA-python) | [Original S-ORCA paper and project page](https://gamma.cs.unc.edu/ORCA-DD/) |
 | NH-ORCA | [RVO2 upstream software](https://github.com/snape/RVO2); [related third-party NH-ORCA implementation](https://github.com/dongfangliu/NH-ORCA-python) | [Original NH-ORCA paper](https://doi.org/10.1007/978-3-642-32723-0_15) |
@@ -552,9 +557,11 @@ This repository is structured as an academic experimentation environment and not
 
 ## License
 
-The code of this repository is under the [MIT License](LICENSE). The third-party code and weights it includes (AVOCADO, HPSTN, RL-RVO, and the ports of RVO2 and of the RVO Library) keep the licenses of their authors; see [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
+The code of this repository is under the [MIT License](LICENSE). The third-party code and weights it includes (HPSTN, RL-RVO, and the ports of RVO2 and of the RVO Library) keep the licenses of their authors, and so do the submodules, AVOCADO and rl-collision-avoidance, which are downloaded from their own repositories; see [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 
 ---
+
+Version: 1.0.0
 
 Author: Saulo José
 

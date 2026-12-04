@@ -291,7 +291,7 @@ Han et al., 2022, and the repository `rl_rvo_nav`. File:
 
 ### HPSTN
 
-The repository `ZCBao/hpstn`, checkpoint `O_HPSTN` and its `config.yaml`. File:
+Zhou et al., 2026, and the repository `ZCBao/hpstn`, checkpoint `O_HPSTN` and its `config.yaml`. File:
 [`src/nn/hpstn/method.py`](../src/nn/hpstn/method.py), YAML:
 [`hpstn.yaml`](../conf/methods/hpstn.yaml). [Why](../conf/README.md#hpstn).
 

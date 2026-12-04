@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "collision-avoiding-robots"
-version = "0.1.0"
+version = "1.0.0"
 description = "Benchmark of multi-robot navigation and collision-avoidance methods in IR-Sim"
 readme = "README.md"
 requires-python = ">=3.11"

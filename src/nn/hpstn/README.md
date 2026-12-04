@@ -1,6 +1,8 @@
 # HPSTN with IR-Sim and Gymnasium
 
-[Original HPSTN repository](https://github.com/ZCBao/hpstn/)
+Paper: [Zhou et al., “Hierarchical Perception Spatio-Temporal Network for Distributed Multi-Robot Collision Avoidance,” IEEE Transactions on Automation
+Science and Engineering, 2026](https://doi.org/10.1109/TASE.2026.3702740). Code and checkpoints:
+[official HPSTN repository](https://github.com/ZCBao/hpstn/).
 
 IR-Sim owns the simulation: world loading, robot motion, collisions, goals,
 rendering, and native LiDAR ray casting. HPSTN uses the shared `IRSimGymEnv`

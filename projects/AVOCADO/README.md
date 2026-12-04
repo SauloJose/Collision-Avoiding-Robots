@@ -24,9 +24,10 @@ pip install -r requirements.txt
 python projects\AVOCADO\entry.py
 ```
 
-`requirements.txt` installs `pyavocado` from a local path of the author's machine. On
-another computer, replace that line by the path of your checkout, or remove it and run
-`pip install .\extras\AVOCADO` (it compiles C++ through Cython and CMake).
+`requirements.txt` compiles and installs the library (`pyavocado`) with `extras/pyavocado`, from
+the sources of the submodule `extras/AVOCADO`. It needs a C++ compiler; see
+[Installation](../../README.md#installation). To add it to an installation made without it, run
+`pip install .\extras\pyavocado`.
 
 The default scenario is `environments\benchmark\cenario2\env2.yaml`. Choose another one,
 always with holonomic robots, with `--world`, `--benchmark`, `--path`, or the

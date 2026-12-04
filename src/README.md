@@ -155,13 +155,8 @@ with its authors with `python -m unittest src.test_methods`.
 
 ## Gymnasium Integration
 
-Install the project dependencies, including Gymnasium:
-
-```powershell
-pip install -r requirements.txt
-```
-
-Create an `IRSimGymEnv` around a centralized YAML scenario:
+Gymnasium is installed with the project ([Installation](../README.md#installation)). Create an
+`IRSimGymEnv` around a centralized YAML scenario:
 
 ```python
 from pathlib import Path
@@ -213,13 +208,13 @@ building reproducible benchmarks, see [`docs/README.md`](../docs/README.md).
 
 ## Dependencies and Notes
 
-- ORCA, RVO, and VO use NumPy; their core numerical searches also use Numba.
-- ORCA additionally uses SciPy's `cKDTree` for neighbor queries.
+- VO, RVO, ORCA, and DWA use NumPy; their core numerical searches also use Numba.
 - S-ORCA and NH-ORCA build on the ORCA implementation, and DD-AVOCADO on the AVOCADO and the
   NH-ORCA ones.
-- The IR-Sim adapter requires IR-Sim.
-- Gymnasium and `IRSimGymEnv` are optional when running the original
-  IR-Sim-only entrypoints.
+- The IR-Sim adapter requires IR-Sim, and the entrypoints run the planners through
+  `IRSimGymEnv`, so they also need Gymnasium.
+- AVOCADO and DD-AVOCADO need the compiled library (`pip install ./extras/pyavocado`); the learned methods
+  need PyTorch. Both are imported only when one of these methods runs.
 - Planner APIs assume compatible state dimensions, robot kinematics, and
   action limits. Check the selected YAML and controller configuration before
   reusing a planner in another scenario.

@@ -1,0 +1,52 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "collision-avoiding-robots"
+version = "0.1.0"
+description = "Benchmark of multi-robot navigation and collision-avoidance methods in IR-Sim"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Saulo José" }]
+keywords = [
+    "multi-robot navigation",
+    "collision avoidance",
+    "ORCA",
+    "velocity obstacles",
+    "reinforcement learning",
+    "IR-Sim",
+    "benchmark",
+]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Intended Audience :: Science/Research",
+    "Topic :: Scientific/Engineering",
+]
+# Minimum versions are the ones of the experiments (requirements.txt pins them exactly).
+# IR-Sim stays in 2.11.x: the benchmark uses its internals (robot.kf, the plot of the world).
+# AVOCADO's compiled library is installed apart: pip install ./extras/pyavocado
+dependencies = [
+    "ir-sim>=2.11,<2.12",
+    "numpy>=2.4",
+    "numba>=0.67",
+    "torch>=2.15",
+    "gymnasium>=1.4",
+    "PyYAML>=6.0",
+    "matplotlib>=3.11",
+    "shapely>=2.1",
+]
+
+[project.urls]
+Repository = "https://github.com/SauloJose/Collision-Avoiding-Robots"
+
+# The code imports itself as `src.*` and reads conf/, environments/, and the checkpoints from the
+# checkout, so install it in editable mode: pip install -e .
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["src", "src.*"]
+exclude = ["*.__pycache__"]
+namespaces = true

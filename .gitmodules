@@ -1,0 +1,6 @@
+[submodule "extras/HybridRL"]
+	path = extras/HybridRL
+	url = https://github.com/Acmece/rl-collision-avoidance.git
+[submodule "extras/AVOCADO"]
+	path = extras/AVOCADO
+	url = https://github.com/dmartinezbaselga/AVOCADO.git

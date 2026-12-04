@@ -184,7 +184,7 @@ for every scenario of the run.
 | Arrival time / completion time | Mean over the robots / slowest robot. A robot that does not arrive counts with the horizon (`max_steps * step_time`). |
 | Distance, speed | Path length until arrival, and path length divided by the active time. |
 | Minimum clearance | Smallest shape-to-shape distance of the whole episode (0 = contact). |
-| Freeze | Time below `velocity_epsilon` while away from the goal. An episode has a freeze incident (FI) if one robot stays frozen for longer than `deadlock_time`. **It is not a deadlock rate**: it also counts robots that stopped after colliding and robots that waited and arrived ([why](../../docs/hypotheses.md#threats-to-validity)). |
+| Freeze | Time below `velocity_epsilon` while away from the goal. An episode has a freeze incident (FI) if one robot stays frozen for longer than `deadlock_time`. **It is not a deadlock rate**: it also counts robots that stopped after colliding and robots that waited and arrived. |
 | Kinematic violation (VC) | Fraction of decisions, up to arrival, whose command is outside `[vel_min, vel_max]` (or above the acceleration limit, if configured), before any clipping. |
 | Decision time | Wall time of one `act()` call for the whole team: median and 95th percentile. The simulation of the LiDAR (`hybridrl`, `heterca`) is not included. |
 
@@ -224,9 +224,8 @@ which are built on ORCA, are not affected.
 - **Angular deviation.** The preferred velocity is rotated by `bias + noise`, with
   $\text{bias} = \text{clip}(b_0 / \sqrt{N/10},\ 0.03,\ b_0)$ for a team of $N$ robots. All
   robots deviate to the same side, so the exchange of positions in a circle becomes a
-  roundabout. The noise is $0.02 \sin(12.9898\,x + 78.233\,y)$ in `orca` (equations 42 and 43
-  of `docs/ORCA.pdf`) and uniform in $[-0.02, 0.02]$, seeded by the episode, in `avocado` and
-  `ddavocado`.
+  roundabout. The noise is $0.02 \sin(12.9898\,x + 78.233\,y)$ in `orca` and uniform in $[-0.02, 0.02]$,
+  seeded by the episode, in `avocado` and `ddavocado`.
   ORCA has no such mechanism: AVOCADO's authors report that it deadlocks in every
   cooperative circle because of the symmetry.
 - **Scale.** The authors' values belong to robots of other sizes. In radii of the robot

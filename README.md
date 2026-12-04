@@ -1,6 +1,6 @@
 # Robot Navigation and Collision Avoidance Experiments with IR-Sim
 
-This repository contains implementations and experiments with navigation and collision-avoidance methods for mobile robots in 2D environments, integrated with the [IR-Sim](https://github.com/hanruihua/ir_sim) simulator. The research goal is to compare how these methods guide robots toward their goals while avoiding other robots and static or moving obstacles—including under sensor and inter-agent communication noise.
+This repository contains implementations and experiments with navigation and collision-avoidance methods for mobile robots in 2D environments, integrated with the [IR-Sim](https://github.com/hanruihua/ir-sim) simulator. The research goal is to compare how these methods guide robots toward their goals while avoiding other robots and static or moving obstacles—including under sensor and inter-agent communication noise.
 
 The scenarios are shared independently of the algorithms: each planner can use the same reusable YAML environment. This makes it easier to compare methods under consistent conditions and to change a scenario once for multiple experiments. The experiments include homogeneous and heterogeneous robot groups, holonomic and non-holonomic motion, different layouts and obstacle configurations, and controlled uncertainty levels.
 
@@ -10,6 +10,9 @@ This work is authored by Saulo José and developed in collaboration with the Fed
 - simulation entrypoints and experiment-specific settings in `projects/`
 - reusable IR-Sim YAML scenarios in `environments/`
 - environment-generation utilities in `utils/`
+- third-party code in `extras/`
+
+To install it, see [Installation](#installation).
 
 ## Overview
 
@@ -37,7 +40,11 @@ The nine geometric planners share one adapter: `src/scene.py` reads the IR-Sim w
 ```text
 .
 ├── README.md
-├── requirements.txt
+├── LICENSE                  # MIT, for the code of this repository
+├── THIRD_PARTY_NOTICES.md   # licenses of the third-party code and weights
+├── pyproject.toml           # package metadata and dependencies (pip install -e .)
+├── setup.py                 # for tools that still call setup.py
+├── requirements.txt         # exact versions of the experiments, AVOCADO, and the project
 ├── conf/                    # default values of the methods, next to the authors'
 │   └── methods/             # one YAML per method: files, kinematics, and calibrated values
 ├── src/
@@ -85,9 +92,7 @@ The nine geometric planners share one adapter: `src/scene.py` reads the IR-Sim w
 │   ├── NH_ORCA_proj/
 │   ├── RL_RVO_proj/
 │   ├── HPSTN_proj/
-│   ├── V-RVO/               # reserved scaffold
-│   ├── BENCHMARK/           # benchmark CLI entrypoint
-│   └── test/
+│   └── BENCHMARK/           # benchmark CLI entrypoint
 ├── environments/
 │   ├── benchmark/
 │   │   ├── cenario0/ ... cenario6/
@@ -97,15 +102,17 @@ The nine geometric planners share one adapter: `src/scene.py` reads the IR-Sim w
 │       └── heter/<layout>/
 ├── utils/
 │   └── gerador_yaml.py
-├── extras/                  # third-party sources (AVOCADO, Hybrid-RL)
-├── results/cenarios/        # rendered image of each benchmark scenario
-├── docs/                    # expected behavior, hypotheses, results, heterogeneity and noise
-└── output_dir/              # benchmark results (not versioned)
+├── extras/
+│   ├── AVOCADO/             # git submodule: AVOCADO library of its authors (C++ and Cython)
+│   ├── pyavocado/           # builds the Python module avocado from that submodule
+│   └── HybridRL/            # git submodule: network and weights used by Hybrid-RL
+├── docs/                    # Gymnasium and IR-Sim concepts, parameters of the methods
+└── output_dir/              # benchmark results (generated, not versioned)
 ```
 
 ## Project guides
 
-The project guides below describe implemented algorithms or identify reserved scaffolds. Guides for implemented projects explain the entrypoint's capabilities, selected scenario, and how to run or configure it:
+The project guides below explain each entrypoint: what it runs, its default scenario, and how to run or configure it.
 
 For the reusable pattern to add an IR-Sim simulation or an RL project, see [`projects/README.md`](projects/README.md). It documents the adapter contracts, Gymnasium method signatures, training/inference entrypoints, and how to add compatible YAML scenarios.
 
@@ -123,9 +130,7 @@ For the reusable pattern to add an IR-Sim simulation or an RL project, see [`pro
 | `NH_ORCA_proj` | Non-holonomic NH-ORCA | [README](projects/NH_ORCA_proj/README.md) |
 | `HPSTN_proj` | Trained HPSTN policy and PPO training | [README](src/nn/hpstn/README.md) |
 | `RL_RVO_proj` | Pretrained RL-RVO policy runner | [RL-RVO guide](src/nn/rlrvo/README.md) |
-| `V-RVO` | Reserved scaffold; no runnable entrypoint yet | [README](projects/V-RVO/README.md) |
 | `BENCHMARK` | Multi-method benchmark runner, metrics, and noise evaluation | [Usage](projects/BENCHMARK/README.md), [methods, scenarios, and metrics](src/bench/README.md) |
-| `test` | ORCA/IR-Sim world-inspection utility | [README](projects/test/README.md) |
 
 ## Reusable policy architecture
 
@@ -163,7 +168,7 @@ Available choices are `world`, `world-r`, `world-c`, `world-ro`, `world-co`, and
 
 ### AVOCADO
 
-`src/avocado.py` (`PyAVOCADO`) drives the authors' compiled library with the settings of their own scripts. The sources are in `extras/AVOCADO`.
+`src/avocado.py` (`PyAVOCADO`) drives the authors' compiled library with the settings of their own scripts. The sources are the git submodule `extras/AVOCADO`, unmodified, and `extras/pyavocado` compiles them.
 
 ### DD-AVOCADO
 
@@ -274,27 +279,43 @@ python -m src.bench.benchmark --method hpstn --scenarios NH_env5_high --percepti
 python -m src.bench.benchmark --method hpstn --scenarios NH_env5 --perception-pos-std 0.10
 ```
 
-## Environment setup
+## Installation
 
-It is recommended to use a Python virtual environment and install the project dependencies:
+Python 3.11 is required; the experiments used 3.11.9. AVOCADO's library is compiled during the
+installation, so a C++ compiler is needed too: on Windows, the "Desktop development with C++"
+workload of the [Visual Studio Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/);
+on Linux, `g++` (the `build-essential` package); on macOS, the Xcode command line tools. pip
+downloads CMake and Cython by itself.
 
 ```bash
+git clone --recurse-submodules https://github.com/SauloJose/Collision-Avoiding-Robots.git
+cd Collision-Avoiding-Robots
 python -m venv .venv
 ```
 
-On Windows PowerShell:
+Activate the environment (`.venv\Scripts\Activate.ps1` in PowerShell, `source .venv/bin/activate`
+in Linux and macOS) and, from the root of the repository, install everything:
 
-```powershell
-.\.venv\Scripts\Activate.ps1
+```bash
 pip install -r requirements.txt
 ```
 
-Two dependencies need attention outside the author's machine:
+This installs the exact versions of the experiments, AVOCADO's library (`extras/pyavocado`), and the
+project itself in editable mode, as described by `pyproject.toml` and `setup.py`. The installation
+must be editable (`-e`): the code reads `conf/`, `environments/`, and the checkpoints from the
+folder of the clone.
 
-* `pyavocado` is pinned in `requirements.txt` to a local path. Replace that line by the path of your checkout, or remove it and run `pip install .\extras\AVOCADO` (it compiles C++ through Cython and CMake).
-* Hybrid-RL loads the network and the weights of a third-party implementation from `extras/HybridRL`, which is not included in a clone: `git clone https://github.com/Acmece/rl-collision-avoidance extras/HybridRL`.
+| Situation | What to do |
+|---|---|
+| No C++ compiler | `pip install -e .` installs everything except AVOCADO. Every method runs except `avocado` and `ddavocado`; `pip install ./extras/pyavocado` adds them later. |
+| Cloned without `--recurse-submodules` | `git submodule update --init` downloads `extras/AVOCADO` (the sources of AVOCADO) and `extras/HybridRL` (the third-party network and weights that `hybridrl` needs). |
+| GPU | First install PyTorch 2.15.0 for your CUDA version ([pytorch.org](https://pytorch.org/get-started/locally/)), then `requirements.txt`, which keeps it. The DRL methods use it with `--device cuda`. |
 
-Once configured correctly, the simulations can be executed from the repository root or inside each project directory.
+To check the installation, run a few steps of every method (or of the ones you name):
+
+```bash
+python -m src.bench.check_methods
+```
 
 ## Running the simulations
 
@@ -302,11 +323,11 @@ The execution scripts are located inside each project folder. Environment YAML f
 
 The VO, RVO, ORCA, S-ORCA, NH-ORCA, AVOCADO, DD-AVOCADO, DWA, Heter-CA, and HPSTN entrypoints share the same scenario options: `--world`, `--benchmark`, `--path`, and `--teste`/`--congested` (with `--num-robots`, `--env-format`, `--kinematics`, ...). Add `--no-render` to run without a window and `--help` to see every option. The planners run with the same parameters as in the benchmark.
 
-### Basic example
+### Preview of a world
 
 ```powershell
 cd projects/basic_proj
-python basic.py
+python entry.py
 ```
 
 ### VO
@@ -398,11 +419,7 @@ The planner is in `src/dwa.py` and runs for each robot of the team. The default 
 
 The planners do not need to be rewritten as Gymnasium agents. Gymnasium defines a common environment interface; existing planners can continue choosing actions while a wrapper exposes each IR-Sim scenario through `reset()` and `step()`. This repository provides that reusable wrapper in `src/gymnasium_env.py`. Conventional planners use `entry.py` to execute and visualize their final solution directly in IR-Sim; `entryGym.py` is reserved for RL training projects.
 
-Install all project dependencies, including Gymnasium and the PyTorch runtime, from the unified requirements file:
-
-```powershell
-pip install -r requirements.txt
-```
+Gymnasium and PyTorch are installed with the project ([Installation](#installation)).
 
 The wrapper uses a dictionary observation with:
 
@@ -527,11 +544,15 @@ The links below point to the original project/software repositories where availa
 | Hybrid-RL | No code published; network and weights of [rl-collision-avoidance](https://github.com/Acmece/rl-collision-avoidance), a third-party implementation (Tianyu Liu) of Long et al., “Towards Optimally Decentralized Multi-Robot Collision Avoidance via Deep Reinforcement Learning,” IEEE ICRA, 2018 ([arXiv:1709.10082](https://arxiv.org/abs/1709.10082)) | Fan, Long, Liu, and Pan, “Distributed Multi-Robot Collision Avoidance via Deep Reinforcement Learning for Navigation in Complex Scenarios,” The International Journal of Robotics Research, vol. 39, no. 7, pp. 856–892, 2020 ([DOI](https://doi.org/10.1177/0278364920916531), preprint [arXiv:1808.03841](https://arxiv.org/abs/1808.03841)) |
 | Gymnasium | [Farama Gymnasium repository](https://github.com/Farama-Foundation/Gymnasium) | [Gymnasium documentation](https://gymnasium.farama.org/) |
 
-The S-ORCA and NH-ORCA rows link to RVO2 as the upstream ORCA software, not as an implementation of those non-holonomic extensions. The linked NH-ORCA-python repository is a third-party implementation, not an official repository from the cited paper's authors. The PythonRobotics DWA example is a reference implementation and is not claimed to be the original authors' repository. `src/orca.py` and `src/rvo.py` are ports of the authors' libraries (Apache License 2.0); AVOCADO, the half-planes of DD-AVOCADO, and the DRL policies run the authors' own code or weights. The other algorithms are implemented from their papers.
+The S-ORCA and NH-ORCA rows link to RVO2 as the upstream ORCA software, not as an implementation of those non-holonomic extensions. The linked NH-ORCA-python repository is a third-party implementation, not an official repository from the cited paper's authors. The PythonRobotics DWA example is a reference implementation and is not claimed to be the original authors' repository. `src/orca.py` and `src/rvo.py` are ports of the authors' libraries (Apache License 2.0); AVOCADO and the half-planes of DD-AVOCADO run the authors' library, and HPSTN and RL-RVO the authors' networks and weights. Hybrid-RL runs the network and weights of a third-party implementation. The other algorithms are implemented from their papers.
 
 ## Note
 
 This repository is structured as an academic experimentation environment and not as a finalized public library for industrial use.
+
+## License
+
+The code of this repository is under the [MIT License](LICENSE). The third-party code and weights it includes (AVOCADO, HPSTN, RL-RVO, and the ports of RVO2 and of the RVO Library) keep the licenses of their authors; see [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 
 ---
 

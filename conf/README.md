@@ -2,8 +2,7 @@
 
 Every parameter each method runs with in the benchmark (the defaults), next to the value the
 authors use, when they publish one. The code and the YAMLs of [`conf/methods/`](./methods/README.md)
-are the source of these values; this file only documents them (the behavior that follows from them is
-explained in [`docs/expected-behavior.md`](../docs/expected-behavior.md)), and
+are the source of these values; this file only documents them, and
 [How to Change a Value](#how-to-change-a-value) says where each one is. To add a method, see
 [`conf/methods/README.md`](./methods/README.md#add-a-method). A summary with only the tables, and
 where each value is set, is in [`docs/method-parameters.md`](../docs/method-parameters.md).
@@ -102,8 +101,7 @@ gives no values; the authors' ones are in the examples of
 
 The preferred velocity is rotated by
 $\text{clip}(b_0/\sqrt{N/10},\ 0.03,\ b_0) + 0.02 \sin(12.9898\,x + 78.233\,y)$, where
-$b_0$ is `base_bias`, $N$ the number of robots, and $(x, y)$ the position of the robot
-(equations 42 and 43 of [`docs/ORCA.pdf`](../docs/ORCA.pdf)).
+$b_0$ is `base_bias`, $N$ the number of robots, and $(x, y)$ the position of the robot.
 
 **Why it is calibrated.** In a circle with antipodal goals, ORCA deadlocks because of the
 symmetry. AVOCADO's authors report it: "ORCA experiences deadlocks from geometrical
@@ -538,8 +536,7 @@ robots), and `H_G_env4` and `NH_G_env4` entered the list: the first table has bo
 not. **All the other tables, here and in [Expected Failures](#expected-failures), are of 2026-11-29**:
 they compare choices under equal conditions, but are not comparable with the first table.
 
-With the default values (2026-11-30, 25 scenarios, 5 to 100 episodes per scenario,
-[details](../docs/expected-behavior.md#conditions-of-the-numbers)):
+With the default values (2026-11-30, 25 scenarios, 5 to 100 episodes per scenario):
 
 | VO | RVO | ORCA | AVOCADO | S-ORCA | NH-ORCA | DD-AVOCADO | DWA | Heter-CA | RL-RVO | HPSTN | Hybrid-RL |
 |---|---|---|---|---|---|---|---|---|---|---|---|

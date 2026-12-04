@@ -57,7 +57,7 @@ extra option.
 | `--seed` | `0` | Base seed |
 | `--start-jitter` | `0.05` | Maximum displacement (m) of each start, drawn from the episode seed and equal for every method (see [Reproducibility](../../src/bench/README.md#reproducibility)); `0` disables it |
 | `--goal-tolerance` | `0.2` | Distance (m) at which a robot has arrived |
-| `--velocity-epsilon`, `--deadlock-time` | `0.01`, `2.0` | Speed (m/s) and duration (s) that define a freeze (a stop, not a deadlock: [why](../../docs/hypotheses.md#threats-to-validity)) |
+| `--velocity-epsilon`, `--deadlock-time` | `0.01`, `2.0` | Speed (m/s) and duration (s) that define a freeze (a stop, not a deadlock: see [Metrics](../../src/bench/README.md#metrics)) |
 | `--acceleration-limits A B` | off | Acceleration limits checked by the kinematic violation metric |
 | `--stop-on-collision` | off | End the episode at the first collision |
 | `--checkpoint` | per method | Checkpoint of the DRL methods |

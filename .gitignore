@@ -1,24 +1,42 @@
-# Virtual environment
-venv/
-.venv/
-env/
-ENV/
-output_dir/
-.pytest_cache/
-.claude/
-results/
-docs/analysis
+# Virtual environments. Anchored to the root: "env/" is also a folder of the original repositories.
+/venv/
+/.venv/
+/env/
+/ENV/
 
-# Python caches and compiled files
+# Outputs of the runs: benchmark data, reports, screenshots, and training checkpoints
+output_dir/
+projects/BENCHMARK/results/
+
+# Not published: research notes, analyses, and results kept only on the author's machine
+/docs/analysis/
+/docs/*.pdf
+/results/
+/projects/BENCHMARK/results_*.txt
+
+# Local copies of the original repositories of HPSTN and RL-RVO. The code does not use them:
+# what it needs is in src/nn/.
+/extras/HPSTN/
+/extras/RLRVO/
+
+# Build of the AVOCADO module (pip install ./extras/pyavocado)
+/extras/pyavocado/build/
+
+# Packaging
+/build/
+/dist/
+*.egg-info/
+
+# Python caches
 __pycache__/
 *.py[cod]
 *$py.class
+.pytest_cache/
 
-# IDEs and local settings
+# Editors, tools, and operating system
 .vscode/
 .idea/
-
-# Operating system files
+.claude/
 Thumbs.db
 desktop.ini
 .DS_Store

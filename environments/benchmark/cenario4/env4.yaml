@@ -1,6 +1,7 @@
 # Narrow passage of HPSTN (Zhou et al.), with the dimensions of the code of its authors
-# (extras/HPSTN/env/worlds/world.yaml, robot_init_mode 4): 10 robots (r = 0.2 m) switch sides
-# through a 2 m door, in a 10 x 10 m arena (from 1 to 11 in x and y) inside a 12 x 12 m world.
+# (env/worlds/world.yaml of https://github.com/ZCBao/hpstn, robot_init_mode 4): 10 robots
+# (r = 0.2 m) switch sides through a 2 m door, in a 10 x 10 m arena (from 1 to 11 in x and y)
+# inside a 12 x 12 m world.
 world:
   width: 12
   height: 12

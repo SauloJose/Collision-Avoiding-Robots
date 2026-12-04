@@ -32,7 +32,7 @@ def main() -> None:
         raise FileNotFoundError(f"Environment file not found: {environment_path}")
 
     scenario_name = environment_path.stem
-    output_dir = ROOT_DIR /"output_dir" / "print_scenearios" / scenario_name
+    output_dir = ROOT_DIR / "output_dir" / "print_scenarios" / scenario_name
     output_dir.mkdir(parents=True, exist_ok=True)
     screenshot_path = output_dir / f"{scenario_name}.png"
 

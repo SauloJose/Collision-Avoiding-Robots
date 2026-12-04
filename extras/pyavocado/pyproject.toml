@@ -1,0 +1,6 @@
+# Builds the module `avocado` from the submodule extras/AVOCADO (see setup.py).
+# pip installs Cython and CMake in an isolated environment; a C++ compiler is still needed
+# (MSVC on Windows, g++ or clang on Linux and macOS).
+[build-system]
+requires = ["setuptools", "Cython>=3", "cmake>=3.13"]
+build-backend = "setuptools.build_meta"

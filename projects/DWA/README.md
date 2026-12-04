@@ -16,7 +16,6 @@ From the repository root:
 
 ```powershell
 pip install -r requirements.txt
-pip install -r projects\DWA\requirements.txt
 python projects\DWA\entry.py
 ```
 

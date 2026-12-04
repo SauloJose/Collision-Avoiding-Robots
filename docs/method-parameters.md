@@ -6,7 +6,7 @@ behind each value and the measured effect of each choice are in [`conf/README.md
 under the section with the same name as the method.
 
 The values were checked against the code and the YAMLs of [`conf/methods/`](../conf/methods/README.md)
-on 2026-12-03 (commit `15bbbfa`). If they ever disagree, the code and the YAMLs are right.
+on 2026-12-03. If they ever disagree, the code and the YAMLs are right.
 
 - [How to Read the Tables](#how-to-read-the-tables)
 - [What Was Adjusted, by Method](#what-was-adjusted-by-method)

@@ -92,7 +92,7 @@ python environments\benchmark\test.py --environment environments\benchmark\cenar
 
 The first command saves one PNG per YAML in `results/cenarios/cenario<N>/` without
 opening windows. The second opens the scenario and saves a screenshot in
-`output_dir/print_scenearios/`.
+`output_dir/print_scenarios/`.
 
 ## Shared worlds
 

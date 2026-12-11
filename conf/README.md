@@ -32,20 +32,21 @@ The last column of the tables tells where the benchmark value comes from:
 ## Common Settings
 
 They are equal for every method and come from the scenarios or from the benchmark command
-line (`python -m src.bench.benchmark`).
+line (`python -m src.bench.benchmark`), whose options can also come from a
+[configuration file](../projects/BENCHMARK/README.md#configuration-files).
 
 | Setting | Value | Where |
 |---|---|---|
-| Time step | 0.1 s | YAMLs |
+| Time step | 0.1 s (10 Hz) | YAMLs; `--steptime` (ms) replaces it in every scenario of a run |
 | Circular robots | radius 0.2 m | YAMLs |
 | Rectangular robots | 0.65 m by 0.4 m; the geometric planners see the bounding disc (0.38 m) | YAMLs |
 | Speed limits of omnidirectional robots | 1.5 m/s in each axis | YAMLs |
 | Speed limits of differential robots | `v` in [0, 1.5] m/s, `w` in [-1.5, 1.5] rad/s | YAMLs |
 | Acceleration limits | none | YAMLs |
-| Episode length | 500 steps (50 s) | `--max-steps` |
+| Episode length | 500 steps (50 s with the step of 0.1 s) | `--max-steps` |
 | Goal tolerance | 0.2 m | `--goal-tolerance` |
 | Start displacement | at most 0.05 m, drawn from the episode seed, equal for every method | `--start-jitter` |
-| Radius factor of the geometric planners | 1.1, the value of AVOCADO's authors for their method and for their ORCA baseline | `RADIUS_FACTOR` in `src/adapter.py` |
+| Radius factor of the geometric planners | 1.1, the value of AVOCADO's authors for their method and for their ORCA baseline | `RADIUS_FACTOR` in `src/adapter.py`; `--radius-factor` in a run |
 | Communication noise | standard deviation of 0.02, 0.05, and 0.10 m in `_low`, `_medium`, and `_high` | `src/bench/perception.py` |
 | LiDAR noise | standard deviation of 0.01, 0.05, and 0.15 m in `_low`, `_medium`, and `_high` | YAMLs of scenario 5 |
 | Onboard converter of mixed teams | control point 0.1 m ahead of the axle | `LOOKAHEAD` in `src/onboard_converter.py` |
@@ -817,7 +818,7 @@ method with kinematic violations.
 | Calibrated values of ORCA, AVOCADO, and DD-AVOCADO | `calibrated` in [`conf/methods/orca.yaml`](./methods/orca.yaml) and [`avocado.yaml`](./methods/avocado.yaml) (DD-AVOCADO uses the second) |
 | Any other parameter of a method, in every run | `parameters` in `conf/methods/<name>.yaml` ([fields](./methods/README.md#fields)) |
 | Authors' values (defaults of each class) | `src/vo.py`, `src/rvo.py`, `src/orca.py`, `src/avocado.py`, `src/sorca.py`, `src/nhorca.py`, `src/ddavocado.py`, `src/dwa.py`, `src/heterca.py` |
-| Radius factor | `RADIUS_FACTOR` in [`src/adapter.py`](../src/adapter.py) |
+| Radius factor | `RADIUS_FACTOR` in [`src/adapter.py`](../src/adapter.py); `--radius-factor` (`radius_factor` in the run YAML) for a single run |
 | RL-RVO (defaults) | `RLRVOConfig` in [`src/nn/rlrvo/rl_rvo_policy.py`](../src/nn/rlrvo/rl_rvo_policy.py) |
 | HPSTN | `src/nn/hpstn/models/<checkpoint>/config.yaml` |
 | Hybrid-RL (defaults) | `HybridRLConfig` in [`src/nn/hybridrl/hybrid_rl_policy.py`](../src/nn/hybridrl/hybrid_rl_policy.py) |

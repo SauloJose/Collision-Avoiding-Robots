@@ -1,4 +1,8 @@
-"""Command-line entrypoint for the reusable benchmark runner."""
+"""Command-line entrypoint for the reusable benchmark runner.
+
+Without --config, it reads configs/default.yaml of this folder; --config <name> reads
+configs/<name>.yaml, and --config <path> any YAML.
+"""
 
 import sys
 from pathlib import Path
@@ -9,6 +13,8 @@ if str(ROOT_DIR) not in sys.path:
 
 from src.bench.benchmark import main
 
+CONFIG_DIR = Path(__file__).resolve().parent / "configs"
+
 
 if __name__ == "__main__":
-    main()
+    main(config_dir=CONFIG_DIR)

@@ -1,0 +1,44 @@
+# Benchmark run. Read when --config is not given; --config <name or path> reads another file.
+# Keys: the CLI options without "--". The CLI replaces them. null or a missing key: built-in default.
+# Method parameters are in conf/methods/<name>.yaml.
+
+# Methods and scenarios
+method: null                  # null: hpstn
+many_methods: null            # e.g. [orca, nhorca, dwa]; not with method
+environment: null             # 0-6, e.g. [0, 1]; null: the 26 default scenarios
+scenarios: null               # names or YAML paths; not with environment
+
+# Episodes
+episodes: 10                  # per scenario
+max_steps: 500                # per episode; horizon = max_steps x step time
+steptime: null                # ms; null: the scenario YAML's (100 ms)
+seed: 0
+start_jitter: 0.05            # m, maximum start displacement; 0: off
+stop_on_collision: false
+
+# Metrics
+goal_tolerance: 0.2           # m, arrival distance
+velocity_epsilon: 0.01        # m/s, stopped below it
+deadlock_time: 2.0            # s stopped that counts as a freeze
+contact_tolerance: 1.0e-8     # m, collision at or below it
+acceleration_limits: null     # [linear, angular_or_y]; null: not checked
+warmup_steps: 5               # DRL inferences discarded before timing
+
+# Noise levels: scenarios ending in _low, _medium, _high
+perception: auto              # auto: noise by level; off: true state
+perception_pos_std_levels: [0.02, 0.05, 0.10]  # m, perceived position [low, medium, high]
+perception_pos_std: null      # m, same noise in every scenario; replaces the levels
+perception_vel_alpha: 0.3     # estimated velocity filter; 1: none
+lidar_std_levels: [0.01, 0.05, 0.15]           # m, LiDAR range [low, medium, high]; null: the YAMLs'
+
+# Planners and DRL
+radius_factor: 1.1            # radii seen by the geometric planners
+checkpoint: null              # DRL; null: the method's
+device: cpu                   # DRL: cpu, cuda, cuda:N
+
+# Window and output
+render: false
+render_interval: 0.05         # s between frames
+show_lidar: null              # null: draw_lidar of the method
+output: null                  # e.g. D:/runs/run1.json; null: output_dir/BENCHMARK/<method>/
+report: null                  # text report; null: projects/BENCHMARK/results/benchmark_data.txt

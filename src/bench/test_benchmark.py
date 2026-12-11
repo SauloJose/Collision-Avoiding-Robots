@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 from contextlib import redirect_stderr, redirect_stdout
+import csv
 import io
+import json
 from pathlib import Path
 import tempfile
 from types import SimpleNamespace
@@ -26,7 +28,7 @@ from src.bench.benchmark import (
     format_summary_table,
     resolve_scenario,
 )
-from src.bench import benchmark, check_methods, methods
+from src.bench import benchmark, check_methods, config_file, methods
 from src.bench.controllers import create_controller, planner_parameters
 from src.bench.eta import ScenarioLoad, TimeEstimator, format_duration, team_size
 from src.bench.methods import all_methods, available_methods, get_method
@@ -310,6 +312,48 @@ class EnvironmentTests(unittest.TestCase):
         first = self.starts(env)
         env.reset(seed=2)
         np.testing.assert_allclose(self.starts(env), first)
+
+    def test_step_time_replaces_the_yaml_one_after_every_reset(self) -> None:
+        default, fast = make_env("H_R6_env0"), make_env("H_R6_env0", step_time=0.05)
+        self.addCleanup(default.close)
+        self.addCleanup(fast.close)
+        self.assertAlmostEqual(float(default.sim.step_time), 0.1)
+        for env in (default, fast):
+            env.reset(seed=3)
+        self.assertAlmostEqual(float(fast.sim.step_time), 0.05)
+        self.assertAlmostEqual(float(fast.sim.world_param.step_time), 0.05)
+        before = [self.starts(env) for env in (default, fast)]
+        command = np.zeros((len(fast.sim.robot_list), 2), dtype=np.float32)
+        command[:, 0] = 1.0  # 1 m/s forward
+        for env in (default, fast):
+            env.step(command)
+        moved = [
+            np.linalg.norm(self.starts(env)[:, :2] - start[:, :2], axis=1)
+            for env, start in zip((default, fast), before)
+        ]
+        np.testing.assert_allclose(moved[0], 0.1, atol=1e-6)
+        np.testing.assert_allclose(moved[1], 0.05, atol=1e-6)
+        with self.assertRaises(ValueError):
+            make_env("H_R6_env0", step_time=0.0)
+
+    def test_lidar_std_replaces_the_noise_of_the_yaml_after_every_reset(self) -> None:
+        def stds(env: IRSimGymEnv) -> set[float]:
+            return {
+                float(sensor.std)
+                for robot in env.sim.robot_list
+                for sensor in robot.sensors
+                if sensor.sensor_type == "lidar2d"
+            }
+
+        default, noisier = make_env("H_env5_high"), make_env("H_env5_high", lidar_std=0.3)
+        self.addCleanup(default.close)
+        self.addCleanup(noisier.close)
+        for env in (default, noisier):
+            env.reset(seed=1)
+        self.assertEqual(stds(default), {0.15})
+        self.assertEqual(stds(noisier), {0.3})
+        with self.assertRaises(ValueError):
+            make_env("H_env5_high", lidar_std=-0.1)
 
     def test_shared_runner_steps_and_closes_gym_environment(self) -> None:
         path = (
@@ -643,6 +687,12 @@ class RunnerTests(unittest.TestCase):
         self.assertNotIn("_partial", str(BenchmarkConfig(method="orca").output_path))
         self.assertIn("_jit0", str(BenchmarkConfig(method="orca", start_jitter=0.0).output_path))
         self.assertNotIn("_jit", str(BenchmarkConfig(method="orca").output_path))
+        self.assertIn(
+            "_steptime50ms", str(BenchmarkConfig(method="orca", step_time=0.05).output_path)
+        )
+        self.assertNotIn("_steptime", str(BenchmarkConfig(method="orca").output_path))
+        with self.assertRaises(ValueError):
+            BenchmarkConfig(method="orca", step_time=-0.1)
 
     def test_summary_table_formats_mean_and_standard_deviation(self) -> None:
         def stat(mean: float, std: float) -> dict:
@@ -679,8 +729,8 @@ class RunnerTests(unittest.TestCase):
             configs = [self.config(folder, method=m, max_steps=5) for m in ("orca", "avocado")]
             shown = io.StringIO()
             with (
-                mock.patch.object(benchmark, "REPORT_PATH", report),
-                mock.patch.object(benchmark, "_parse_args", return_value=configs),
+                mock.patch.object(benchmark, "REPORT_PATH", Path(folder) / "not_used.txt"),
+                mock.patch.object(benchmark, "_parse_args", return_value=(configs, report)),
                 redirect_stdout(shown),
                 redirect_stderr(io.StringIO()),
             ):
@@ -694,6 +744,199 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(saved.count("▶ Scenario"), 4)
         self.assertNotIn("previous run", saved)
         self.assertNotIn("\033", saved)
+        self.assertFalse((Path(folder) / "not_used.txt").exists())  # --report replaces it
+
+    def test_noise_levels_reach_the_lidar_and_the_perception(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            config = self.config(
+                folder,
+                scenarios=("H_env5_high",),
+                episodes=1,
+                max_steps=2,
+                lidar_level_std={"high": 0.3},
+                perception_level_std={"high": 0.2},
+            )
+            self.assertEqual(config.perception_level_std, {"low": 0.02, "medium": 0.05, "high": 0.2})
+            with (
+                mock.patch.object(benchmark, "IRSimGymEnv", wraps=IRSimGymEnv) as env_class,
+                redirect_stdout(io.StringIO()),
+                redirect_stderr(io.StringIO()),
+            ):
+                summary = BenchmarkRunner(config).run()
+        self.assertEqual(env_class.call_args.kwargs["lidar_std"], 0.3)
+        self.assertEqual(summary.config["perception_pos_std_by_scenario"], {"H_env5_high": 0.2})
+        self.assertEqual(summary.config["lidar_level_std"], {"high": 0.3})
+
+    def test_outputs_show_the_config_file_and_the_main_settings(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            config = self.config(
+                folder,
+                scenarios=("H_env3",),
+                episodes=1,
+                max_steps=3,
+                step_time=0.05,
+                lidar_level_std={"high": 0.3},
+                config_file="D:/runs/fast.yaml",
+            )
+            with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+                summary = BenchmarkRunner(config).run()
+            saved = json.loads(config.output_path.read_text(encoding="utf-8"))
+            rows = []
+            for kind in ("summary", "episodes"):
+                (path,) = Path(folder).glob(f"*_{kind}_*.csv")
+                with open(path, encoding="utf-8", newline="") as file:
+                    rows.append(next(csv.DictReader(file)))
+        self.assertEqual(saved["config"]["config_file"], "D:/runs/fast.yaml")
+        for row in rows:
+            self.assertEqual(row["config_file"], "D:/runs/fast.yaml")
+            self.assertEqual(
+                (row["config_episodes"], row["config_max_steps"], row["config_steptime"]),
+                ("1", "3", "50"),
+            )
+            self.assertEqual(row["config_perception_pos_std_levels"], "[0.02, 0.05, 0.1]")
+            self.assertEqual(row["config_lidar_std_levels"], "[yaml, yaml, 0.3]")
+            self.assertEqual(row["config_radius_factor"], str(RADIUS_FACTOR))
+        table = format_summary_table(summary)
+        self.assertIn("Config file: D:/runs/fast.yaml", table)
+        self.assertIn("steptime: 50 |", table)
+        self.assertIn("stop_on_collision: false", table)
+        self.assertIn("lidar_std_levels: [yaml, yaml, 0.3]", table)
+
+    def test_invalid_noise_levels_and_radius_factor(self) -> None:
+        for options in (
+            {"perception_level_std": {"extreme": 0.1}},
+            {"lidar_level_std": {"high": -0.1}},
+            {"controller_options": {"radius_factor": 0.0}},
+            {"warmup_steps": -1},
+        ):
+            with self.subTest(options=options), self.assertRaises(ValueError):
+                BenchmarkConfig(method="orca", **options)
+
+
+class ConfigFileTests(unittest.TestCase):
+    def setUp(self) -> None:
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name)
+
+    def write(self, text: str, name: str = "run.yaml") -> Path:
+        path = self.folder / name
+        path.write_text(text, encoding="utf-8")
+        return path
+
+    def parse(self, *argv: str) -> list[BenchmarkConfig]:
+        return self.parse_with_report(*argv)[0]
+
+    def parse_with_report(self, *argv: str) -> tuple[list[BenchmarkConfig], Path | None]:
+        with redirect_stdout(io.StringIO()):
+            return benchmark._parse_args(list(argv), config_dir=self.folder)
+
+    def test_default_file_has_every_option(self) -> None:
+        parser = benchmark._build_parser()
+        options = config_file.file_options(parser)
+        path = config_file.CONFIG_DIR / config_file.DEFAULT_CONFIG
+        keys = yaml.safe_load(path.read_text(encoding="utf-8"))
+        self.assertEqual(
+            {options[key].dest for key in keys}, {action.dest for action in options.values()}
+        )
+        config_file.read_config(path, parser)  # valid
+
+    def test_without_config_the_default_file_of_the_folder_is_read(self) -> None:
+        (config,) = self.parse()  # no default.yaml in the folder: built-in defaults
+        self.assertEqual((config.method, config.episodes), (methods.DEFAULT_METHOD, 10))
+        self.assertIsNone(config.config_file)
+        default = self.write("method: orca\nepisodes: 3\n", name=config_file.DEFAULT_CONFIG)
+        (config,) = self.parse()
+        self.assertEqual((config.method, config.episodes), ("orca", 3))
+        self.assertEqual(config.config_file, str(default.resolve()))  # recorded in the outputs
+        (config,) = self.parse("--episodes", "4")
+        self.assertEqual((config.method, config.episodes), ("orca", 4))
+        # --config reads another file in place of the default one, not over it.
+        other = self.write("max_steps: 40\n", name="other.yaml")
+        (config,) = self.parse("--config", "other")
+        self.assertEqual((config.method, config.episodes, config.max_steps), (methods.DEFAULT_METHOD, 10, 40))
+        self.assertEqual(self.parse("--config", str(other))[0].max_steps, 40)
+        # The report, as --output, starts at the repository root.
+        _, report = self.parse_with_report("--report", "runs/report.txt")
+        self.assertEqual(report, benchmark.ROOT_DIR / "runs" / "report.txt")
+        self.assertIsNone(self.parse_with_report()[1])  # REPORT_PATH
+
+    def test_values_of_the_file_and_the_command_line_replacing_them(self) -> None:
+        path = self.write(
+            "method: orca\n"
+            "scenarios: H_R6_env0\n"  # one value of a list option
+            "episodes: 3\n"
+            "max-steps: 40\n"  # the dash also works
+            "steptime: 50\n"
+            "start_jitter: 0\n"
+            "acceleration_limits: [1, 2]\n"
+            "render: true\n"
+            "seed: null\n"  # the default of the command line
+            "contact_tolerance: 0.001\n"
+            "warmup_steps: 0\n"
+            "render_interval: 0.2\n"
+            "radius_factor: 1.2\n"
+            "perception_pos_std_levels: [0.01, 0.02, 0.03]\n"
+            "lidar_std_levels: [0.1, 0.2, 0.3]\n"
+            f"report: {self.folder / 'report.txt'}\n"
+        )
+        (config,), report = self.parse_with_report(
+            "--config", str(path), "--episodes", "2", "--no-render", "--radius-factor", "1.3"
+        )
+        self.assertEqual(config.method, "orca")
+        self.assertEqual(config.scenarios, ("H_R6_env0",))
+        self.assertEqual((config.episodes, config.max_steps, config.seed), (2, 40, 0))
+        self.assertAlmostEqual(config.step_time, 0.05)
+        self.assertEqual(config.start_jitter, 0.0)
+        self.assertEqual(config.acceleration_limits, (1.0, 2.0))
+        self.assertFalse(config.render)
+        self.assertEqual((config.contact_tolerance, config.warmup_steps), (0.001, 0))
+        self.assertEqual(config.render_interval, 0.2)
+        self.assertEqual(config.controller_options, {"radius_factor": 1.3})
+        self.assertEqual(config.perception_level_std, {"low": 0.01, "medium": 0.02, "high": 0.03})
+        self.assertEqual(config.lidar_level_std, {"low": 0.1, "medium": 0.2, "high": 0.3})
+        self.assertEqual(report, self.folder / "report.txt")
+
+    def test_an_option_of_a_group_on_the_command_line_replaces_the_group_of_the_file(self) -> None:
+        path = self.write("many_methods: [orca, dwa]\nenvironment: 1\n")
+        configs = self.parse("--config", str(path))
+        self.assertEqual([c.method for c in configs], ["orca", "dwa"])
+        self.assertEqual({c.environments for c in configs}, {(1,)})
+        (config,) = self.parse("--config", str(path), "--method", "avocado", "--scenarios", "H_env2")
+        self.assertEqual((config.method, config.scenarios), ("avocado", ("H_env2",)))
+        self.assertIsNone(config.environments)
+
+    def test_invalid_files_stop_the_command_line_with_the_reason(self) -> None:
+        cases = {
+            "episode: 3": "unknown option 'episode'",
+            "config: other": "unknown option 'config'",
+            "episodes: 2.5": "invalid value '2.5'",
+            "method: fast": "invalid choice 'fast'",
+            "environment: 7": "invalid choice 7",
+            "render: 1": "expected true or false",
+            "acceleration_limits: [1]": "list of 2 values",
+            "lidar_std_levels: [0.1, 0.2]": "list of 3 values",
+            "episodes: [1, 2]": "expected a single value",
+            "method: orca\nmany_methods: [dwa]": "method and many_methods cannot be used together",
+            "environment: 1\ncenario: 2": "are the same option",
+            "- episodes: 3": "one option per line",
+            "episodes: [1": "invalid YAML",
+        }
+        for text, reason in cases.items():
+            with self.subTest(text=text):
+                path = self.write(text)
+                shown = io.StringIO()
+                with self.assertRaises(SystemExit), redirect_stderr(shown):
+                    self.parse("--config", str(path))
+                self.assertIn(reason, shown.getvalue())
+                self.assertIn(path.name, shown.getvalue())
+
+    def test_a_name_without_folder_is_a_file_of_the_config_folder(self) -> None:
+        path = self.write("episodes: 1\n", name="smoke.yaml")
+        for name in ("smoke", "smoke.yaml", str(path)):
+            self.assertEqual(config_file.resolve_config(name, self.folder), path.resolve())
+        with self.assertRaisesRegex(config_file.ConfigFileError, "not found.*smoke"):
+            config_file.resolve_config("other", self.folder)
 
 
 class RemainingTimeTests(unittest.TestCase):

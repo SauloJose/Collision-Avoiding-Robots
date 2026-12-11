@@ -22,6 +22,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import re
+from typing import Mapping
 
 import numpy as np
 
@@ -65,11 +66,15 @@ class PerceptionConfig:
         *,
         pos_std: float | None = None,
         vel_alpha: float = DEFAULT_VEL_ALPHA,
+        level_std: Mapping[str, float] | None = None,
     ) -> "PerceptionConfig":
-        """An explicit override is valid for every scenario; otherwise it comes from the level."""
+        """An explicit override is valid for every scenario; otherwise it comes from the level.
+
+        ``level_std`` replaces DEFAULT_POS_STD (deviation of each level).
+        """
         if pos_std is None:
             level = noise_level_of(scenario)
-            pos_std = DEFAULT_POS_STD[level] if level else 0.0
+            pos_std = (level_std or DEFAULT_POS_STD)[level] if level else 0.0
         return cls(pos_std=float(pos_std), vel_alpha=float(vel_alpha))
 
 

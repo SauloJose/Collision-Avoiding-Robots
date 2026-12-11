@@ -23,6 +23,8 @@ ROOT_DIR = Path(__file__).resolve().parents[2]
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
+from src.bench.config_file import CONFIG_DIR, DEFAULT_CONFIG, ConfigFileError
+from src.bench.config_file import parse_args as parse_config_args
 from src.bench.controllers import create_controller, load_policy
 from src.bench.eta import (
     ScenarioLoad,
@@ -43,10 +45,13 @@ from src.bench.metrics import (
     MetricCollector,
     summarize_episodes,
 )
+from src.adapter import RADIUS_FACTOR
 from src.bench.perception import (
+    DEFAULT_POS_STD,
     DEFAULT_VEL_ALPHA,
     PerceptionConfig,
     PerceptionNoise,
+    noise_level_of,
 )
 from src.gymnasium_env import IRSimGymEnv, default_reward_function
 from src.onboard_converter import conversion_counts, drive_kinematics
@@ -135,6 +140,20 @@ _SEED_MODULUS = 2**31 - 1  # keeps the compatibility with numpy/IR-Sim
 DEFAULT_START_JITTER = 0.05
 
 
+def _level_values(
+    name: str, values: dict[str, float] | None, base: dict[str, float]
+) -> dict[str, float]:
+    """Deviation of each noise level: base, replaced by the levels given in values."""
+    values = dict(values or {})
+    unknown = set(values) - set(NOISE_LEVELS)
+    if unknown:
+        raise ValueError(f"{name}: unknown levels {sorted(unknown)} (use {', '.join(NOISE_LEVELS)}).")
+    merged = {**base, **{level: float(std) for level, std in values.items()}}
+    if any(not np.isfinite(std) or std < 0 for std in merged.values()):
+        raise ValueError(f"{name}: the deviations must be finite and nonnegative.")
+    return {level: merged[level] for level in NOISE_LEVELS if level in merged}
+
+
 @dataclass
 class BenchmarkConfig:
     method: str = DEFAULT_METHOD
@@ -162,6 +181,18 @@ class BenchmarkConfig:
     perception_pos_std: float | None = None  # None -> default of the level of the scenario
     perception_vel_alpha: float = DEFAULT_VEL_ALPHA
     start_jitter: float = DEFAULT_START_JITTER
+    # Simulation step time in seconds (--steptime gives it in ms). None -> the step_time of each
+    # scenario YAML (0.1 s, 10 Hz, in all of them).
+    step_time: float | None = None
+    # Inferences discarded before the first episode of each scenario of a DRL method (warm-up).
+    warmup_steps: int = WARMUP_STEPS
+    # Deviation (m) of each noise level of the scenario suffix (_low/_medium/_high).
+    # Perception: None -> DEFAULT_POS_STD of perception.py. LiDAR (range noise of the sensors
+    # that have noise in the YAML): None, or a level left out -> the std of the YAML.
+    perception_level_std: dict[str, float] | None = None
+    lidar_level_std: dict[str, float] | None = None
+    # YAML that set the run (configs/default.yaml or the one of --config); None: none.
+    config_file: str | None = None
 
     def __post_init__(self) -> None:
         method = get_method(self.method)
@@ -205,6 +236,22 @@ class BenchmarkConfig:
         )
         if not np.isfinite(self.start_jitter) or self.start_jitter < 0:
             raise ValueError("start_jitter must be finite and nonnegative.")
+        if self.step_time is not None and not (
+            np.isfinite(self.step_time) and self.step_time > 0
+        ):
+            raise ValueError("--steptime (step_time) must be finite and positive.")
+        if self.warmup_steps < 0:
+            raise ValueError("warmup_steps must be nonnegative.")
+        self.perception_level_std = _level_values(
+            "perception_level_std", self.perception_level_std, DEFAULT_POS_STD
+        )
+        if self.lidar_level_std is not None:
+            self.lidar_level_std = _level_values("lidar_level_std", self.lidar_level_std, {})
+        radius_factor = self.controller_options.get("radius_factor")
+        if radius_factor is not None and not (
+            np.isfinite(radius_factor) and radius_factor > 0
+        ):
+            raise ValueError("radius_factor must be finite and positive.")
 
         self._validate_device()
         # Device suffix in the name of the results: CPU and GPU do not overwrite each other.
@@ -219,6 +266,8 @@ class BenchmarkConfig:
             run_tag += "_noperc"
         if self.start_jitter != DEFAULT_START_JITTER:
             run_tag += f"_jit{self.start_jitter:g}"
+        if self.step_time is not None:
+            run_tag += f"_steptime{self.step_time * 1000:g}ms"
         if self.output_path is None:
             if explicit_scenarios:
                 run_tag += "_partial"  # does not overwrite the full run
@@ -544,6 +593,70 @@ def _kinematic_violation_lines(data: dict[str, Any], method: str) -> list[str]:
     return lines
 
 
+def run_settings(config: dict[str, Any]) -> dict[str, Any]:
+    """Main settings of a run (summary.config), with the names of the keys of the YAML.
+
+    The terminal, the report, and the CSVs show them; the JSON has the whole configuration.
+    "yaml": the value of the scenario YAMLs. The noise levels are [low, medium, high].
+    """
+
+    def levels(values: dict[str, float] | None) -> str:
+        if values is None:
+            return "yaml"
+        return "[" + ", ".join(f"{values[l]:g}" if l in values else "yaml" for l in NOISE_LEVELS) + "]"
+
+    step_time = config.get("step_time")
+    step_ms = None if step_time is None else round(float(step_time) * 1000.0, 6)
+    return {
+        "config_file": config.get("config_file"),
+        "episodes": config.get("episodes"),
+        "max_steps": config.get("max_steps"),
+        "steptime": "yaml" if step_ms is None else int(step_ms) if step_ms.is_integer() else step_ms,
+        "seed": config.get("seed"),
+        "start_jitter": config.get("start_jitter"),
+        "goal_tolerance": config.get("goal_tolerance"),
+        "velocity_epsilon": config.get("velocity_epsilon"),
+        "deadlock_time": config.get("deadlock_time"),
+        "stop_on_collision": config.get("stop_on_collision"),
+        "perception": "auto" if config.get("perception", True) else "off",
+        "perception_pos_std": config.get("perception_pos_std"),
+        "perception_pos_std_levels": levels(config.get("perception_level_std") or DEFAULT_POS_STD),
+        "lidar_std_levels": levels(config.get("lidar_level_std")),
+        "radius_factor": (config.get("controller_options") or {}).get(
+            "radius_factor", RADIUS_FACTOR
+        ),
+    }
+
+
+def _format_settings(config: dict[str, Any], width: int = 110) -> list[str]:
+    """Lines "Config file: ..." and "Settings: key: value | ..." of the summary table."""
+    def text(value: Any) -> str:  # as in the YAML
+        if value is None:
+            return "null"
+        return str(value).lower() if isinstance(value, bool) else str(value)
+
+    settings = run_settings(config)
+    config_file = settings.pop("config_file") or "none"
+    groups: list[list[str]] = [[]]
+    for key, value in settings.items():
+        item = f"{key}: {text(value)}"
+        if groups[-1] and len(" | ".join([*groups[-1], item])) > width:
+            groups.append([])
+        groups[-1].append(item)
+    return [
+        f"Config file: {config_file}",
+        *(("Settings: " if i == 0 else " " * 10) + " | ".join(g) for i, g in enumerate(groups)),
+    ]
+
+
+def _settings_columns(config: dict[str, Any]) -> dict[str, Any]:
+    """Columns of the CSVs with the main settings: config_file and config_<key>."""
+    return {
+        (key if key == "config_file" else f"config_{key}"): value
+        for key, value in run_settings(config).items()
+    }
+
+
 def format_summary_table(summary: BenchmarkSummary) -> str:
     """Summary table, one row per scenario.
 
@@ -583,6 +696,7 @@ def format_summary_table(summary: BenchmarkSummary) -> str:
 
     output_lines = [
         f"\n{CLR_BOLD}{CLR_BLUE}=== BENCHMARK SUMMARY — Method: {summary.method.upper()} | Device: {device_label} | Total Time: {time_str} ==={CLR_RESET}",
+        *_format_settings(summary.config),
         separator,
         format_row(headers),
         separator,
@@ -668,18 +782,21 @@ def format_details(summary: BenchmarkSummary) -> str:
     return "\n".join(output_lines)
 
 
-def write_report(text: str, *, append: bool) -> None:
-    """Saves a text in REPORT_PATH, without the colors of the terminal."""
-    REPORT_PATH.parent.mkdir(parents=True, exist_ok=True)
-    with open(REPORT_PATH, "a" if append else "w", encoding="utf-8") as report:
+def write_report(text: str, *, append: bool, path: Path | None = None) -> None:
+    """Saves a text in path (default: REPORT_PATH), without the colors of the terminal."""
+    path = Path(path or REPORT_PATH)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "a" if append else "w", encoding="utf-8") as report:
         report.write(_ANSI_RE.sub("", text) + "\n")
 
 
 def export_to_csv(summary: BenchmarkSummary, output_json_path: Path) -> None:
     """Generates the CSVs (summary per scenario and full per episode).
 
-    Rates are in % (*_pct columns); continuous metrics have *_mean and *_std.
+    Rates are in % (*_pct columns); continuous metrics have *_mean and *_std. The last columns of
+    both repeat the main settings of the run (config_file and config_<key>, see run_settings).
     """
+    settings = _settings_columns(summary.config)
     stem = output_json_path.stem
     if f"_{summary.method}" not in f"_{stem.lower()}":
         stem = f"{stem}_{summary.method}"
@@ -701,7 +818,8 @@ def export_to_csv(summary: BenchmarkSummary, output_json_path: Path) -> None:
         "freeze_time_per_robot_mean", "freeze_time_per_robot_std",
         "kinematic_violation_rate_pct", "kinematic_violation_rate_native_pct",
         "adapter_saturation_rate_pct", "decision_median_ms", "decision_p95_ms",
-        "total_time",                      # <-- new
+        "total_time",
+        *settings,
     ]
     with open(scenario_csv, "w", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, fieldnames=scen_fields)
@@ -747,7 +865,8 @@ def export_to_csv(summary: BenchmarkSummary, output_json_path: Path) -> None:
                 "adapter_saturation_rate_pct": _pct(data.get("adapter_saturation_rate")),
                 "decision_median_ms": decision.get("median"),
                 "decision_p95_ms": decision.get("p95"),
-                "total_time": summary.total_time,   # <-- new
+                "total_time": summary.total_time,
+                **settings,
             })
 
     episodes_csv = base_path.with_name(f"{base_path.name}_episodes_{timestamp}.csv")
@@ -758,6 +877,7 @@ def export_to_csv(summary: BenchmarkSummary, output_json_path: Path) -> None:
         "kinematic_violations", "min_clearance", "mean_arrival_time",
         "time_to_completion", "mean_distance_travelled", "mean_speed",
         "mean_freeze_time_per_robot", "decision_median_ms", "decision_p95_ms",
+        *settings,
     ]
     with open(episodes_csv, "w", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, fieldnames=ep_fields)
@@ -787,6 +907,7 @@ def export_to_csv(summary: BenchmarkSummary, output_json_path: Path) -> None:
                     "mean_freeze_time_per_robot": ep.get("mean_freeze_time_per_robot", 0.0),
                     "decision_median_ms": decision.get("median"),
                     "decision_p95_ms": decision.get("p95"),
+                    **settings,
                 })
 
 
@@ -939,7 +1060,9 @@ class BenchmarkRunner:
                 "perception_pos_std_by_scenario": {
                     s: (
                         PerceptionConfig.for_scenario(
-                            s, pos_std=self.config.perception_pos_std
+                            s,
+                            pos_std=self.config.perception_pos_std,
+                            level_std=self.config.perception_level_std,
                         ).pos_std
                         if self.config.perception
                         else 0.0
@@ -990,6 +1113,7 @@ class BenchmarkRunner:
         reward_function = self._setup.reward_function if self._setup else None
 
         command_kinematics = _command_kinematics(self.config.method, environment_path)
+        level = noise_level_of(scenario)
         env = IRSimGymEnv(
             environment_path,
             render_mode="human" if self.config.render else None,
@@ -1002,6 +1126,8 @@ class BenchmarkRunner:
             stop_on_collision=self.config.stop_on_collision,
             command_kinematics=command_kinematics,
             start_jitter=self.config.start_jitter,
+            step_time=self.config.step_time,
+            lidar_std=(self.config.lidar_level_std or {}).get(level),
         )
         perception = None
         if self.config.perception:
@@ -1010,6 +1136,7 @@ class BenchmarkRunner:
                     scenario,
                     pos_std=self.config.perception_pos_std,
                     vel_alpha=self.config.perception_vel_alpha,
+                    level_std=self.config.perception_level_std,
                 ),
                 dt=float(env.sim.step_time),
             )
@@ -1039,7 +1166,7 @@ class BenchmarkRunner:
                 if episode_index == 0 and self._setup is not None:
                     # Warm-up (CPU and GPU): discarded inferences, outside the
                     # measurement. It does not call env.step, so it does not change the simulation.
-                    for _ in range(WARMUP_STEPS):
+                    for _ in range(self.config.warmup_steps):
                         controller.act(env.sim, observation)
                     _sync_device(self.config.device)
                     controller.reset()
@@ -1089,7 +1216,7 @@ class BenchmarkRunner:
 
                 # Remaining time. The first decisions of a scenario may include a compilation.
                 decisions = np.asarray(collector.decision_times_ms) / 1000.0
-                usual = decisions if episode_index else decisions[WARMUP_STEPS:]
+                usual = decisions if episode_index else decisions[self.config.warmup_steps :]
                 progress.estimator.add(
                     position,
                     steps=len(decisions),
@@ -1125,8 +1252,35 @@ def resolve_scenario(scenario: str | Path) -> Path:
     return candidate
 
 
-def _parse_args() -> list[BenchmarkConfig]:
-    parser = argparse.ArgumentParser(description=__doc__)
+def _build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        description=__doc__,
+        epilog=(
+            "Every option can also come from a YAML file: configs/default.yaml, read when "
+            "--config is not given, or the file of --config. An option typed on the command "
+            "line replaces the value of the file."
+        ),
+    )
+    parser.add_argument(
+        "--config",
+        metavar="NAME_OR_PATH",
+        default=None,
+        help=(
+            "YAML file with options of this command line (keys without the dashes, e.g. "
+            "max_steps: 1000), read in place of configs/default.yaml. A name without a folder "
+            "is a file of projects/BENCHMARK/configs/. Options typed on the command line "
+            "replace the ones of the file."
+        ),
+    )
+    parser.add_argument(
+        "--report",
+        type=Path,
+        default=None,
+        help=(
+            "Text file of the full report of the run, replaced at each run; a relative path "
+            "starts at the repository root (default: projects/BENCHMARK/results/benchmark_data.txt)."
+        ),
+    )
     method_group = parser.add_mutually_exclusive_group()
     method_group.add_argument(
         "--method",
@@ -1141,7 +1295,9 @@ def _parse_args() -> list[BenchmarkConfig]:
         default=None,
         help="Run the benchmark for several methods in sequence (e.g. --many-methods rlrvo nhorca dwa).",
     )
-    parser.add_argument(
+    # --environment and --scenarios choose the scenarios in two ways: only one of them per run.
+    scenario_group = parser.add_mutually_exclusive_group()
+    scenario_group.add_argument(
         "--scenarios",
         nargs="+",
         default=None,
@@ -1169,11 +1325,33 @@ def _parse_args() -> list[BenchmarkConfig]:
         default=10,
         help="Number of episodes to run for each selected scenario (default: 10).",
     )
-    parser.add_argument("--max-steps", type=int, default=500)
+    parser.add_argument(
+        "--max-steps",
+        type=int,
+        default=500,
+        help="Steps per episode (default: 500). The horizon is --max-steps times the step time.",
+    )
+    parser.add_argument(
+        "--steptime",
+        type=float,
+        default=None,
+        metavar="MS",
+        help=(
+            "Simulation step time (ms) for every scenario, in place of the step_time of the YAMLs "
+            "(default: the YAML's, 100 ms = 10 Hz in all the benchmark scenarios). "
+            "e.g. --steptime 50 runs at 20 Hz."
+        ),
+    )
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--goal-tolerance", type=float, default=0.2)
     parser.add_argument("--velocity-epsilon", type=float, default=0.01)
     parser.add_argument("--deadlock-time", type=float, default=2.0)
+    parser.add_argument(
+        "--contact-tolerance",
+        type=float,
+        default=1e-8,
+        help="Distance (m) between two bodies at or below which they collide (default: 1e-8).",
+    )
     parser.add_argument(
         "--acceleration-limits",
         type=float,
@@ -1181,7 +1359,36 @@ def _parse_args() -> list[BenchmarkConfig]:
         metavar=("LINEAR", "ANGULAR_OR_Y"),
         help="Optional per-component acceleration limits for VC.",
     )
-    parser.add_argument("--render", action="store_true")
+    parser.add_argument(
+        "--warmup-steps",
+        type=int,
+        default=WARMUP_STEPS,
+        help=(
+            "Inferences of a DRL method discarded before the first episode of each scenario, "
+            f"outside the decision time (default: {WARMUP_STEPS})."
+        ),
+    )
+    parser.add_argument(
+        "--render",
+        action=argparse.BooleanOptionalAction,
+        default=False,
+        help="Open the simulation window (default: off).",
+    )
+    parser.add_argument(
+        "--render-interval",
+        type=float,
+        default=0.05,
+        help="Pause (s) between two frames of --render (default: 0.05).",
+    )
+    parser.add_argument(
+        "--radius-factor",
+        type=float,
+        default=RADIUS_FACTOR,
+        help=(
+            "Factor of the radii the geometric planners see; the DRL methods see the real ones "
+            f"(default: {RADIUS_FACTOR}, RADIUS_FACTOR of src/adapter.py)."
+        ),
+    )
     parser.add_argument("--checkpoint")
     parser.add_argument(
         "--device",
@@ -1193,17 +1400,21 @@ def _parse_args() -> list[BenchmarkConfig]:
     )
     parser.add_argument(
         "--output", type=Path, default=None,
-        help="Custom path for the output files.",
+        help=(
+            "Custom path for the output files; a relative path starts at the repository root "
+            "(default: output_dir/BENCHMARK/<method>/)."
+        ),
     )
     parser.add_argument(
         "--stop-on-collision",
-        action="store_true",
+        action=argparse.BooleanOptionalAction,
+        default=False,
         help=(
             "End the episode at the first collision. If omitted, it runs until completion "
             "or until the maximum number of steps."
         ),
     )
-    parser.add_argument(
+    scenario_group.add_argument(
         "--environment",
         "--cenario",
         dest="environments",
@@ -1240,6 +1451,30 @@ def _parse_args() -> list[BenchmarkConfig]:
         "replaces the default of the level.",
     )
     parser.add_argument(
+        "--perception-pos-std-levels",
+        type=float,
+        nargs=3,
+        metavar=("LOW", "MEDIUM", "HIGH"),
+        default=[DEFAULT_POS_STD[level] for level in NOISE_LEVELS],
+        help=(
+            "Standard deviation (m) of the perceived position in the scenarios _low, _medium, "
+            "and _high (default: "
+            + " ".join(f"{DEFAULT_POS_STD[level]:g}" for level in NOISE_LEVELS)
+            + ")."
+        ),
+    )
+    parser.add_argument(
+        "--lidar-std-levels",
+        type=float,
+        nargs=3,
+        metavar=("LOW", "MEDIUM", "HIGH"),
+        default=None,
+        help=(
+            "Range noise (m) of the LiDARs in the scenarios _low, _medium, and _high, in place "
+            "of the std of their YAMLs (default: the YAMLs', 0.01 0.05 0.15)."
+        ),
+    )
+    parser.add_argument(
         "--perception-vel-alpha",
         type=float,
         default=DEFAULT_VEL_ALPHA,
@@ -1254,7 +1489,22 @@ def _parse_args() -> list[BenchmarkConfig]:
             f"equal for every method (default: {DEFAULT_START_JITTER}; 0 turns it off)."
         ),
     )
-    args = parser.parse_args()
+    return parser
+
+
+def _parse_args(
+    argv: list[str] | None = None, config_dir: Path = CONFIG_DIR
+) -> tuple[list[BenchmarkConfig], Path | None]:
+    """Configuration of each method of the run, and the path of the report (None: REPORT_PATH)."""
+    parser = _build_parser()
+    try:
+        args, config_path = parse_config_args(parser, argv, config_dir)
+    except ConfigFileError as exc:
+        parser.error(str(exc))
+    if config_path is None:
+        print(f"Configuration file: none ({config_dir / DEFAULT_CONFIG} not found), defaults")
+    else:
+        print(f"Configuration file: {config_path} (options typed on the command line replace it)")
 
     raw_methods = args.many_methods if args.many_methods else [args.method or DEFAULT_METHOD]
     # Removes duplicates, keeping the order given on the command line
@@ -1273,12 +1523,16 @@ def _parse_args() -> list[BenchmarkConfig]:
                     goal_tolerance=args.goal_tolerance,
                     velocity_epsilon=args.velocity_epsilon,
                     deadlock_time=args.deadlock_time,
+                    contact_tolerance=args.contact_tolerance,
+                    warmup_steps=args.warmup_steps,
                     acceleration_limits=(
                         tuple(args.acceleration_limits)
                         if args.acceleration_limits is not None
                         else None
                     ),
                     render=args.render,
+                    render_interval=args.render_interval,
+                    controller_options={"radius_factor": args.radius_factor},
                     checkpoint=args.checkpoint,
                     device=args.device,
                     output_path=args.output,
@@ -1287,18 +1541,30 @@ def _parse_args() -> list[BenchmarkConfig]:
                     perception=args.perception == "auto",
                     perception_pos_std=args.perception_pos_std,
                     perception_vel_alpha=args.perception_vel_alpha,
+                    perception_level_std=dict(zip(NOISE_LEVELS, args.perception_pos_std_levels)),
+                    lidar_level_std=(
+                        None
+                        if args.lidar_std_levels is None
+                        else dict(zip(NOISE_LEVELS, args.lidar_std_levels))
+                    ),
                     start_jitter=args.start_jitter,
+                    step_time=None if args.steptime is None else args.steptime / 1000.0,
                     show_lidar=args.show_lidar,
+                    config_file=None if config_path is None else str(config_path),
                 )
             )
     except ValueError as exc:
         parser.error(str(exc))
 
-    return configs
+    report = args.report
+    if report is not None and not report.expanduser().is_absolute():
+        report = ROOT_DIR / report  # as --output: relative to the repository root
+    return configs, report
 
 
-def main() -> None:
-    configs = _parse_args()
+def main(argv: list[str] | None = None, config_dir: Path = CONFIG_DIR) -> None:
+    """Command line. config_dir: folder of configs/default.yaml and of the names of --config."""
+    configs, report_path = _parse_args(argv, config_dir)
     total_methods = len(configs)
     for idx, config in enumerate(configs, start=1):
         report = []
@@ -1315,7 +1581,8 @@ def main() -> None:
         # Written after each method (an interrupted run keeps the finished ones). The first one
         # replaces the report of the previous run.
         report += [table, format_details(summary)]
-        write_report("\n".join(report), append=idx > 1)
+        write_report("\n".join(report), append=idx > 1, path=report_path)
+    print(f"Report: {report_path or REPORT_PATH}")
 
 
 if __name__ == "__main__":

@@ -9,6 +9,10 @@ python projects\BENCHMARK\entry.py --method orca --environment 1
 python -m src.bench.benchmark --method orca --environment 1
 ```
 
+A run reads its options from [`configs/default.yaml`](configs/default.yaml), next to `entry.py`,
+or from the YAML given with `--config`; options typed on the command line replace the ones of the
+file (see [Configuration files](#configuration-files)).
+
 The sources and parameters of each method, how the scenarios are chosen, how
 mixed-kinematics teams are driven, the error models, and the metric definitions are in
 [`src/bench/README.md`](../../src/bench/README.md).
@@ -49,46 +53,152 @@ extra option.
 
 ## Options
 
+The defaults are the built-in ones, which `configs/default.yaml` repeats: a run without `--config`
+reads that file, so a value changed there changes the default. Every option is also a key of the
+[configuration files](#configuration-files).
+
 | Option | Default | Meaning |
 |---|---|---|
+| `--config` | `configs/default.yaml` | YAML with options of this table, read in place of `default.yaml` |
 | `--method`, `--many-methods` | `hpstn` (`DEFAULT_METHOD` in `src/bench/methods.py`) | Method or methods to run |
 | `--episodes` | `10` | Episodes per scenario |
-| `--max-steps` | `500` | Steps per episode (`0.1 s` each in the benchmark YAMLs) |
+| `--max-steps` | `500` | Steps per episode; the horizon is `--max-steps` times the step time |
+| `--steptime` | `step_time` of the YAML (`100 ms`, 10 Hz, in every benchmark scenario) | Simulation step time (ms) for every scenario of the run, e.g. `--steptime 50` for 20 Hz (see [Changing the step time](#changing-the-step-time)) |
 | `--seed` | `0` | Base seed |
 | `--start-jitter` | `0.05` | Maximum displacement (m) of each start, drawn from the episode seed and equal for every method (see [Reproducibility](../../src/bench/README.md#reproducibility)); `0` disables it |
 | `--goal-tolerance` | `0.2` | Distance (m) at which a robot has arrived |
 | `--velocity-epsilon`, `--deadlock-time` | `0.01`, `2.0` | Speed (m/s) and duration (s) that define a freeze (a stop, not a deadlock: see [Metrics](../../src/bench/README.md#metrics)) |
+| `--contact-tolerance` | `1e-8` | Distance (m) between two bodies at or below which they collide |
 | `--acceleration-limits A B` | off | Acceleration limits checked by the kinematic violation metric |
-| `--stop-on-collision` | off | End the episode at the first collision |
+| `--warmup-steps` | `5` | Inferences of a DRL method discarded before the first episode of each scenario, outside the decision time |
+| `--stop-on-collision`, `--no-stop-on-collision` | off | End the episode at the first collision |
+| `--radius-factor` | `1.1` (`RADIUS_FACTOR` of `src/adapter.py`) | Factor of the radii the geometric planners see; the DRL methods see the real ones |
 | `--checkpoint` | per method | Checkpoint of the DRL methods |
 | `--device` | `cpu` | `cpu`, `cuda`, or `cuda:N`, only for the DRL methods |
 | `--perception {auto,off}` | `auto` | Communication noise from the scenario suffix, or disabled |
-| `--perception-pos-std` | per suffix | Position noise (m) applied to **all** scenarios of the run |
+| `--perception-pos-std-levels L M H` | `0.02 0.05 0.10` | Position noise (m) of the communication in the scenarios `_low`, `_medium`, `_high` (see [Noise levels](#noise-levels)) |
+| `--perception-pos-std` | per suffix | Position noise (m) applied to **all** scenarios of the run, in place of the levels |
 | `--perception-vel-alpha` | `0.3` | Smoothing of the estimated velocity (`1` = no filter) |
-| `--render` | off | Open the simulation window |
+| `--lidar-std-levels L M H` | the scenario YAMLs' (`0.01 0.05 0.15`) | Range noise (m) of the LiDARs in the scenarios `_low`, `_medium`, `_high` (see [Noise levels](#noise-levels)) |
+| `--render`, `--no-render` | off | Open the simulation window |
+| `--render-interval` | `0.05` | Pause (s) between two frames of the window |
 | `--show-lidar`, `--no-show-lidar` | per method | Draw the LiDAR in the window (default: `draw_lidar` of the YAML of the method; off for `orca`, `nhorca`, `avocado`, `ddavocado`, `rlrvo`) |
 | `--output` | see below | Output path |
+| `--report` | `projects/BENCHMARK/results/benchmark_data.txt` | Text file of the full report of the run (see [Output](#output)) |
+
+The parameters of each method are not options of the run: they are in its YAML of
+[`conf/methods/`](../../conf/methods/README.md).
+
+The `--no-` forms only matter to turn off an option that a [configuration file](#configuration-files)
+turns on.
+
+### Configuration files
+
+A run reads its options from a YAML, as a ROS 2 node reads its parameters from a
+`--params-file`. Without `--config`, the runner reads [`configs/default.yaml`](configs/default.yaml),
+in the folder of `entry.py`, which has every option with its default: edit it to change the
+plain run. `--config` reads another YAML **in its place**; the keys that file leaves out take the
+built-in defaults, so the simplest way to make one is to copy `default.yaml`.
+
+```powershell
+# configs/default.yaml (from the repository root or from projects/BENCHMARK)
+python projects\BENCHMARK\entry.py
+cd projects\BENCHMARK; python entry.py
+
+# configs/steptime_20hz.yaml, or any YAML by its path
+python entry.py --config steptime_20hz
+python entry.py --config D:\runs\my_run.yaml
+
+# The same, with one episode: an option typed on the command line replaces the one of the file
+python entry.py --config steptime_20hz --episodes 1
+```
+
+```yaml
+# Example: a copy of default.yaml saved as configs/steptime_20hz.yaml, with these keys changed
+many_methods: [orca, nhorca, dwa]
+environment: [0, 1]
+episodes: 30
+steptime: 50                        # ms
+max_steps: 1000                     # keeps the horizon of 50 s
+output: D:/runs/20hz/results.json   # results_orca…, results_nhorca…, results_dwa… in D:/runs/20hz
+report: D:/runs/20hz/report.txt
+```
+
+| Rule | Detail |
+|---|---|
+| Keys | The long name of the option without the dashes, with `_` or `-` (`max_steps` or `max-steps` for `--max-steps`). An unknown key is an error, with the list of valid ones. |
+| Values | Read as if they had been typed on the command line: the same types and choices. Options that take several values take a list (`environment: [0, 1]`) or a single value (`environment: 6`); flags take `true` or `false`. |
+| Paths | `output`, `report`, and the YAML paths of `scenarios` start at the repository root when they are relative, wherever the command runs. The path of `--config` starts at the folder where the command runs. |
+| `null`, key left out | The built-in default (the one of the table of [Options](#options)). |
+| Priority | Command line, then the file, then the built-in defaults. |
+| Groups | `--method`/`--many-methods` and `--environment`/`--scenarios` are mutually exclusive. A file cannot set both options of a pair, and one of them typed on the command line replaces the pair of the file (`--method avocado` overrides `many_methods`, and `--scenarios` overrides `environment`). |
+| `--config` | A name without a folder is a file of `configs/` (`--config fast` and `--config fast.yaml` are `configs/fast.yaml`); anything else is a path. A file cannot load another one. |
+| No `default.yaml` | The run takes the built-in defaults. |
+
+`python -m src.bench.benchmark` reads the same folder. The outputs record the path of the file
+that was read and the values the run used, wherever they came from (see [Output](#output)). A test
+(`ConfigFileTests` in [`src/bench/test_benchmark.py`](../../src/bench/test_benchmark.py)) checks
+that `default.yaml` has every option, so a new option goes in it too. The reading is in
+[`src/bench/config_file.py`](../../src/bench/config_file.py).
+
+### Noise levels
+
+The scenarios ending in `_low`, `_medium`, and `_high` (the noisy versions of scenario 5) have two
+noises, set per level:
+
+| Noise | Option | Default `[low, medium, high]` (m) | Who sees it |
+|---|---|---|---|
+| Communication: position of the other robots | `perception_pos_std_levels` | `[0.02, 0.05, 0.10]`, `DEFAULT_POS_STD` of `src/bench/perception.py` | The methods that receive the state of the others (see [Error Modeling](../../src/bench/README.md#error-modeling-sensors-and-communication)) |
+| LiDAR: range of each beam | `lidar_std_levels` | `[0.01, 0.05, 0.15]`, the `std` of the `lidar2d` of the scenario YAMLs | The methods that use the LiDAR |
+
+`lidar_std_levels` replaces the `std` of the LiDARs that have noise in the YAML, in the
+simulation of the run, without changing the files; `null` keeps the YAMLs'. The `angle_std` of the
+YAMLs has no effect: IR-Sim 2.11 stores it but adds only the range noise. `perception: off` turns
+off only the communication noise, and `perception_pos_std` replaces its levels with one value for
+every scenario. The JSON records both noises (`config.perception_level_std`,
+`config.lidar_level_std`, and `config.perception_pos_std_by_scenario`).
+
+### Changing the step time
+
+`--steptime` (in milliseconds) replaces the `step_time` of the YAML in every scenario of the run,
+without changing the files. It changes the simulation and everything that reads the step time from
+it: the `dt` of the planners that take it from the scenario, the velocity estimate of the
+perception, and the times of the metrics. The JSON records it in seconds, as `config.step_time`.
+
+```powershell
+# 20 Hz, keeping the horizon of 50 s
+python -m src.bench.benchmark --method orca --environment 0 --steptime 50 --max-steps 1000
+```
+
+`--max-steps` counts steps, so a shorter step time also shortens the episode: with
+`--steptime 50`, the default 500 steps last 25 s. The DRL methods (`rlrvo`, `hpstn`, `hybridrl`)
+were trained with a step time of 100 ms.
 
 ## Output
 
 For each method, the terminal shows a progress bar with the [remaining time](#remaining-time) and, at
 the end, a summary table. The full report (the tables and the per-scenario breakdown of every method
-of the run) goes to `projects/BENCHMARK/results/benchmark_data.txt`, independently of `--output`. It is
-written when each method finishes, and the first one **replaces** the report of the previous run: copy
-the file to keep it.
+of the run) goes to `projects/BENCHMARK/results/benchmark_data.txt`, or to the file of `--report`
+(`report:` in the YAML), independently of `--output`. It is written when each method finishes, and the
+first one **replaces** the report of the previous run in that file: copy it, or give each run its own
+`--report`, to keep it.
 
-The data files go to `output_dir/BENCHMARK/<method>/`, which is not versioned:
+The data files go to `output_dir/BENCHMARK/<method>/`, which is not versioned, or next to the path of
+`--output` (`output:` in the YAML). That path names a file, not a folder: `--output D:\runs\run1.json`
+gives `D:\runs\run1_<method><tags>.json` and the CSVs next to it, one set per method.
 
 | File | Contents |
 |---|---|
 | `results_<method><tags>.json` | Configuration, aggregates, and every episode and robot. **Overwritten** by the next run with the same tags. |
-| `results_<method><tags>_summary_<date>_<time>.csv` | One row per scenario |
-| `results_<method><tags>_episodes_<date>_<time>.csv` | One row per episode |
+| `results_<method><tags>_summary_<date>_<time>.csv` | One row per scenario, with the [main settings](#configuration-of-the-run-in-the-outputs) in the last columns |
+| `results_<method><tags>_episodes_<date>_<time>.csv` | One row per episode, with the same last columns |
 
 The tags separate runs that must not overwrite each other: `_cuda…` (device),
 `_envN`, `_pstd<value>`, `_noperc` (`--perception off`), `_jit<value>`
-(`--start-jitter`), and `_partial` (`--scenarios`, which without `--output` always writes to
-the same partial files).
+(`--start-jitter`), `_steptime<value>ms` (`--steptime`), and `_partial` (`--scenarios`, which without
+`--output` always writes to the same partial files). The other options have no tag (the noise
+levels, the tolerances, `--radius-factor`, ...): to keep the default files, give such a run its own
+`--output`.
 
 While a method is running, the scenarios that have finished are in
 `results_<method><tags>.incomplete.json`. The final files are written, and that one is
@@ -103,6 +213,31 @@ robot in the YAML), `kinematic_adapter: true`, `adapter_saturation_rate`, and
 `kinematic_violation_rate_native`. The last two are the CSV columns
 `adapter_saturation_rate_pct` and `kinematic_violation_rate_native_pct`, empty in the
 other scenarios.
+
+### Configuration of the run in the outputs
+
+Every output shows the configuration file of the run and its main settings, with the values the run
+used (a value typed on the command line replaces the one of the file here too):
+
+```text
+=== BENCHMARK SUMMARY — Method: ORCA | Device: CPU | Total Time: 1.88s ===
+Config file: C:\...\projects\BENCHMARK\configs\fast.yaml
+Settings: episodes: 2 | max_steps: 10 | steptime: 50 | seed: 0 | start_jitter: 0.05 | goal_tolerance: 0.2
+          velocity_epsilon: 0.01 | deadlock_time: 2.0 | stop_on_collision: false | perception: auto
+          perception_pos_std: null | perception_pos_std_levels: [0.02, 0.05, 0.1] | lidar_std_levels: [0.01, 0.05, 0.3]
+          radius_factor: 1.1
+```
+
+| Output | Where |
+|---|---|
+| Terminal and report | The two lines above, under the title of the table of each method |
+| JSON | `config.config_file`, next to every other value of the configuration in `config` |
+| CSVs | Last columns of every row: `config_file` and `config_<key>` (`config_episodes`, `config_steptime`, ...) |
+
+The keys are the ones of the [configuration files](#configuration-files); the noise levels are
+`[low, medium, high]`, and `yaml` means the value of the scenario YAMLs. `Config file: none` (empty
+`config_file`) means that no file was read. The list is `run_settings` in
+[`src/bench/benchmark.py`](../../src/bench/benchmark.py).
 
 ## Remaining Time
 

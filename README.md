@@ -69,6 +69,7 @@ The nine geometric planners share one adapter: `src/scene.py` reads the IR-Sim w
 │   ├── test_methods.py      # checks each method against its authors
 │   ├── bench/
 │   │   ├── benchmark.py     # CLI benchmark runner and JSON/CSV report exporter
+│   │   ├── config_file.py   # reads the options of the CLI from a YAML (--config)
 │   │   ├── methods.py       # reads the methods of conf/methods
 │   │   ├── check_methods.py # lists the registered methods and tests each one
 │   │   ├── controllers.py   # runs a planner or a policy in the benchmark
@@ -94,6 +95,7 @@ The nine geometric planners share one adapter: `src/scene.py` reads the IR-Sim w
 │   ├── RL_RVO_proj/
 │   ├── HPSTN_proj/
 │   └── BENCHMARK/           # benchmark CLI entrypoint
+│       └── configs/         # options of the benchmark in YAML; default.yaml (all of them) is read by default
 ├── environments/
 │   ├── benchmark/
 │   │   ├── cenario0/ ... cenario6/
@@ -193,7 +195,7 @@ Available choices are `world`, `world-r`, `world-c`, `world-ro`, `world-co`, and
 
 ## Benchmarking and noise evaluation
 
-The repository includes an automated benchmark suite (`src/bench/benchmark.py`, also accessible via `projects/BENCHMARK/entry.py`) that evaluates all registered methods across standardized scenarios (`cenario0` through `cenario6`) and exports per-scenario CSVs (`*_summary_<date>_<time>.csv`), per-episode CSVs (`*_episodes_<date>_<time>.csv`), and full JSON logs under `output_dir/BENCHMARK/<method>/`. The report of the last run (summary tables and details per scenario) is in `projects/BENCHMARK/results/benchmark_data.txt`.
+The repository includes an automated benchmark suite (`src/bench/benchmark.py`, also accessible via `projects/BENCHMARK/entry.py`) that evaluates all registered methods across standardized scenarios (`cenario0` through `cenario6`) and exports per-scenario CSVs (`*_summary_<date>_<time>.csv`), per-episode CSVs (`*_episodes_<date>_<time>.csv`), and full JSON logs under `output_dir/BENCHMARK/<method>/`. The report of the last run (summary tables and details per scenario) is in `projects/BENCHMARK/results/benchmark_data.txt`, or in the file of `--report`.
 
 | Document | Contents |
 | --- | --- |
@@ -218,7 +220,15 @@ python -m src.bench.benchmark --many-methods orca avocado nhorca dwa hpstn --env
 
 # Any specific scenarios
 python -m src.bench.benchmark --method dwa --scenarios NH_R14_env0 C_env1 --output output_dir\BENCHMARK\dwa\partial.json
+
+# Another step time, in ms: 20 Hz instead of the 10 Hz of the YAMLs (1000 steps keep the 50 s horizon)
+python -m src.bench.benchmark --method orca --environment 0 --steptime 50 --max-steps 1000
+
+# Another configuration file (a name of projects/BENCHMARK/configs/ or a path); typed options replace the file's
+python projects\BENCHMARK\entry.py --config D:\runs\my_run.yaml --episodes 1
 ```
+
+Every run reads its options from a YAML, as the parameter files of ROS 2: [`projects/BENCHMARK/configs/default.yaml`](projects/BENCHMARK/configs/default.yaml), or the file of `--config`. `default.yaml` has every option of the benchmark (methods, scenarios, episodes, tolerances, noise levels of the communication and of the LiDAR, output folder, report file) with its default, so editing it changes the plain run; options typed on the command line replace the ones of the file. The summary table, the report, the JSON, and the CSVs record the path of the file and the main settings of the run. The rules are in [Configuration files](projects/BENCHMARK/README.md#configuration-files).
 
 ### How the benchmark uses the scenarios
 

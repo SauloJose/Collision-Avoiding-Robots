@@ -12,8 +12,8 @@ the angular deviation of `orca`, `avocado`, and `ddavocado`, which are
 [calibrated](#calibrated-values-orca-avocado-and-ddavocado) for circular scenarios. What each
 implementation had to decide on its own is listed in [Method Details](#method-details).
 
-For command-line usage and output files, see
-[`projects/BENCHMARK/README.md`](../../projects/BENCHMARK/README.md). For the contents of
+For command-line usage, configuration files (`--config`, read by `config_file.py`), and output
+files, see [`projects/BENCHMARK/README.md`](../../projects/BENCHMARK/README.md). For the contents of
 each YAML, see [`environments/README.md`](../../environments/README.md).
 
 ## Summary
@@ -142,6 +142,10 @@ IR-Sim's own sensor; if the YAML has none, its adapter creates a noise-free one.
 casts its own 512 beams over the true geometry and adds the same `std`, with IR-Sim's
 generator, and so does Heter-CA with its 221 beams (`src/lidar.py`). The YAMLs also set `angle_std`, but IR-Sim 2.11 does not use that parameter.
 
+`--lidar-std-levels LOW MEDIUM HIGH` (`lidar_std_levels` in the
+[configuration file](../../projects/BENCHMARK/README.md#noise-levels)) replaces the `std` of the
+three levels in the simulation of a run, without changing the YAMLs.
+
 ### 2. Communication noise
 
 - **Perceived position:** independent Gaussian noise per axis,
@@ -157,8 +161,11 @@ generator, and so does Heter-CA with its 221 beams (`src/lidar.py`). The YAMLs a
   differential planner knows only the position and velocity of another robot, so it
   assumes that robot is not turning.
 
-`--perception off` disables the communication noise, and `--perception-pos-std` sets it
-for every scenario of the run.
+`--perception off` disables the communication noise, `--perception-pos-std-levels LOW MEDIUM HIGH`
+replaces the three values of the levels (`DEFAULT_POS_STD` in `perception.py`), and
+`--perception-pos-std` sets one value for every scenario of the run. In the
+[configuration file](../../projects/BENCHMARK/README.md#noise-levels) they are
+`perception`, `perception_pos_std_levels`, and `perception_pos_std`.
 
 ### Reproducibility
 
@@ -202,7 +209,8 @@ constructor parameters; the YAML of the method sets them for every run, and
 `BenchmarkConfig.controller_options["planner"]` for a single one. `src/test_methods.py` checks each method against its reference.
 
 Common to the planners below: `v_max` is the speed limit of the robots, also used as the
-preferred speed, and `dt` is the time step of the YAML.
+preferred speed, and `dt` is the time step of the YAML (0.1 s), or the one of `--steptime`
+(given in ms) when it is used.
 
 ### Calibrated Values (`orca`, `avocado`, and `ddavocado`)
 
@@ -463,7 +471,9 @@ network, according to the nearest LiDAR reading and the distance to the goal.
   reciprocal methods still take for a cooperative robot.
 - The geometric planners know the map and the radius of everything, while the LiDAR-based
   policies do not.
-- The full list of options is available with `python -m src.bench.benchmark --help`.
+- The full list of options is available with `python -m src.bench.benchmark --help`, and
+  [`projects/BENCHMARK/configs/default.yaml`](../../projects/BENCHMARK/configs/default.yaml) has
+  all of them with their defaults, ready to be copied and loaded with `--config`.
 
 ## Tests
 
@@ -472,7 +482,7 @@ From the repository root:
 ```powershell
 python -m unittest src.test_methods                      # each method against its authors
 python -m unittest src.test_onboard_converter            # mixed kinematics
-python -m unittest src.bench.test_benchmark              # registration, adapter, scenarios, runner, metrics
+python -m unittest src.bench.test_benchmark              # registration, adapter, scenarios, runner, config files, metrics
 python -m src.bench.check_methods                        # runs a few steps of every registered method
 python -m unittest src.nn.test_observations              # Hybrid-RL (observation and sub-policies) and HPSTN
 python -m unittest src.nn.rlrvo.test_rl_rvo_obs src.nn.rlrvo.test_rl_rvo_runner

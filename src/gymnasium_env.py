@@ -60,6 +60,31 @@ def default_reward_function(
     return reward
 
 
+def _set_step_time(sim: Any, step_time: float) -> None:
+    """Replaces the step_time of the YAML in a simulation that has just been created.
+
+    IR-Sim 2.11 reads it only from the YAML. The world keeps it, with the number of steps
+    between two samples, and the objects read it from world_param at every step.
+    """
+    world = sim._world
+    if world.sample_time == world.step_time:  # the YAML has no sample_time of its own
+        world.sample_time = step_time
+    world.step_time = step_time
+    world.sample_steps = max(1, int(round(world.sample_time / step_time, 9)))
+    sim.world_param.step_time = step_time
+
+
+def _set_lidar_std(sim: Any, std: float) -> None:
+    """Replaces the range noise (std, m) of the LiDARs that have noise in the YAML.
+
+    IR-Sim 2.11 adds only this noise: the angle_std of the YAML is stored but never used.
+    """
+    for robot in sim.robot_list:
+        for sensor in getattr(robot, "sensors", None) or ():
+            if getattr(sensor, "sensor_type", None) == "lidar2d" and sensor.noise:
+                sensor.std = std
+
+
 class IRSimGymEnv(gym.Env):
     """Expose an IR-Sim world through Gymnasium's reset/step API.
 
@@ -75,6 +100,10 @@ class IRSimGymEnv(gym.Env):
     ``start_jitter`` (m) moves the start of each robot by a random vector of at most that
     length, drawn from the episode seed. The same seed gives the same starts to every
     method; the goals never change.
+
+    ``step_time`` (s) replaces the ``step_time`` of the YAML; ``None`` keeps the YAML's.
+    ``lidar_std`` (m) replaces the range noise of the LiDARs that have noise in the YAML;
+    ``None`` keeps the YAML's.
     """
 
     metadata = {"render_modes": ["human"], "render_fps": 10}
@@ -93,6 +122,8 @@ class IRSimGymEnv(gym.Env):
         stop_on_collision: bool = False,
         command_kinematics: str | None = None,
         start_jitter: float = 0.0,
+        step_time: float | None = None,
+        lidar_std: float | None = None,
     ) -> None:
         super().__init__()
         if render_mode not in (None, "human"):
@@ -107,6 +138,10 @@ class IRSimGymEnv(gym.Env):
             raise ValueError(f"Unsupported command_kinematics: {command_kinematics!r}")
         if not np.isfinite(start_jitter) or start_jitter < 0:
             raise ValueError("start_jitter must be finite and nonnegative")
+        if step_time is not None and not (np.isfinite(step_time) and step_time > 0):
+            raise ValueError("step_time must be finite and positive")
+        if lidar_std is not None and not (np.isfinite(lidar_std) and lidar_std >= 0):
+            raise ValueError("lidar_std must be finite and nonnegative")
 
         self.environment_path = Path(environment_path).resolve()
         if not self.environment_path.is_file():
@@ -119,6 +154,8 @@ class IRSimGymEnv(gym.Env):
         self.observation_adapter = observation_adapter
         self.command_kinematics = command_kinematics
         self.start_jitter = float(start_jitter)
+        self.step_time = None if step_time is None else float(step_time)
+        self.lidar_std = None if lidar_std is None else float(lidar_std)
         self.sim = self._make_sim(seed)
         self._episode_steps = 0
         self._has_reset = False
@@ -175,6 +212,10 @@ class IRSimGymEnv(gym.Env):
         if seed is not None:
             options["seed"] = seed
         sim = irsim.make(str(self.environment_path), **options)
+        if self.step_time is not None:
+            _set_step_time(sim, self.step_time)
+        if self.lidar_std is not None:
+            _set_lidar_std(sim, self.lidar_std)
         if self.command_kinematics is not None:
             install_onboard_converters(sim, self.command_kinematics)
         if self.start_jitter > 0.0 and seed is not None:

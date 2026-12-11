@@ -70,16 +70,16 @@ Equal for every method.
 
 | Setting | Value | Set in |
 |---|---|---|
-| Time step | 0.1 s | scenario |
+| Time step | 0.1 s (10 Hz) | scenario; CLI (`--steptime`, in ms) replaces it in every scenario of a run |
 | Circular robots | radius 0.2 m | scenario |
 | Rectangular robots | 0.65 m by 0.4 m; the geometric planners see the bounding disc (0.38 m) | scenario |
 | Speed limits, omnidirectional robots | 1.5 m/s in each axis | scenario |
 | Speed limits, differential robots | `v` in [0, 1.5] m/s, `w` in [-1.5, 1.5] rad/s | scenario |
 | Acceleration limits | none | scenario |
-| Episode length | 500 steps (50 s) | CLI (`--max-steps`) |
+| Episode length | 500 steps (50 s with the step of 0.1 s) | CLI (`--max-steps`) |
 | Goal tolerance | 0.2 m | CLI (`--goal-tolerance`) |
 | Start displacement | at most 0.05 m, from the episode seed, equal for every method | CLI (`--start-jitter`) |
-| Radius factor of the geometric planners | 1.1, the value of AVOCADO's authors for their method and their ORCA baseline | `RADIUS_FACTOR` in [`src/adapter.py`](../src/adapter.py) |
+| Radius factor of the geometric planners | 1.1, the value of AVOCADO's authors for their method and their ORCA baseline | `RADIUS_FACTOR` in [`src/adapter.py`](../src/adapter.py); CLI (`--radius-factor`) in a run |
 | Communication noise | standard deviation of 0.02, 0.05, and 0.10 m in `_low`, `_medium`, and `_high` | [`src/bench/perception.py`](../src/bench/perception.py) |
 | LiDAR noise | standard deviation of 0.01, 0.05, and 0.15 m in `_low`, `_medium`, and `_high` | scenario (scenario 5) |
 | Onboard converter of mixed teams | control point 0.1 m ahead of the axle | `LOOKAHEAD` in [`src/onboard_converter.py`](../src/onboard_converter.py) |

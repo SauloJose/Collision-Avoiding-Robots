@@ -1,5 +1,7 @@
 # Basic project: preview IR-Sim environments
 
+> **Test project of [HeDCA-Bench](../../README.md).** It opens the worlds in IR-Sim without any controller, to inspect them. The results of the benchmark come from [`projects/BENCHMARK`](../BENCHMARK/README.md).
+
 This project previews the layouts in `environments/benchmark/worlds/`. It does
 not implement a navigation controller: IR-Sim advances the world's configured
 behaviors (if any) so the scenario can be inspected visually.

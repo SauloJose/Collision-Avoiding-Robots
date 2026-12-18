@@ -1,8 +1,8 @@
 # Parameter Values of the Methods
 
-Every parameter each method runs with in the benchmark (the defaults), next to the value the
-authors use, when they publish one. The code and the YAMLs of [`conf/methods/`](./methods/README.md)
-are the source of these values; this file only documents them, and
+Every parameter each method runs with in [HeDCA-Bench](../README.md) (the defaults), next to the
+value the authors use, when they publish one. The code and the YAMLs of
+[`conf/methods/`](./methods/README.md) are the source of these values; this file only documents them, and
 [How to Change a Value](#how-to-change-a-value) says where each one is. To add a method, see
 [`conf/methods/README.md`](./methods/README.md#add-a-method). A summary with only the tables, and
 where each value is set, is in [`docs/method-parameters.md`](../docs/method-parameters.md).

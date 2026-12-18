@@ -10,7 +10,10 @@ implementation. Other projects can import `RLRVOPolicy` and `RLRVOConfig`
 from `src.nn.rlrvo`, or use the lower-level observation helpers.
 The reusable class and inference logic live under `src/nn/rlrvo/`;
 `projects/RL_RVO_proj/entry.py` selects the YAML/checkpoint and runs the
-policy. RL-RVO currently provides pretrained inference, not a training
+policy: it is a test project of [HeDCA-Bench](../../../README.md), to check the
+code and watch the policy on a scenario, and the results of the benchmark come
+from [`projects/BENCHMARK`](../../../projects/BENCHMARK/README.md)
+(`--method rlrvo`). RL-RVO currently provides pretrained inference, not a training
 entrypoint. See the [project architecture guide](../../../projects/README.md#add-a-reusable-planner-or-policy)
 when adding another reusable method.
 

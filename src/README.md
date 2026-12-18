@@ -1,14 +1,16 @@
 # Source Modules
 
 This directory contains the reusable navigation planners, simulator adapters,
-and Gymnasium integration used by the project entrypoints. Planner
+and Gymnasium integration of [HeDCA-Bench](../README.md). They are used by the
+benchmark itself, in [`bench/`](./bench/README.md), and by the test projects
+of `projects/`, which run one method at a time to check its code. Planner
 implementations are intended to keep their core calculations separate from
 experiment configuration; scenario selection and simulation loops are usually
 defined in `projects/`.
 
 ## Reusable policy convention
 
-To run a new method in the benchmark, add its file here and one YAML in
+To run a new method in HeDCA-Bench, add its file here and one YAML in
 [`conf/methods/`](../conf/methods/README.md#add-a-method); no other file has to change.
 
 New methods belong in reusable modules under `src/` and should expose a class
@@ -44,7 +46,7 @@ calling `step()`. See the [policy and entrypoint guide](../projects/README.md#ad
 | [`nn/rlrvo/`](./nn/rlrvo/README.md) | `RLRVOPolicy` | Reusable pretrained RL-RVO policy and observation pipeline. |
 | [`nn/hpstn/`](./nn/hpstn/README.md) | `HPSTNPolicy` | Reusable HPSTN checkpoint policy, observation adapter, and PPO training. |
 | [`nn/hybridrl/`](./nn/hybridrl/) | `HybridRLPolicy`, `HybridRLObservationAdapter` | Hybrid-RL: pretrained network over LiDAR scans cast on the true geometry, inside a hybrid control with a PID and a safe policy. Needs the third-party code and weights of [rl-collision-avoidance](https://github.com/Acmece/rl-collision-avoidance) in `extras/HybridRL`. |
-| [`bench/`](./bench/README.md) | `BenchmarkConfig`, `BenchmarkRunner` | Benchmark runner, registry of methods (`methods.py`), controllers, metrics, and perception noise. |
+| [`bench/`](./bench/README.md) | `BenchmarkConfig`, `BenchmarkRunner` | HeDCA-Bench: benchmark runner, registry of methods (`methods.py`), controllers, metrics, and perception noise. |
 | [`world_utils.py`](./world_utils.py) | `add_environment_arguments`, `selected_world_path` | Scenario options shared by the project entrypoints. |
 
 ## Planner APIs
@@ -189,7 +191,9 @@ see [`docs/README.md`](../docs/README.md).
 ## Project Entrypoints
 
 Project-specific parameters and scenario selection live under `projects/`.
-The `entry.py` files run the final planner/policy in IR-Sim.
+These are test projects: their `entry.py` files run the final planner/policy
+in IR-Sim, to check it and watch it on a scenario, while the results of the
+benchmark come from [`bench/`](./bench/README.md).
 `entryGym.py` is for reinforcement-learning training: HPSTN currently
 provides a PPO trainer; RL-RVO and Hybrid-RL currently provide pretrained policies,
 not trainers. Classical projects do not need Gymnasium training entrypoints.

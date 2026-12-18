@@ -1,6 +1,6 @@
 # Third-Party Notices
 
-The code of this repository is under the [MIT License](LICENSE), except for the components below,
+The code of HeDCA-Bench is under the [MIT License](LICENSE), except for the components below,
 which keep the licenses of their authors.
 
 | Component | Where | Origin | License |

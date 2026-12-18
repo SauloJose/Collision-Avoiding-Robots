@@ -1,5 +1,7 @@
 # DD-AVOCADO: AVOCADO for differential-drive robots
 
+> **Test project of [HeDCA-Bench](../../README.md).** It runs DD-AVOCADO by itself in IR-Sim, to check its code and watch how it behaves on a scenario. The results of the benchmark come from [`projects/BENCHMARK`](../BENCHMARK/README.md).
+
 AVOCADO plans for robots that move in any direction. A differential robot asked to follow those
 velocities deviates from them, and in a crowd that deviation is a collision. DD-AVOCADO keeps the
 adaptation of AVOCADO and adds two things: the radii are enlarged by the largest deviation allowed

@@ -1,7 +1,17 @@
-# Creating Simulation and RL Projects
+# Test Projects of HeDCA-Bench
+
+The folders of `projects/` are for testing the code of
+[HeDCA-Bench](../README.md). Each one runs a single method in IR-Sim, with a
+window by default, so its implementation can be checked and its behavior
+watched on a scenario, with the same planner and parameters as the benchmark.
+They do not produce the results of HeDCA-Bench: those come from
+[`BENCHMARK/`](BENCHMARK/README.md), its command line, which runs the
+registered methods with fixed seeds and records the metrics. `basic_proj/`
+previews worlds without any controller. The list of projects and their guides
+is in the [root README](../README.md#test-projects).
 
 This guide describes the recommended pattern for adding an algorithm or a new
-simulation under `projects/`, using the shared YAML scenarios and IR-Sim. The
+test project under `projects/`, using the shared YAML scenarios and IR-Sim. The
 core rule is to avoid reimplementing the simulator: IR-Sim loads the world and
 updates the robots, while Gymnasium provides a standard episode interface for
 training and benchmarking.
@@ -19,22 +29,23 @@ training and benchmarking.
 | `src/planner_entry.py` (`planner_main`) | Command line shared by the `entry.py` of the geometric planners. |
 | `src/onboard_converter.py` | Lets one method drive a team that mixes omnidirectional and differential robots (`IRSimGymEnv(command_kinematics=...)`). |
 | `src/nn/rlrvo/`, `src/nn/hpstn/`, `src/nn/hybridrl/` | Reusable RL policy classes, specialized observation adapters, model support, runners, and tests. |
-| `projects/<project>/` | Thin experiment entrypoints and a README; reusable planner/policy logic belongs in `src/`. |
-| `src/bench/` | Reusable benchmark runner (`benchmark.py`), registry of methods (`methods.py`, over the YAMLs of `conf/methods/`), controllers (`controllers.py`), metrics (`metrics.py`), perception noise model (`perception.py`), and tests; `projects/BENCHMARK/entry.py` is its CLI. |
+| `projects/<project>/` | Test project: a thin entrypoint that runs one method, and a README; reusable planner/policy logic belongs in `src/`. |
+| `src/bench/` | HeDCA-Bench: reusable benchmark runner (`benchmark.py`), registry of methods (`methods.py`, over the YAMLs of `conf/methods/`), controllers (`controllers.py`), metrics (`metrics.py`), perception noise model (`perception.py`), and tests; `projects/BENCHMARK/entry.py` is its CLI. |
 | `entryGym.py` | Orchestrate RL training: create the environment, policy, and trainer; run training; save checkpoints. |
 | `entry.py` | Load a trained solution or classical planner and run/visualize it in IR-Sim; it does not train. |
 
 Classical algorithms such as VO, RVO, ORCA, S-ORCA, NH-ORCA, AVOCADO,
 DD-AVOCADO, DWA, and Heter-CA use `entry.py` to run their planners. Learned methods (`HPSTN`, `RL-RVO`, and
-`Hybrid-RL`) also keep their reusable implementations under `src/nn/`, leaving
-only thin entrypoints under `projects/`.
+`Hybrid-RL`) also keep their reusable implementations under `src/nn/`; HPSTN and
+RL-RVO have thin test entrypoints under `projects/`, and Hybrid-RL runs only in
+the benchmark (`--method hybridrl`).
 
-The project folders include classical planners (VO, RVO, ORCA, S-ORCA,
-NH-ORCA, AVOCADO, DD-AVOCADO, DWA, and Heter-CA), learned methods (HPSTN, RL-RVO, and Hybrid-RL),
-environment preview/testing utilities, and a benchmark CLI. The benchmark
-runner, error models, and method limitations are documented in
-`src/bench/README.md`. The root README indexes the runnable projects and links
-to the available guides.
+The project folders include test projects for the classical planners (VO, RVO,
+ORCA, S-ORCA, NH-ORCA, AVOCADO, DD-AVOCADO, DWA, and Heter-CA) and for the
+learned methods HPSTN and RL-RVO, a preview of the environments, and the command
+line of HeDCA-Bench. The benchmark runner, error models, and method limitations
+are documented in `src/bench/README.md`. The root README indexes the test
+projects and links to the available guides.
 
 ## Add a Reusable Planner or Policy
 
@@ -478,9 +489,10 @@ contract used during training;
 * keep `entry.py` and `entryGym.py` on the same environment/adapter
 implementation to avoid duplicating state conversion.
 
-## 6. Register a Method in the Benchmark Runner
+## 6. Register a Method in HeDCA-Bench
 
-A method is registered by one YAML in `conf/methods/`, which points to its file and saves its
+A test project only runs a method by itself. To compare it with the others, register it in
+the benchmark. A method is registered by one YAML in `conf/methods/`, which points to its file and saves its
 configuration. Neither `src/bench/benchmark.py` nor `src/bench/controllers.py` changes. The complete
 guide, with all the fields, is in [`conf/methods/README.md`](../conf/methods/README.md#add-a-method):
 

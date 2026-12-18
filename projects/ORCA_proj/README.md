@@ -1,5 +1,7 @@
 # ORCA: Optimal Reciprocal Collision Avoidance
 
+> **Test project of [HeDCA-Bench](../../README.md).** It runs ORCA by itself in IR-Sim, to check its code and watch how it behaves on a scenario. The results of the benchmark come from [`projects/BENCHMARK`](../BENCHMARK/README.md).
+
 ORCA builds, for each neighbor, the half-plane of velocities that takes half of the effort
 of avoiding it, and picks the velocity of the intersection closest to the preferred one
 with a 2-D linear program. Static obstacles are hard constraints, for which the robot takes

@@ -1,8 +1,9 @@
-# Methods of the Benchmark
+# Methods of HeDCA-Bench
 
-Each `<name>.yaml` of this folder is one method: it points to the file of the method and saves its
-configuration. The file name is the name used in `--method`. The benchmark reads this folder, so
-`src/bench/benchmark.py` and `src/bench/controllers.py` do not change when a method is added.
+Each `<name>.yaml` of this folder is one method of [HeDCA-Bench](../../README.md): it points to
+the file of the method and saves its configuration. The file name is the name used in `--method`.
+The benchmark reads this folder, so `src/bench/benchmark.py` and `src/bench/controllers.py` do not
+change when a method is added.
 
 ## Add a Method
 

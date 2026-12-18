@@ -1,5 +1,7 @@
 # NH-ORCA: ORCA for non-holonomic robots
 
+> **Test project of [HeDCA-Bench](../../README.md).** It runs NH-ORCA by itself in IR-Sim, to check its code and watch how it behaves on a scenario. The results of the benchmark come from [`projects/BENCHMARK`](../BENCHMARK/README.md).
+
 A differential-drive robot can follow a holonomic velocity with a bounded position error `E`.
 NH-ORCA solves ORCA for discs of radius `r + E`, restricted to the velocities the robot can
 follow with that error, and maps the result to `[v, w]`. The restriction is a convex polygon

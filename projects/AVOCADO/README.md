@@ -1,5 +1,7 @@
 # AVOCADO: Adaptive Optimal Collision Avoidance Driven by Opinion
 
+> **Test project of [HeDCA-Bench](../../README.md).** It runs AVOCADO by itself in IR-Sim, to check its code and watch how it behaves on a scenario. The results of the benchmark come from [`projects/BENCHMARK`](../BENCHMARK/README.md).
+
 AVOCADO is a velocity-obstacle planner for holonomic robots. Instead of assuming that
 every neighbor shares the avoidance effort, it adapts to the cooperation it observes
 through a nonlinear opinion model, which also breaks the deadlocks of symmetric scenes.

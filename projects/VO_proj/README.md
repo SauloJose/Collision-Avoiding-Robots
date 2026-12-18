@@ -1,5 +1,7 @@
 # VO: Velocity Obstacles
 
+> **Test project of [HeDCA-Bench](../../README.md).** It runs VO by itself in IR-Sim, to check its code and watch how it behaves on a scenario. The results of the benchmark come from [`projects/BENCHMARK`](../BENCHMARK/README.md).
+
 The velocity obstacle of an object is the set of velocities that, if kept, lead the robot to
 a collision with it, assuming the object keeps its own velocity. At each step the robot takes
 the velocities it can reach, removes the velocity obstacles of imminent collisions, and picks

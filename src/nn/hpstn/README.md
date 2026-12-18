@@ -19,6 +19,11 @@ python projects\HPSTN_proj\entry.py --checkpoint C_HPSTN --world world_ro --no-r
 python projects\HPSTN_proj\entry.py --checkpoint O_HPSTN --world world_ro --lidar-display
 ```
 
+`projects/HPSTN_proj/` is a test project of [HeDCA-Bench](../../../README.md):
+it runs HPSTN by itself, to check the code and watch the policy on a scenario,
+and trains it with `entryGym.py`. The results of the benchmark come from
+[`projects/BENCHMARK`](../../../projects/BENCHMARK/README.md) (`--method hpstn`).
+
 `entry.py` is for running a trained checkpoint in IR-Sim; it shows the
 simulation by default, and `--no-render` runs headless. Its `--checkpoint`
 option accepts a built-in checkpoint name (`R_HPSTN`, `O_HPSTN`, or

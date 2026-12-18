@@ -1,7 +1,7 @@
 ﻿# Gymnasium and IR-Sim: Integration, Testing, and Benchmarking
 
-This guide explains how to use the algorithms in this repository through the
-Gymnasium interface, test other planners, and compare their results. The
+This guide explains how to use the algorithms of [HeDCA-Bench](../README.md)
+through the Gymnasium interface, test other planners, and compare their results. The
 integration is implemented in `src/gymnasium_env.py`. The `entry.py` files
 execute final solutions directly in IR-Sim; `entryGym.py` is reserved for
 reinforcement-learning training projects. The IR-Sim runners remain available
@@ -354,3 +354,5 @@ complete scientific benchmark: the reward is simple, polygon observations are
 summarized as bounding circles, and planning time varies with hardware, JIT,
 and system load. For research results, validate success/collision semantics
 for each YAML, add task-specific metrics, and document the exact configuration.
+The complete benchmark of this repository is HeDCA-Bench, in `src/bench/`
+([methods, scenarios, and metrics](../src/bench/README.md)).

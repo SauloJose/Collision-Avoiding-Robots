@@ -1,5 +1,7 @@
 # Heter-CA: collision avoidance for heterogeneous mobile robots
 
+> **Test project of [HeDCA-Bench](../../README.md).** It runs Heter-CA by itself in IR-Sim, to check its code and watch how it behaves on a scenario. The results of the benchmark come from [`projects/BENCHMARK`](../BENCHMARK/README.md).
+
 Heter-CA is a reactive method for differential robots of different sizes and limits. The robots
 communicate position, heading, speed, and radius, and each one senses the static obstacles with
 its LiDAR. If a neighbor in the field of view (220° and 1.2 m) is going to cross its path, the

@@ -1,10 +1,11 @@
-# Benchmark: Methods, Scenarios, and Metrics
+# HeDCA-Bench: Methods, Scenarios, and Metrics
 
-This document describes the methods registered in the benchmark runner
-([`conf/methods/`](../../conf/methods/README.md)): where each one comes from and
-with which parameters it runs, which scenarios it supports, how teams that mix
-omnidirectional and differential robots are driven, how measurement errors are modeled,
-and what each metric means.
+This folder is [HeDCA-Bench](../../README.md) itself. This document describes the methods
+registered in the benchmark runner ([`conf/methods/`](../../conf/methods/README.md)): where
+each one comes from and with which parameters it runs, which scenarios it supports, how teams
+that mix omnidirectional and differential robots are driven, how measurement errors are
+modeled, and what each metric means. The factor that each family of scenarios isolates is in
+the [root README](../../README.md#what-hedca-bench-isolates).
 
 Every method follows its authors: the paper's equations, the official code when there is
 one, and the authors' parameter values. The exception is the neighborhood, the horizons, and

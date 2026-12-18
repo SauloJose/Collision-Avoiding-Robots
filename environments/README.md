@@ -1,11 +1,12 @@
 # Environment catalog
 
-IR-Sim YAML environments are split into benchmark scenarios and test scenarios:
+IR-Sim YAML environments are split into the scenarios of [HeDCA-Bench](../README.md) and the
+test scenarios, used by the test projects of `projects/`:
 
 ```text
 environments/
 ├── benchmark/
-│   ├── cenario0/ ... cenario6/   # scenarios run by src/bench/benchmark.py
+│   ├── cenario0/ ... cenario6/   # scenarios of HeDCA-Bench, run by src/bench/benchmark.py
 │   ├── worlds/                   # worlds shared by HPSTN and projects/basic_proj
 │   ├── images.py                 # renders every scenario to results/cenarios/
 │   └── test.py                   # previews one YAML and saves a screenshot
@@ -14,7 +15,10 @@ environments/
     └── heter/<layout>/<kinematics>/objects/<type>/
 ```
 
-## Benchmark scenarios
+## HeDCA-Bench scenarios
+
+Each family of scenarios changes one factor and keeps the others fixed; the factor of each one
+is in the [root README](../README.md#what-hedca-bench-isolates).
 
 ### Naming
 

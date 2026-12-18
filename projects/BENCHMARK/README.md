@@ -1,6 +1,8 @@
-# Benchmark runner
+# HeDCA-Bench runner
 
-Runs one or more registered methods on IR-Sim scenarios with deterministic seeds and
+The command line of [HeDCA-Bench](../../README.md). Unlike the other folders of `projects/`,
+which are test projects that run one method by itself, this one produces the results of the
+benchmark: it runs one or more registered methods on IR-Sim scenarios with deterministic seeds and
 exports tables, CSVs, and JSON. `entry.py` forwards to `src/bench/benchmark.py`, so
 these two commands are equivalent (from the repository root):
 

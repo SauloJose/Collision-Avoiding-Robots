@@ -1,22 +1,53 @@
-# Robot Navigation and Collision Avoidance Experiments with IR-Sim
+# HeDCA-Bench: Heterogeneous Decentralized Collision Avoidance Benchmark
 
-This repository contains implementations and experiments with navigation and collision-avoidance methods for mobile robots in 2D environments, integrated with the [IR-Sim](https://github.com/hanruihua/ir-sim) simulator. The research goal is to compare how these methods guide robots toward their goals while avoiding other robots and static or moving obstacles—including under sensor and inter-agent communication noise.
+**Isolating the Factors That Break Decentralized Collision Avoidance in Heterogeneous Robot Fleets**
 
-The scenarios are shared independently of the algorithms: each planner can use the same reusable YAML environment. This makes it easier to compare methods under consistent conditions and to change a scenario once for multiple experiments. The experiments include homogeneous and heterogeneous robot groups, holonomic and non-holonomic motion, different layouts and obstacle configurations, and controlled uncertainty levels.
+[![Python 3.11](https://img.shields.io/badge/Python-3.11-3776AB?logo=python&logoColor=white)](https://www.python.org/)
+[![IR-Sim 2.11](https://img.shields.io/badge/IR--Sim-2.11-2E7D32)](https://github.com/hanruihua/ir-sim)
+[![Gymnasium 1.4](https://img.shields.io/badge/Gymnasium-1.4-0081A5)](https://gymnasium.farama.org/)
+[![PyTorch 2.15](https://img.shields.io/badge/PyTorch-2.15-EE4C2C?logo=pytorch&logoColor=white)](https://pytorch.org/)
+[![NumPy 2.4](https://img.shields.io/badge/NumPy-2.4-013243?logo=numpy&logoColor=white)](https://numpy.org/)
+[![Numba 0.67](https://img.shields.io/badge/Numba-0.67-00A3E0?logo=numba&logoColor=white)](https://numba.pydata.org/)
+[![Shapely 2.1](https://img.shields.io/badge/Shapely-2.1-4B8BBE)](https://shapely.readthedocs.io/)
+[![Matplotlib 3.11](https://img.shields.io/badge/Matplotlib-3.11-11557C)](https://matplotlib.org/)
+[![PyYAML 6.0](https://img.shields.io/badge/PyYAML-6.0-CB171E?logo=yaml&logoColor=white)](https://pyyaml.org/)
+[![C++](https://img.shields.io/badge/C%2B%2B-AVOCADO%20library-00599C?logo=cplusplus&logoColor=white)](https://github.com/dmartinezbaselga/AVOCADO)
+[![Cython 3](https://img.shields.io/badge/Cython-3-FFD43B)](https://cython.org/)
+[![CMake](https://img.shields.io/badge/CMake-build-064F8C?logo=cmake&logoColor=white)](https://cmake.org/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow)](LICENSE)
+[![Version 1.0.0](https://img.shields.io/badge/version-1.0.0-blue)](pyproject.toml)
 
-This work is authored by Saulo José and developed in collaboration with the Federal University of Campina Grande (UFCG). The repository separates:
+HeDCA-Bench compares decentralized multi-robot collision-avoidance methods in fleets whose robots differ in shape and in kinematics. It runs on the [IR-Sim](https://github.com/hanruihua/ir-sim) simulator. In a decentralized method there is no central planner: each robot computes its own command from its own state and from what it perceives around it, through communication with its neighbors, its LiDAR, or both. Twelve methods, from velocity obstacles to deep reinforcement learning, run on the same scenarios, with the same episodes and the same metrics.
 
-- reusable planner implementations, adapters, and benchmark tooling in `src/`
-- simulation entrypoints and experiment-specific settings in `projects/`
-- reusable IR-Sim YAML scenarios in `environments/`
-- environment-generation utilities in `utils/`
-- third-party code in `extras/`
+A real fleet mixes robots of different footprints and drive types, shares the space with objects that do not cooperate, crosses narrow passages, and perceives its surroundings with errors. When a method fails in such a fleet, several of these causes act at once, and the failure alone does not tell which one broke the method. HeDCA-Bench separates them: each family of scenarios changes one factor and keeps the others fixed, so a change in the results can be attributed to that factor. The last scenario combines all of them.
 
-To install it, see [Installation](#installation).
+This work is authored by Saulo José and developed in collaboration with the Federal University of Campina Grande (UFCG). To install it, see [Installation](#installation).
 
-## Overview
+## What HeDCA-Bench isolates
 
-The code implements and evaluates the following navigation and collision-avoidance methods:
+| Scenario | Factor | How it is isolated |
+| --- | --- | --- |
+| 0 | Number of robots | 6, 8, 10, and 14 identical robots on the same antipodal circle, with and without 13 static obstacles |
+| 1 | Heterogeneity of the fleet | On the circle, every file has the same 14 starts and goals and only the robots change: geometry (circles and rectangles), kinematics (omnidirectional and differential), or both. `COR_env1` mixes both in the corridor of scenario 3 |
+| 2 | Moving obstacles that do not communicate | The same crossroads with and without four moving obstacles: two avoid the robots, two ignore them |
+| 3 | Confined space | Head-on traffic in the four lanes of a corridor between two walls |
+| 4 | Bottleneck | Two groups swap sides through a 2 m door, the narrow passage of the HPSTN authors; the `_G_` versions mix circles and rectangles |
+| 5 | Perception error | The same circle and obstacles, clean and with low, medium, and high noise on the LiDAR and on the communication |
+| 6 | All of them | A warehouse with mixed kinematics and geometries, shelves, boxes, and five moving obstacles |
+
+The `NO_` versions remove the obstacles (in scenario 2, only the moving ones), so the interaction between robots is measured apart from the obstacles. Each method runs the versions of its own kinematics (`H_` for omnidirectional robots, `NH_` for differential ones), and the scenarios with mixed kinematics are run by every method. The contents of each YAML are in [`environments/README.md`](environments/README.md).
+
+## How the comparison is kept fair
+
+- **The methods follow their authors.** Each one uses the equations of its paper, the official code when there is one, and the authors' parameter values. Nothing is tuned to raise a success rate: the benchmark exists to find where each method breaks. The exception is the neighborhood, the horizons, and the angular deviation of `orca`, `avocado`, and `ddavocado`, [calibrated](src/bench/README.md#calibrated-values-orca-avocado-and-ddavocado) for circular scenarios; [`conf/README.md`](conf/README.md) compares every value with the authors' one.
+- **Every method sees the same episodes.** The seeds are derived from the scenario name, and the starts are displaced by at most 5 cm, equally for every method.
+- **The metrics come from the true state.** Noise changes only what the controllers perceive; success, collisions, clearance, arrival time, speed, and freezing are measured on the true state of the simulator.
+- **Mixed fleets need no special case.** A method plans in one kinematics, and the [onboard converter](#mixed-kinematics-the-onboard-converter) turns its commands into the ones of each robot, as the low-level controller of a real robot would.
+- **Every run is recorded.** The parameters, the seeds, and the noise settings of a run are saved in the JSON of its results, and the CSVs and the report record its configuration file and main settings.
+
+## Methods
+
+HeDCA-Bench implements and evaluates the following navigation and collision-avoidance methods:
 
 - `VO` (Velocity Obstacles)
 - `RVO` (Reciprocal Velocity Obstacles)
@@ -31,11 +62,19 @@ The code implements and evaluates the following navigation and collision-avoidan
 - `HPSTN` (Hierarchical Perception Spatio-Temporal Network: a learned policy that combines LiDAR and the states of the neighbors)
 - `Hybrid-RL` (reinforcement learning policy over raw 2D LiDAR scans, inside a hybrid control with a PID and a safe policy)
 
-Each method follows its authors: the equations of the paper, the official code when there is one, and the authors' parameter values. The exception is the neighborhood, the horizons, and the angular deviation of `orca`, `avocado`, and `ddavocado`, [calibrated](src/bench/README.md#calibrated-values-orca-avocado-and-ddavocado) for circular scenarios; [`conf/README.md`](conf/README.md) compares every value with the authors' one. Each method is registered by one YAML, so adding one does not change the benchmark code ([how to add a method](conf/methods/README.md#add-a-method)). The sources, the values, and the few choices the authors leave open are in [`src/bench/README.md`](src/bench/README.md#method-details), and `src/test_methods.py` checks them.
+Each method is registered by one YAML, so adding one does not change the code of HeDCA-Bench ([how to add a method](conf/methods/README.md#add-a-method)). The sources, the values, and the few choices the authors leave open are in [`src/bench/README.md`](src/bench/README.md#method-details), and `src/test_methods.py` checks them.
 
-The nine geometric planners share one adapter: `src/scene.py` reads the IR-Sim world and `src/adapter.py` calls the planner and returns commands. `src/onboard_converter.py` drives teams that mix omnidirectional and differential robots, and `src/bench/` runs the automated benchmark with noise injection.
+The nine geometric planners share one adapter: `src/scene.py` reads the IR-Sim world and `src/adapter.py` calls the planner and returns commands. `src/onboard_converter.py` drives teams that mix omnidirectional and differential robots, and `src/bench/` is HeDCA-Bench itself: it runs the methods on the scenarios, injects the noise, and measures the metrics.
 
 ## Project structure
+
+The repository separates:
+
+- the methods, the adapters, and HeDCA-Bench itself (`src/bench/`) in `src/`
+- the **test projects** in `projects/`: each one runs a single method in IR-Sim so that its code can be checked and watched ([Test projects](#test-projects)); `projects/BENCHMARK/` is the command line of HeDCA-Bench
+- the IR-Sim YAML scenarios in `environments/`
+- environment-generation utilities in `utils/`
+- third-party code in `extras/`
 
 ```text
 .
@@ -67,7 +106,7 @@ The nine geometric planners share one adapter: `src/scene.py` reads the IR-Sim w
 │   ├── heterca.py           # Heter-CA
 │   ├── lidar.py             # LiDAR over the true geometry (Heter-CA and Hybrid-RL)
 │   ├── test_methods.py      # checks each method against its authors
-│   ├── bench/
+│   ├── bench/               # HeDCA-Bench
 │   │   ├── benchmark.py     # CLI benchmark runner and JSON/CSV report exporter
 │   │   ├── config_file.py   # reads the options of the CLI from a YAML (--config)
 │   │   ├── methods.py       # reads the methods of conf/methods
@@ -81,7 +120,7 @@ The nine geometric planners share one adapter: `src/scene.py` reads the IR-Sim w
 │       ├── hpstn/           # HPSTN policy, observation adapter, and trainer
 │       ├── rlrvo/           # RL-RVO policy, observations, and runner
 │       └── hybridrl/        # Hybrid-RL: network, hybrid control, and LiDAR observation
-├── projects/
+├── projects/                # test projects: run and watch one method at a time
 │   ├── basic_proj/          # visual inspection of generated environments
 │   ├── AVOCADO/             # AVOCADO omnidirectional planner project
 │   ├── DD_AVOCADO/          # AVOCADO for differential-drive robots
@@ -94,10 +133,10 @@ The nine geometric planners share one adapter: `src/scene.py` reads the IR-Sim w
 │   ├── NH_ORCA_proj/
 │   ├── RL_RVO_proj/
 │   ├── HPSTN_proj/
-│   └── BENCHMARK/           # benchmark CLI entrypoint
+│   └── BENCHMARK/           # not a test project: the command line of HeDCA-Bench
 │       └── configs/         # options of the benchmark in YAML; default.yaml (all of them) is read by default
 ├── environments/
-│   ├── benchmark/
+│   ├── benchmark/           # scenarios of HeDCA-Bench
 │   │   ├── cenario0/ ... cenario6/
 │   │   └── worlds/
 │   └── teste/
@@ -113,13 +152,13 @@ The nine geometric planners share one adapter: `src/scene.py` reads the IR-Sim w
 └── output_dir/              # benchmark results (generated, not versioned)
 ```
 
-## Project guides
+## Test projects
 
-The project guides below explain each entrypoint: what it runs, its default scenario, and how to run or configure it.
+The folders of `projects/` are for testing the code. Each one runs a single method in IR-Sim, with a window by default, so you can check that its implementation works and watch how it behaves on a scenario, with the same planner and parameters as the benchmark. They do not produce the results of HeDCA-Bench: those come from [`projects/BENCHMARK`](projects/BENCHMARK/README.md) (see [Running HeDCA-Bench](#running-hedca-bench)), which runs the methods with fixed seeds and records the metrics. `basic_proj` only previews worlds, without any controller, and Hybrid-RL has no test project: it runs only in the benchmark (`--method hybridrl`).
 
-For the reusable pattern to add an IR-Sim simulation or an RL project, see [`projects/README.md`](projects/README.md). It documents the adapter contracts, Gymnasium method signatures, training/inference entrypoints, and how to add compatible YAML scenarios.
+The guides below explain each project: what it runs, its default scenario, and how to run or configure it. For the pattern to add a test project or an RL method, see [`projects/README.md`](projects/README.md). It documents the adapter contracts, Gymnasium method signatures, training/inference entrypoints, and how to add compatible YAML scenarios.
 
-| Project | Method or purpose | Guide |
+| Project | What it tests | Guide |
 | --- | --- | --- |
 | `basic_proj` | Preview IR-Sim layouts without a navigation controller | [README](projects/basic_proj/README.md) |
 | `AVOCADO` | Compiled AVOCADO planner for omnidirectional teams | [README](projects/AVOCADO/README.md) |
@@ -133,7 +172,7 @@ For the reusable pattern to add an IR-Sim simulation or an RL project, see [`pro
 | `NH_ORCA_proj` | Non-holonomic NH-ORCA | [README](projects/NH_ORCA_proj/README.md) |
 | `HPSTN_proj` | Trained HPSTN policy and PPO training | [README](src/nn/hpstn/README.md) |
 | `RL_RVO_proj` | Pretrained RL-RVO policy runner | [RL-RVO guide](src/nn/rlrvo/README.md) |
-| `BENCHMARK` | Multi-method benchmark runner, metrics, and noise evaluation | [Usage](projects/BENCHMARK/README.md), [methods, scenarios, and metrics](src/bench/README.md) |
+| `BENCHMARK` | Not a test project: the command line of HeDCA-Bench (every method, metrics, and noise evaluation) | [Usage](projects/BENCHMARK/README.md), [methods, scenarios, and metrics](src/bench/README.md) |
 
 ## Reusable policy architecture
 
@@ -193,9 +232,9 @@ Available choices are `world`, `world-r`, `world-c`, `world-ro`, `world-co`, and
 
 `src/nn/hybridrl/` implements the hybrid control of Fan, Long, Liu, and Pan (2020). The network drives the robot from three consecutive LiDAR scans, the goal, and the current velocity, without any communication between robots; a PID drives it in open space and when the goal is nearer than every reading, and a conservative version of the network, when something is too near. The authors published neither code nor weights: the network is the one of a third-party implementation of their previous paper, loaded from `extras/HybridRL`. The law of the PID is ours ([values and differences](conf/README.md#hybrid-rl)).
 
-## Benchmarking and noise evaluation
+## Running HeDCA-Bench
 
-The repository includes an automated benchmark suite (`src/bench/benchmark.py`, also accessible via `projects/BENCHMARK/entry.py`) that evaluates all registered methods across standardized scenarios (`cenario0` through `cenario6`) and exports per-scenario CSVs (`*_summary_<date>_<time>.csv`), per-episode CSVs (`*_episodes_<date>_<time>.csv`), and full JSON logs under `output_dir/BENCHMARK/<method>/`. The report of the last run (summary tables and details per scenario) is in `projects/BENCHMARK/results/benchmark_data.txt`, or in the file of `--report`.
+HeDCA-Bench is run by `src/bench/benchmark.py`, also accessible via `projects/BENCHMARK/entry.py`. It evaluates the registered methods on the scenarios `cenario0` through `cenario6` and exports per-scenario CSVs (`*_summary_<date>_<time>.csv`), per-episode CSVs (`*_episodes_<date>_<time>.csv`), and full JSON logs under `output_dir/BENCHMARK/<method>/`. The report of the last run (summary tables and details per scenario) is in `projects/BENCHMARK/results/benchmark_data.txt`, or in the file of `--report`.
 
 | Document | Contents |
 | --- | --- |
@@ -204,7 +243,7 @@ The repository includes an automated benchmark suite (`src/bench/benchmark.py`, 
 | [`src/bench/README.md`](src/bench/README.md) | Sources and parameters of each method, scenario selection, mixed kinematics, error models, and metrics |
 | [`environments/README.md`](environments/README.md) | Naming and contents of every scenario |
 
-### Running benchmarks
+### Commands
 
 Run a single method or multiple methods sequentially from the repository root:
 
@@ -228,9 +267,9 @@ python -m src.bench.benchmark --method orca --environment 0 --steptime 50 --max-
 python projects\BENCHMARK\entry.py --config D:\runs\my_run.yaml --episodes 1
 ```
 
-Every run reads its options from a YAML, as the parameter files of ROS 2: [`projects/BENCHMARK/configs/default.yaml`](projects/BENCHMARK/configs/default.yaml), or the file of `--config`. `default.yaml` has every option of the benchmark (methods, scenarios, episodes, tolerances, noise levels of the communication and of the LiDAR, output folder, report file) with its default, so editing it changes the plain run; options typed on the command line replace the ones of the file. The summary table, the report, the JSON, and the CSVs record the path of the file and the main settings of the run. The rules are in [Configuration files](projects/BENCHMARK/README.md#configuration-files).
+Every run of HeDCA-Bench reads its options from a YAML, as the parameter files of ROS 2: [`projects/BENCHMARK/configs/default.yaml`](projects/BENCHMARK/configs/default.yaml), or the file of `--config`. `default.yaml` has every option of the benchmark (methods, scenarios, episodes, tolerances, noise levels of the communication and of the LiDAR, output folder, report file) with its default, so editing it changes the plain run; options typed on the command line replace the ones of the file. The summary table, the report, the JSON, and the CSVs record the path of the file and the main settings of the run. The rules are in [Configuration files](projects/BENCHMARK/README.md#configuration-files).
 
-### How the benchmark uses the scenarios
+### How HeDCA-Bench uses the scenarios
 
 Each scenario is a YAML in `environments/benchmark/cenario<N>/`, and its name is the file name without the extension (e.g. `NH_R8_env0` → `cenario0/NH_R8_env0.yaml`). For every selected scenario, the benchmark runs `--episodes` episodes with seeds derived from the scenario name (reproducible and independent of the order of the list). In each episode the starts are displaced by at most 5 cm, drawn from the seed and equal for every method (`--start-jitter`); otherwise a deterministic method would repeat the same episode. At each step the method computes the commands, the simulator advances, and `MetricCollector` records success, collisions, clearance, arrival time, speed, and freezing from the true state.
 
@@ -329,9 +368,9 @@ To check the installation, run a few steps of every method (or of the ones you n
 python -m src.bench.check_methods
 ```
 
-## Running the simulations
+## Running a test project
 
-The execution scripts are located inside each project folder. Environment YAML files are centralized in `environments/` and resolved from the repository path, so simulations can be started from the repository root or from a project folder.
+Each test project of `projects/` runs one method by itself, to check and watch its code; the results of HeDCA-Bench come from [Running HeDCA-Bench](#running-hedca-bench). Environment YAML files are centralized in `environments/` and resolved from the repository path, so the test projects can be started from the repository root or from their own folder.
 
 The VO, RVO, ORCA, S-ORCA, NH-ORCA, AVOCADO, DD-AVOCADO, DWA, Heter-CA, and HPSTN entrypoints share the same scenario options: `--world`, `--benchmark`, `--path`, and `--teste`/`--congested` (with `--num-robots`, `--env-format`, `--kinematics`, ...). Add `--no-render` to run without a window and `--help` to see every option. The planners run with the same parameters as in the benchmark.
 
@@ -536,7 +575,7 @@ print(velocities)
 * The ORCA core, its extension variants, compiled planners, and DRL policies are active and integrated into the simulation and benchmark pipelines.
 * The first run may take longer due to the JIT compilation of `numba`.
 * Parameters, seeds, and noise settings are automatically recorded in the benchmark JSON outputs to enable reproducible comparisons.
-* This is version 1.0.0 (`pyproject.toml`). Compare only results produced by the same version of the methods.
+* This is HeDCA-Bench 1.0.0 (`pyproject.toml`). Compare only results produced by the same version of the methods.
 
 ## Main references
 
@@ -563,15 +602,15 @@ The S-ORCA and NH-ORCA rows link to RVO2 as the upstream ORCA software, not as a
 
 ## Note
 
-This repository is structured as an academic experimentation environment and not as a finalized public library for industrial use.
+HeDCA-Bench is structured as an academic experimentation environment and not as a finalized public library for industrial use.
 
 ## License
 
-The code of this repository is under the [MIT License](LICENSE). The third-party code and weights it includes (HPSTN, RL-RVO, and the ports of RVO2 and of the RVO Library) keep the licenses of their authors, and so do the submodules, AVOCADO and rl-collision-avoidance, which are downloaded from their own repositories; see [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
+The code of HeDCA-Bench is under the [MIT License](LICENSE). The third-party code and weights it includes (HPSTN, RL-RVO, and the ports of RVO2 and of the RVO Library) keep the licenses of their authors, and so do the submodules, AVOCADO and rl-collision-avoidance, which are downloaded from their own repositories; see [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
 
 ---
 
-Version: 1.0.0
+HeDCA-Bench, version 1.0.0
 
 Author: Saulo José
 

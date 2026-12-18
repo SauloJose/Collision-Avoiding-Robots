@@ -1,5 +1,7 @@
 # DWA: Dynamic Window Approach
 
+> **Test project of [HeDCA-Bench](../../README.md).** It runs DWA by itself in IR-Sim, to check its code and watch how it behaves on a scenario. The results of the benchmark come from [`projects/BENCHMARK`](../BENCHMARK/README.md).
+
 The Dynamic Window Approach chooses `[v, w]` among the circular trajectories that the robot
 can reach in one step with its accelerations (the dynamic window) and on which it can still
 stop before the first obstacle (the admissible velocities). It takes the one that maximizes

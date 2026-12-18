@@ -1,5 +1,7 @@
 # RVO: Reciprocal Velocity Obstacles
 
+> **Test project of [HeDCA-Bench](../../README.md).** It runs RVO by itself in IR-Sim, to check its code and watch how it behaves on a scenario. The results of the benchmark come from [`projects/BENCHMARK`](../BENCHMARK/README.md).
+
 With Reciprocal Velocity Obstacles, each robot assumes that the others share the effort of
 avoiding a collision. At every step it samples velocities and takes the one with the lowest
 penalty, which adds the inverse of the time to collision to the distance to the preferred

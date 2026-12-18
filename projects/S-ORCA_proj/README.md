@@ -1,5 +1,7 @@
 # S-ORCA: ORCA for differential-drive robots
 
+> **Test project of [HeDCA-Bench](../../README.md).** It runs S-ORCA by itself in IR-Sim, to check its code and watch how it behaves on a scenario. The results of the benchmark come from [`projects/BENCHMARK`](../BENCHMARK/README.md).
+
 The center of a differential-drive robot cannot move sideways, but a point ahead of the axle
 can move in any direction. S-ORCA applies ORCA to that point, the *effective center*, with an
 *effective radius* that contains the whole robot, and converts the chosen velocity into wheel

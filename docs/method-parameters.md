@@ -227,6 +227,7 @@ Fox, Burgard, and Thrun, 1997 (one robot, RHINO). File: [`src/dwa.py`](../src/dw
 | Time interval | 0.1 s | 0.25 s | adapted | scenario |
 | `obstacle_range` (clearance of a free curvature) | 3 m | "a large constant" | ours | default |
 | `side_clearance` (margin per unit of speed) | 0.2 s | grows with the speed; not given | ours | default |
+| `dist` in Eq. 14 (admissible velocities) | `dist - v dt`: discounts what the robot travels in the next interval | `dist` | ours | code |
 | `n_linear`, `n_angular` (grid of velocities) | 16, 31 | not given | ours | default |
 | `goal_tolerance` | 0.2 m | not given | ours | CLI |
 | Motion of the other robots | not predicted | not predicted | same | code |

@@ -192,6 +192,10 @@ class PyDWA:
         n_angular: int = 31,
         goal_tolerance: float = 0.2,
     ) -> None:
+        if v_min < 0.0:
+            # The free arc, the test of being inside the margin, and the braking pose all assume
+            # that the robot moves forward.
+            raise ValueError(f"DWA plans forward motion only; v_min = {v_min} < 0.")
         self.dt = float(dt)
         self.v_max, self.w_max = float(v_max), float(w_max)
         self.v_min = float(v_min)

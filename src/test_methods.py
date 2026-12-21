@@ -605,6 +605,10 @@ class DWATests(unittest.TestCase):
     def test_weights_are_the_authors(self):
         np.testing.assert_allclose(PyDWA().weights, [0.8, 0.1, 0.1])
 
+    def test_reverse_is_rejected(self):
+        with self.assertRaises(ValueError):
+            PyDWA(0.1, 1.5, 1.5, v_min=-0.5)
+
     def test_rotates_away_when_translation_is_not_admissible(self):
         planner = PyDWA(0.1, 1.5, 1.5)
         world = obstacles([(0.5, 0.1, 0.3)])  # in contact, ahead and to the left

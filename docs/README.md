@@ -10,7 +10,9 @@ The documentation of [HeDCA-Bench](../README.md) includes:
 5. [Test projects](../projects/README.md) — explains that the folders of `projects/` are for testing the code, one method at a time, and how to add one.
 6. [Gymnasium and IR-Sim: Concepts and Integration](gymnasium-irsim-concepts.md) — explains the roles of Gymnasium and IR-Sim, how their APIs connect, the generic observation/action contract, installation, validation, planner use, and benchmarking.
 7. [HPSTN implementation and usage](../src/nn/hpstn/README.md) — documents its policy, observation adapter, training, and inference.
+8. [Testing HeDCA-Bench](testing.md) — explains how to run the unit tests and the check of the methods, what a failure means, and how to make short runs without touching the results.
 
 Use the guides of HeDCA-Bench to run and interpret comparisons, the test
 projects to check one method by itself, the concepts guide for the shared
-simulator interface, and the HPSTN guide for method-specific details.
+simulator interface, the HPSTN guide for method-specific details, and the
+testing guide before and after changing the code.

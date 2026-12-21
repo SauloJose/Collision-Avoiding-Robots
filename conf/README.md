@@ -266,6 +266,7 @@ one robot (RHINO, at most 0.95 m/s) among obstacles seen by its sensors.
 | Time interval | 0.25 s | 0.1 s | adapted |
 | `obstacle_range` (clearance of a free curvature) | "a large constant" | 3 m | ours |
 | `side_clearance` (margin per unit of speed) | grows linearly with the speed; not given | 0.2 s | ours |
+| `dist` in Eq. 14 (admissible velocities) | `dist` | `dist - v dt`: discounts what the robot travels in the next interval | ours |
 | `n_linear`, `n_angular` (grid of velocities) | not given | 16, 31 | ours |
 | `goal_tolerance` | not given | 0.2 m | ours |
 | Motion of the other robots | not predicted | not predicted | same |
@@ -353,6 +354,7 @@ literal transcription does not run. Each point:
 | Sign of the turn (equations 14 and 15) | `θ_obs + δ`, positive clockwise | `θ_obs - δ`, positive counter-clockwise | Same motion in the usual convention: to the right, as in Definition IV.1 and Fig. 5(a). |
 | Field of view in Algorithm 2 | input of the algorithm, not used in its lines | only robots with the center inside it | Sections III-C and IV-C, Fig. 2, and equation 37. |
 | Last group of Algorithm 3 | lost (a group is only closed by a separation) | kept | An obstacle cut by the edge of the field of view would not exist. |
+| Angle of an obstacle (equation 11) | mean of `k l_lid`, with `k` the index of the beam counted from the edge of the field of view | mean of the angles of the beams, measured from the heading | `θ_obs` is "the angle between robot orientation and obstacles" (Fig. 4), and equations 14 and 15 measure it from the heading. |
 | Robots in the LiDAR | every reading is an obstacle | every reading is an obstacle | Kept as written, although O is called "static obstacles": a robot that is not predicted to collide is avoided as a static one. `ignore_robots` discards those readings. |
 | Limits of `[v, w]` | constraint of the problem | the command is clipped by the method | "Within the motion constraints." |
 | Moving obstacles | declared limitation | only seen by the LiDAR, as still | They do not communicate. |

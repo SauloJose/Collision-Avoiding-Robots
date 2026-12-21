@@ -390,7 +390,8 @@ rotate-away mode and speed-dependent side clearance.
   of the side clearance. With 3 m and 0.2 s, and the limits of the authors' robot, the
   implementation reproduces their experiments of Figs. 21 and 22 (0.80 and 0.59 m/s on
   average, against 0.72 and 0.65 m/s in the paper). The admissibility also discounts what
-  the robot travels in the next step.
+  the robot travels in the next step. Only forward motion is planned: a negative `v_min` is
+  an error (`v_min` is 0 in every scenario of the method).
 - The method is meant for one robot among obstacles seen by range sensors and does not
   predict motion: other robots are still obstacles at their current position. The paper
   recommends a smaller `α` in wide and populated environments; the benchmark keeps the
@@ -488,3 +489,6 @@ python -m src.bench.check_methods                        # runs a few steps of e
 python -m unittest src.nn.test_observations              # Hybrid-RL (observation and sub-policies) and HPSTN
 python -m unittest src.nn.rlrvo.test_rl_rvo_obs src.nn.rlrvo.test_rl_rvo_runner
 ```
+
+[`docs/testing.md`](../../docs/testing.md) explains what each one checks, what a failure means, and
+how to make short runs of the benchmark without touching its results.

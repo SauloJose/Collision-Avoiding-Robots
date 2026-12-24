@@ -8,6 +8,7 @@ import unittest
 import numpy as np
 
 from src.bench.controllers import load_policy
+from src.bench.perception import PerceptionConfig, PerceptionNoise
 from src.gymnasium_env import IRSimGymEnv
 from src.nn.hpstn.hpstn_observation import HPSTNObservationAdapter
 from src.nn.hybridrl.hybrid_rl_observation import HybridRLObservationAdapter
@@ -228,6 +229,29 @@ class HPSTNTests(unittest.TestCase):
         self.assertAlmostEqual(
             float(observation["ego"][index, -1, 2]), float(np.hypot(0.325, 0.2)), places=4
         )
+
+    def test_localization_error_does_not_move_what_the_lidar_sees(self):
+        # The LiDAR measures from the robot: only the goal and the neighbors change place.
+        for scenario in ("cenario1/NH_env1.yaml", "cenario5/NH_env5.yaml"):
+            env, adapter, _ = self.env(scenario)
+            seen = []
+            builder = adapter._observation_builder
+            original = builder.lo.config_lo_info
+
+            def spy(robot):
+                seen.append((robot.state[:2].copy(), original(robot)[1]))
+                return original(robot)
+
+            builder.lo.config_lo_info = spy
+            exact = adapter._make_frame(env.sim)
+            adapter.perception = PerceptionNoise(PerceptionConfig(localization_std=0.3), dt=0.1)
+            noisy = adapter._make_frame(env.sim)
+            count = len(env.sim.robot_list)
+            for (true, distance), (believed, same) in zip(seen[:count], seen[count:]):
+                self.assertGreater(float(np.linalg.norm(true - believed)), 1e-3)
+                if np.isfinite(distance):
+                    self.assertAlmostEqual(distance, same, places=6)
+            self.assertFalse(np.allclose(exact["ego"][:, 5], noisy["ego"][:, 5], atol=1e-3))
 
     def test_noisy_ranges_are_clipped_to_the_sensor_limits(self):
         from src.nn.hpstn.hpstn_observation import _LidarObservation

@@ -81,6 +81,7 @@ Equal for every method.
 | Start displacement | at most 0.05 m, from the episode seed, equal for every method | CLI (`--start-jitter`) |
 | Radius factor of the geometric planners | 1.1, the value of AVOCADO's authors for their method and their ORCA baseline | `RADIUS_FACTOR` in [`src/adapter.py`](../src/adapter.py); CLI (`--radius-factor`) in a run |
 | Communication noise | standard deviation of 0.02, 0.05, and 0.10 m in `_low`, `_medium`, and `_high` | [`src/bench/perception.py`](../src/bench/perception.py) |
+| Localization error (own position) | standard deviation of 0.02, 0.05, and 0.10 m in `_low`, `_medium`, and `_high` | [`src/bench/perception.py`](../src/bench/perception.py) |
 | LiDAR noise | standard deviation of 0.01, 0.05, and 0.15 m in `_low`, `_medium`, and `_high` | scenario (scenario 5) |
 | Onboard converter of mixed teams | control point 0.1 m ahead of the axle | `LOOKAHEAD` in [`src/onboard_converter.py`](../src/onboard_converter.py) |
 

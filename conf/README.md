@@ -48,6 +48,7 @@ line (`python -m src.bench.benchmark`), whose options can also come from a
 | Start displacement | at most 0.05 m, drawn from the episode seed, equal for every method | `--start-jitter` |
 | Radius factor of the geometric planners | 1.1, the value of AVOCADO's authors for their method and for their ORCA baseline | `RADIUS_FACTOR` in `src/adapter.py`; `--radius-factor` in a run |
 | Communication noise | standard deviation of 0.02, 0.05, and 0.10 m in `_low`, `_medium`, and `_high` | `src/bench/perception.py` |
+| Localization error (own position) | standard deviation of 0.02, 0.05, and 0.10 m in `_low`, `_medium`, and `_high` | `src/bench/perception.py` |
 | LiDAR noise | standard deviation of 0.01, 0.05, and 0.15 m in `_low`, `_medium`, and `_high` | YAMLs of scenario 5 |
 | Onboard converter of mixed teams | control point 0.1 m ahead of the axle | `LOOKAHEAD` in `src/onboard_converter.py` |
 
@@ -768,6 +769,9 @@ still turning.
 **NH-ORCA and ORCA deadlocks.** Neither guarantees that the goal is reached. Remark 5 of the
 NH-ORCA paper says it, and in some circles without obstacles the robots lock in a ring in
 which their enlarged discs (1.1 r + E) touch.
+
+**Localization error.** The results with noise in this file were measured before the localization error
+existed (exact own position). `--localization-std-levels 0 0 0` reproduces that condition.
 
 **Communication noise.** The radius factor 1.1 enlarges each robot by 0.02 m, less than the
 noise of `_medium` (0.05 m) and `_high` (0.10 m), so the planners that rely on the communicated

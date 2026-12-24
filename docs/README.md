@@ -11,8 +11,7 @@ The documentation of [HeDCA-Bench](../README.md) includes:
 6. [Gymnasium and IR-Sim: Concepts and Integration](gymnasium-irsim-concepts.md) — explains the roles of Gymnasium and IR-Sim, how their APIs connect, the generic observation/action contract, installation, validation, planner use, and benchmarking.
 7. [HPSTN implementation and usage](../src/nn/hpstn/README.md) — documents its policy, observation adapter, training, and inference.
 8. [Testing HeDCA-Bench](testing.md) — explains how to run the unit tests and the check of the methods, what a failure means, and how to make short runs without touching the results.
-9. [Sequences of goals (waypoints)](waypoints.md) — how a robot goes through several goals in order and the episode ends at the last one: the YAML form, how the benchmark moves the robots on, what changed in the code, how it was checked, and what it would change in scenario 6.
-10. [Reading guide](reading-guide.md) — the order in which to read the READMEs and the Python files to understand the whole project.
+9. [Sequences of goals (waypoints)](waypoints.md) — how a robot goes through several goals in order and the episode ends at the last one: the YAML form, how the benchmark moves the robots on, and the limitations.
 
 Use the guides of HeDCA-Bench to run and interpret comparisons, the test
 projects to check one method by itself, the concepts guide for the shared

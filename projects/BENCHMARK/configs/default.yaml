@@ -28,6 +28,8 @@ warmup_steps: 5               # DRL inferences discarded before timing
 perception: auto              # auto: noise by level; off: true state
 perception_pos_std_levels: [0.02, 0.05, 0.10]  # m, perceived position [low, medium, high]
 perception_pos_std: null      # m, same noise in every scenario; replaces the levels
+localization_std_levels: [0.02, 0.05, 0.10]    # m, position a robot has of itself [low, medium, high]; [0, 0, 0]: exact
+localization_std: null        # m, same error in every scenario; replaces the levels
 perception_vel_alpha: 0.3     # estimated velocity filter; 1: none
 lidar_std_levels: [0.01, 0.05, 0.15]           # m, LiDAR range [low, medium, high]; null: the YAMLs'
 

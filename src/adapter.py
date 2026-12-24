@@ -115,7 +115,8 @@ class IRSimAdapter:
         for i in range(len(robots)):
             seen = (positions, velocities, commands, obstacles)
             if views is not None:
-                # Of the others, the robot only knows the position and the velocity it perceived.
+                # Of the others, the robot only knows the position and the velocity it perceived;
+                # its own position (seen_pos[i]) has the localization error.
                 seen_pos, seen_vel, seen_obstacles = views[i]
                 seen_vel = np.where(np.arange(len(robots))[:, None] == i, velocities, seen_vel)
                 forward = np.stack([np.cos(thetas), np.sin(thetas)], axis=1)

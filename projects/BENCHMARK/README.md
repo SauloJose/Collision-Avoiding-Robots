@@ -80,9 +80,11 @@ reads that file, so a value changed there changes the default. Every option is a
 | `--radius-factor` | `1.1` (`RADIUS_FACTOR` of `src/adapter.py`) | Factor of the radii the geometric planners see; the DRL methods see the real ones |
 | `--checkpoint` | per method | Checkpoint of the DRL methods |
 | `--device` | `cpu` | `cpu`, `cuda`, or `cuda:N`, only for the DRL methods |
-| `--perception {auto,off}` | `auto` | Communication noise from the scenario suffix, or disabled |
+| `--perception {auto,off}` | `auto` | Communication noise and localization error from the scenario suffix, or both disabled |
 | `--perception-pos-std-levels L M H` | `0.02 0.05 0.10` | Position noise (m) of the communication in the scenarios `_low`, `_medium`, `_high` (see [Noise levels](#noise-levels)) |
 | `--perception-pos-std` | per suffix | Position noise (m) applied to **all** scenarios of the run, in place of the levels |
+| `--localization-std-levels L M H` | `0.02 0.05 0.10` | Error (m) of the position each robot has of itself in the scenarios `_low`, `_medium`, `_high`; `0 0 0`: exact |
+| `--localization-std` | per suffix | The same error (m) applied to **all** scenarios of the run, in place of the levels |
 | `--perception-vel-alpha` | `0.3` | Smoothing of the estimated velocity (`1` = no filter) |
 | `--lidar-std-levels L M H` | the scenario YAMLs' (`0.01 0.05 0.15`) | Range noise (m) of the LiDARs in the scenarios `_low`, `_medium`, `_high` (see [Noise levels](#noise-levels)) |
 | `--render`, `--no-render` | off | Open the simulation window |
@@ -148,20 +150,23 @@ that `default.yaml` has every option, so a new option goes in it too. The readin
 
 ### Noise levels
 
-The scenarios ending in `_low`, `_medium`, and `_high` (the noisy versions of scenario 5) have two
-noises, set per level:
+The scenarios ending in `_low`, `_medium`, and `_high` (the noisy versions of scenario 5 and the
+warehouse layouts of scenario 6) have three noises, set per level:
 
 | Noise | Option | Default `[low, medium, high]` (m) | Who sees it |
 |---|---|---|---|
 | Communication: position of the other robots | `perception_pos_std_levels` | `[0.02, 0.05, 0.10]`, `DEFAULT_POS_STD` of `src/bench/perception.py` | The methods that receive the state of the others (see [Error Modeling](../../src/bench/README.md#error-modeling-sensors-and-communication)) |
+| Localization: position of the robot itself | `localization_std_levels` | `[0.02, 0.05, 0.10]`, `DEFAULT_LOCALIZATION_STD` of `src/bench/perception.py` | Every method |
 | LiDAR: range of each beam | `lidar_std_levels` | `[0.01, 0.05, 0.15]`, the `std` of the `lidar2d` of the scenario YAMLs | The methods that use the LiDAR |
 
 `lidar_std_levels` replaces the `std` of the LiDARs that have noise in the YAML, in the
 simulation of the run, without changing the files; `null` keeps the YAMLs'. The `angle_std` of the
 YAMLs has no effect: IR-Sim 2.11 stores it but adds only the range noise. `perception: off` turns
-off only the communication noise, and `perception_pos_std` replaces its levels with one value for
-every scenario. The JSON records both noises (`config.perception_level_std`,
-`config.lidar_level_std`, and `config.perception_pos_std_by_scenario`).
+off the communication noise and the localization error, not the LiDAR's; `perception_pos_std` and
+`localization_std` replace the levels of each one with one value for every scenario. The JSON records
+the three noises (`config.perception_level_std`, `config.localization_level_std`,
+`config.lidar_level_std`, `config.perception_pos_std_by_scenario`, and
+`config.localization_std_by_scenario`).
 
 ### Changing the step time
 
@@ -199,7 +204,7 @@ gives `D:\runs\run1_<method><tags>.json` and the CSVs next to it, one set per me
 | `results_<method><tags>_episodes_<date>_<time>.csv` | One row per episode, with the same last columns |
 
 The tags separate runs that must not overwrite each other: `_cuda…` (device),
-`_envN`, `_pstd<value>`, `_noperc` (`--perception off`), `_jit<value>`
+`_envN`, `_pstd<value>`, `_locstd<value>`, `_noperc` (`--perception off`), `_jit<value>`
 (`--start-jitter`), `_steptime<value>ms` (`--steptime`), and `_partial` (`--scenarios`, which without
 `--output` always writes to the same partial files). The other options have no tag (the noise
 levels, the tolerances, `--radius-factor`, ...): to keep the default files, give such a run its own

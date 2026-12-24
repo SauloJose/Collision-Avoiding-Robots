@@ -61,7 +61,7 @@ The RVO features and the neighbor selection are ports of `rl_rvo_nav`'s
 `rvo_inter.config_vo_inf`: the other robots are reciprocal records, circular obstacles are
 plain velocity obstacles, and the edges of polygons use the authors' line obstacles, clipped
 to the 4 m region (the original observation has circles and lines, but no polygons). With communication noise, the policy receives the perceived state of the
-other robots and of the moving obstacles.
+other robots and of the moving obstacles, and its own position with the localization error.
 
 The robot's own radius is inflated by 0.2 m (`--radius-margin`), as in the authors' test
 world; the neighbors keep their physical radius. The angular velocity is limited here on both

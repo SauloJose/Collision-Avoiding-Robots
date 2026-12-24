@@ -5,16 +5,23 @@
 /ENV/
 
 # Outputs of the runs: benchmark data, reports, screenshots, and training checkpoints
-output_dir/
-projects/BENCHMARK/results/
+/output_dir*/
 # Default output of src/nn/hpstn/train.py (run_<timestamp>/ with config.yaml and latest_model.pt).
 # The published weights are the best_model.pt files next to it, which stay tracked.
 /src/nn/hpstn/models/runs/
 
-# Not published: research notes, analyses, and results kept only on the author's machine
+# Not published: research notes, decisions, analyses, and results kept only on the author's machine.
+# What the public needs to run and understand the code goes in docs/*.md and in the READMEs.
 /docs/analysis/
+/docs/results/
 /results/
-/projects/*/results_*.txt
+/projects/*/results/
+/projects/*/results_*
+*.incomplete.json
+# Text of the dissertation
+*.tex
+*.bib
+*.docx
 # Papers and study notes, in any folder: third-party PDFs cannot be redistributed
 *.pdf
 # Archives of results (a .rar of the scenarios was kept in results/)

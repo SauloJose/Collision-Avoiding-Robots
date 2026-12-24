@@ -129,8 +129,9 @@ def load(options):
 ```
 
 `make_policy` is called once per scenario; a policy that depends on the team is built there
-(`src/nn/rlrvo/method.py`). With communication noise, `options["perception"]` has the
-`PerceptionNoise`, and an observation adapter with a `perception` attribute receives it. The existing
+(`src/nn/rlrvo/method.py`). With communication noise or localization error, `options["perception"]` has the
+`PerceptionNoise`, and an observation adapter with a `perception` attribute receives it. A method that
+does not use the other robots takes its own position from `perception.localize`. The existing
 ones are `src/nn/hpstn/method.py`, `src/nn/hybridrl/method.py`, and `src/nn/rlrvo/method.py`. In the last
 two, `parameters` are the fields of `HybridRLConfig` and `RLRVOConfig`; the one of HPSTN comes with the
 checkpoint.

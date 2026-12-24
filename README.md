@@ -32,7 +32,7 @@ This work is authored by Saulo José and developed in collaboration with the Fed
 | 2 | Moving obstacles that do not communicate | The same crossroads with and without four moving obstacles: two avoid the robots, two ignore them |
 | 3 | Confined space | Head-on traffic in the four lanes of a corridor between two walls |
 | 4 | Bottleneck | Two groups swap sides through a 2 m door, the narrow passage of the HPSTN authors; the `_G_` versions mix circles and rectangles |
-| 5 | Perception error | The same circle and obstacles, clean and with low, medium, and high noise on the LiDAR and on the communication |
+| 5 | Perception error | The same circle and obstacles, clean and with low, medium, and high noise on the LiDAR, on the communication, and on the robot's own position |
 | 6 | All of them | A warehouse with mixed kinematics and geometries, shelves, boxes, and five moving obstacles; four more warehouse layouts (narrow aisles, cross-docking, pick stations, pallet field) add medium noise and 8 to 10 moving obstacles |
 
 The `NO_` versions remove the obstacles (in scenario 2, only the moving ones), so the interaction between robots is measured apart from the obstacles. Each method runs the versions of its own kinematics (`H_` for omnidirectional robots, `NH_` for differential ones), and the scenarios with mixed kinematics are run by every method. The contents of each YAML are in [`environments/README.md`](environments/README.md).
@@ -115,7 +115,7 @@ The repository separates:
 │   │   ├── controllers.py   # runs a planner or a policy in the benchmark
 │   │   ├── metrics.py       # per-episode and aggregate navigation/safety metrics
 │   │   ├── eta.py           # remaining time of a run
-│   │   ├── perception.py    # inter-agent position/velocity noise model
+│   │   ├── perception.py    # inter-agent position/velocity noise and localization error
 │   │   └── labels.py        # robot and goal labels in the benchmark scenarios
 │   └── nn/
 │       ├── hpstn/           # HPSTN policy, observation adapter, and trainer
@@ -314,20 +314,25 @@ To the method the team looks homogeneous, so every method runs on the mixed scen
 
 ### Sensor and communication error modeling
 
-To evaluate controller robustness under perception uncertainty without distorting the safety metrics, `MetricCollector` always uses the true simulator state, while the controllers may receive perturbed observations from two independent sources:
+To evaluate controller robustness under perception uncertainty without distorting the safety metrics, `MetricCollector` always uses the true simulator state, while the controllers may receive perturbed observations from three independent sources:
 
 1. **Sensor-level noise (LiDAR):** the `_low`, `_medium`, and `_high` YAMLs of scenario 5 configure range noise on IR-Sim's `Lidar2D` sensor. It affects `HPSTN` (obstacles), `Heter-CA`, and `Hybrid-RL`.
-2. **Agent-level noise (communication — `src/bench/perception.py`):** `PerceptionNoise` adds independent Gaussian noise $\mathcal{N}(0, \sigma^2)$, with $\sigma$ = `pos_std`, per axis to the perceived positions of the other robots and of the moving obstacles, and estimates their velocities via finite differences smoothed by an exponential moving average (`vel_alpha`, default `0.3`). The robot's own state and the static obstacles remain exact. Default levels: `low = 0.02 m`, `medium = 0.05 m`, `high = 0.10 m`. It affects every method but `Hybrid-RL`, which does not communicate.
+2. **Agent-level noise (communication — `src/bench/perception.py`):** `PerceptionNoise` adds independent Gaussian noise $\mathcal{N}(0, \sigma^2)$, with $\sigma$ = `pos_std`, per axis to the perceived positions of the other robots and of the moving obstacles, and estimates their velocities via finite differences smoothed by an exponential moving average (`vel_alpha`, default `0.3`). The static obstacles remain exact in the map. Default levels: `low = 0.02 m`, `medium = 0.05 m`, `high = 0.10 m`. It affects every method but `Hybrid-RL`, which does not communicate.
+3. **Localization error (`src/bench/perception.py`):** the position each robot has of itself also receives independent Gaussian noise per axis at every step, with $\sigma$ = `localization_std` (`low = 0.02 m`, `medium = 0.05 m`, `high = 0.10 m`), so the robot misplaces itself in relation to its goal, to the map, and to the others. Its heading and velocity remain exact, and its LiDAR keeps measuring from where it really is. It affects every method.
 
 ```powershell
 # Custom position noise (0.05 m std) on any scenario
 python -m src.bench.benchmark --method avocado --environment 3 --perception-pos-std 0.05
 
-# HPSTN with LiDAR noise only (no communication noise)
+# HPSTN with LiDAR noise only (no communication noise, no localization error)
 python -m src.bench.benchmark --method hpstn --scenarios NH_env5_high --perception off
 
 # HPSTN with communication noise only (clean LiDAR scenario + custom pos_std)
 python -m src.bench.benchmark --method hpstn --scenarios NH_env5 --perception-pos-std 0.10
+
+# Localization error only (clean scenario), or the noisy scenarios without it
+python -m src.bench.benchmark --method orca --scenarios H_env5 --localization-std 0.05
+python -m src.bench.benchmark --method orca --environment 5 --localization-std-levels 0 0 0
 ```
 
 ## Installation

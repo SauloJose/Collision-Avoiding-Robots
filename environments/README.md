@@ -88,7 +88,7 @@ displaces each of them by at most 5 cm, drawn from the episode seed.
 The `_low`, `_medium`, and `_high` YAMLs add a `lidar2d` sensor with noise
 (`std` / `angle_std`): 0.01 / 0.005, 0.05 / 0.02, and 0.15 / 0.05. IR-Sim 2.11 applies only
 `std`, to the range of each beam; `angle_std` has no effect. The suffix also sets the
-communication noise of the benchmark: see
+communication noise and the localization error of the benchmark: see
 [Error Modeling](../src/bench/README.md#error-modeling-sensors-and-communication).
 
 ### Scenario 6: warehouse layouts
@@ -99,7 +99,7 @@ moving traffic, and keep the rest:
 - The team of `env6`: r0 to r7 have its kinematics and shapes, in the same order (four omni and
   four diff; four circles and four rectangles).
 - Medium noise, always (`_medium`): the `lidar2d` of `NH_env5_medium` on every robot, and the
-  medium communication noise of the benchmark. There are no `_low` or `_high` versions.
+  medium communication noise and localization error of the benchmark. There are no `_low` or `_high` versions.
 - The moving obstacles of `env6` (circles of 0.15 m at up to 0.2 m/s, `rvo` with `loop`), each
   drawn inside its own free region. The regions do not overlap, do not touch the static
   obstacles, and keep away from the starts and goals; each one crosses the path of at least
@@ -107,7 +107,7 @@ moving traffic, and keep the rest:
 - **The straight line from each start to its goal is free** (at least 0.52 m between the
   robot and the static obstacles along it). In `env6`, six of the eight lines cross a shelf;
   the methods do not plan a global path, so there part of the failures measures the layout and
-  not the avoidance (see [Sequences of goals](../docs/waypoints.md#scenario-6-with-waypoints)).
+  not the avoidance (a [sequence of goals](../docs/waypoints.md) can give them a route).
   The starts face the goal.
 
 | Scenario | Layout | Robots | Moving obstacles | Question |
@@ -150,7 +150,7 @@ method, through the onboard converter. The seeds come from the name, so the resu
 depend on the order of the list. `_low`, `_medium`, and `_high` use the seeds of the scenario
 without the suffix, and `_G_env` the ones of `_env` (`H_G_env4` those of `H_env4`), so each
 variant is paired with its base; any other name gets seeds of its own. The `_low`, `_medium`, and
-`_high` suffixes also set the communication noise.
+`_high` suffixes also set the communication noise and the localization error.
 
 To leave a scenario out of the default run, comment out its line: `--scenarios <name>` still
 runs it.

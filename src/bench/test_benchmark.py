@@ -29,7 +29,7 @@ from src.bench.benchmark import (
     scenarios_for_environments,
 )
 from src.bench import benchmark, check_methods, config_file, methods
-from src.bench.controllers import create_controller, planner_parameters
+from src.bench.controllers import create_controller, load_policy, planner_parameters
 from src.bench.eta import ScenarioLoad, TimeEstimator, format_duration, team_size
 from src.bench.methods import all_methods, available_methods, get_method
 from src.bench.metrics import MetricCollector
@@ -199,6 +199,57 @@ class AdapterTests(unittest.TestCase):
                         )
                     )
                 self.assertTrue(different)
+
+    def test_localization_error_reaches_every_method(self) -> None:
+        # Only this error: the others stay exact, so any difference comes from the own position.
+        for method in BUILT_IN:
+            with self.subTest(method=method):
+                omni = get_method(method).holonomic
+                noise = PerceptionNoise(PerceptionConfig(localization_std=0.3), dt=0.1)
+                commands = []
+                for perception in (None, noise):
+                    options = {"perception": perception, "arrival_threshold": 0.2}
+                    setup = load_policy(method, options)
+                    adapter = setup.observation_adapter if setup else None
+                    if adapter is not None:
+                        adapter.perception = perception
+                    env = make_env(
+                        "H_R6_env0" if omni else "NH_R6_env0", seed=1, observation_adapter=adapter
+                    )
+                    self.addCleanup(env.close)
+                    observation, _ = env.reset(seed=1)
+                    controller = create_controller(method, env, {**options, "setup": setup})
+                    controller.set_episode_seed(5)
+                    controller.reset()
+                    commands.append(np.array(controller.act(env.sim, observation)))
+                self.assertFalse(np.allclose(*commands, atol=1e-3))
+
+    def test_localization_error_is_only_of_the_own_position(self) -> None:
+        pos = np.arange(8.0).reshape(4, 2)
+        vel = np.ones((4, 2))
+        both = PerceptionNoise(PerceptionConfig(pos_std=0.1, localization_std=0.2), dt=0.1)
+        others = PerceptionNoise(PerceptionConfig(pos_std=0.1), dt=0.1)
+        alone = PerceptionNoise(PerceptionConfig(localization_std=0.2), dt=0.1)
+        for noise in (both, others, alone):
+            noise.reset(7)
+        own = np.arange(3)
+        neighbor = ~np.eye(3, 4, dtype=bool)
+        errors = []
+        for _ in range(2000):
+            seen, seen_vel = both.observe_per_observer(pos, vel, 3)
+            reference, reference_vel = others.observe_per_observer(pos, vel, 3)
+            # The noise of the others is the same with and without the localization error.
+            np.testing.assert_array_equal(seen[neighbor], reference[neighbor])
+            np.testing.assert_array_equal(seen_vel, reference_vel)
+            np.testing.assert_array_equal(reference[own, own], pos[:3])
+            np.testing.assert_array_equal(seen_vel[own, own], vel[:3])
+            exact, exact_vel = alone.observe_per_observer(pos, vel, 3)
+            np.testing.assert_array_equal(exact[neighbor], np.stack([pos] * 3)[neighbor])
+            np.testing.assert_array_equal(exact_vel, np.ones((3, 4, 2)))
+            np.testing.assert_array_equal(exact[own, own], seen[own, own])  # same seed
+            errors.append(seen[own, own] - pos[:3])
+        self.assertAlmostEqual(float(np.std(errors)), 0.2, delta=0.01)
+        self.assertAlmostEqual(float(np.mean(errors)), 0.0, delta=0.01)
 
     def test_every_planner_runs_on_every_kind_of_scenario(self) -> None:
         for method in PLANNERS:
@@ -921,6 +972,7 @@ class RunnerTests(unittest.TestCase):
                 max_steps=2,
                 lidar_level_std={"high": 0.3},
                 perception_level_std={"high": 0.2},
+                localization_level_std={"high": 0.15},
             )
             self.assertEqual(config.perception_level_std, {"low": 0.02, "medium": 0.05, "high": 0.2})
             with (
@@ -931,7 +983,19 @@ class RunnerTests(unittest.TestCase):
                 summary = BenchmarkRunner(config).run()
         self.assertEqual(env_class.call_args.kwargs["lidar_std"], 0.3)
         self.assertEqual(summary.config["perception_pos_std_by_scenario"], {"H_env5_high": 0.2})
+        self.assertEqual(summary.config["localization_std_by_scenario"], {"H_env5_high": 0.15})
         self.assertEqual(summary.config["lidar_level_std"], {"high": 0.3})
+
+    def test_localization_levels_overrides_and_old_results(self) -> None:
+        for scenario, std in (("H_env5", 0.0), ("H_env5_low", 0.02), ("NH_env5_high", 0.10)):
+            self.assertEqual(PerceptionConfig.for_scenario(scenario).localization_std, std)
+        self.assertEqual(
+            PerceptionConfig.for_scenario("H_env5", localization_std=0.3).localization_std, 0.3
+        )
+        config = BenchmarkConfig(method="orca", localization_std=0.3)
+        self.assertIn("_locstd0.3", config.output_path.name)
+        # A JSON from before this error does not have it.
+        self.assertEqual(benchmark.run_settings({})["localization_std_levels"], "[0, 0, 0]")
 
     def test_outputs_show_the_config_file_and_the_main_settings(self) -> None:
         with tempfile.TemporaryDirectory() as folder:
@@ -972,6 +1036,8 @@ class RunnerTests(unittest.TestCase):
         for options in (
             {"perception_level_std": {"extreme": 0.1}},
             {"lidar_level_std": {"high": -0.1}},
+            {"localization_level_std": {"high": -0.1}},
+            {"localization_std": -0.1},
             {"controller_options": {"radius_factor": 0.0}},
             {"warmup_steps": -1},
         ):
@@ -1043,6 +1109,7 @@ class ConfigFileTests(unittest.TestCase):
             "render_interval: 0.2\n"
             "radius_factor: 1.2\n"
             "perception_pos_std_levels: [0.01, 0.02, 0.03]\n"
+            "localization_std_levels: [0.04, 0.05, 0.06]\n"
             "lidar_std_levels: [0.1, 0.2, 0.3]\n"
             f"report: {self.folder / 'report.txt'}\n"
         )
@@ -1060,6 +1127,7 @@ class ConfigFileTests(unittest.TestCase):
         self.assertEqual(config.render_interval, 0.2)
         self.assertEqual(config.controller_options, {"radius_factor": 1.3})
         self.assertEqual(config.perception_level_std, {"low": 0.01, "medium": 0.02, "high": 0.03})
+        self.assertEqual(config.localization_level_std, {"low": 0.04, "medium": 0.05, "high": 0.06})
         self.assertEqual(config.lidar_level_std, {"low": 0.1, "medium": 0.2, "high": 0.3})
         self.assertEqual(report, self.folder / "report.txt")
 

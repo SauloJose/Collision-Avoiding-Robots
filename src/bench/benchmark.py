@@ -48,6 +48,7 @@ from src.bench.metrics import (
 )
 from src.adapter import RADIUS_FACTOR
 from src.bench.perception import (
+    DEFAULT_LOCALIZATION_STD,
     DEFAULT_POS_STD,
     DEFAULT_VEL_ALPHA,
     PerceptionConfig,
@@ -139,6 +140,9 @@ class BenchmarkConfig:
     # that have noise in the YAML): None, or a level left out -> the std of the YAML.
     perception_level_std: dict[str, float] | None = None
     lidar_level_std: dict[str, float] | None = None
+    # Position each robot has of itself: the same two forms, None -> DEFAULT_LOCALIZATION_STD.
+    localization_std: float | None = None
+    localization_level_std: dict[str, float] | None = None
     # YAML that set the run (configs/default.yaml or the one of --config); None: none.
     config_file: str | None = None
 
@@ -180,7 +184,9 @@ class BenchmarkConfig:
 
         # Validates the perception parameters early (raises ValueError if invalid).
         PerceptionConfig(
-            pos_std=self.perception_pos_std or 0.0, vel_alpha=self.perception_vel_alpha
+            pos_std=self.perception_pos_std or 0.0,
+            vel_alpha=self.perception_vel_alpha,
+            localization_std=self.localization_std or 0.0,
         )
         if not np.isfinite(self.start_jitter) or self.start_jitter < 0:
             raise ValueError("start_jitter must be finite and nonnegative.")
@@ -192,6 +198,9 @@ class BenchmarkConfig:
             raise ValueError("warmup_steps must be nonnegative.")
         self.perception_level_std = _level_values(
             "perception_level_std", self.perception_level_std, DEFAULT_POS_STD
+        )
+        self.localization_level_std = _level_values(
+            "localization_level_std", self.localization_level_std, DEFAULT_LOCALIZATION_STD
         )
         if self.lidar_level_std is not None:
             self.lidar_level_std = _level_values("lidar_level_std", self.lidar_level_std, {})
@@ -210,6 +219,8 @@ class BenchmarkConfig:
             run_tag += "_env" + "-".join(str(n) for n in self.environments)
         if self.perception_pos_std is not None:
             run_tag += f"_pstd{self.perception_pos_std:g}"
+        if self.localization_std is not None:
+            run_tag += f"_locstd{self.localization_std:g}"
         if not self.perception:
             run_tag += "_noperc"
         if self.start_jitter != DEFAULT_START_JITTER:
@@ -598,6 +609,11 @@ def run_settings(config: dict[str, Any]) -> dict[str, Any]:
         "perception": "auto" if config.get("perception", True) else "off",
         "perception_pos_std": config.get("perception_pos_std"),
         "perception_pos_std_levels": levels(config.get("perception_level_std") or DEFAULT_POS_STD),
+        "localization_std": config.get("localization_std"),
+        # The runs from before this error existed do not have the key: their localization was exact.
+        "localization_std_levels": levels(
+            config.get("localization_level_std") or dict.fromkeys(NOISE_LEVELS, 0.0)
+        ),
         "lidar_std_levels": levels(config.get("lidar_level_std")),
         "radius_factor": (config.get("controller_options") or {}).get(
             "radius_factor", RADIUS_FACTOR
@@ -1018,6 +1034,19 @@ class BenchmarkRunner:
                 summary.to_json() + "\n", encoding="utf-8"
             )
 
+    def _perception_config(self, scenario: str) -> PerceptionConfig:
+        config = self.config
+        if not config.perception:
+            return PerceptionConfig()
+        return PerceptionConfig.for_scenario(
+            scenario,
+            pos_std=config.perception_pos_std,
+            vel_alpha=config.perception_vel_alpha,
+            level_std=config.perception_level_std,
+            localization_std=config.localization_std,
+            localization_level_std=config.localization_level_std,
+        )
+
     def _summarize(
         self, grouped: dict[str, list[EpisodeMetrics]], total_time: float
     ) -> BenchmarkSummary:
@@ -1035,15 +1064,10 @@ class BenchmarkRunner:
                 "planner_parameters": dict(method.parameters),
                 "planner_calibration": dict(method.calibrated),
                 "perception_pos_std_by_scenario": {
-                    s: (
-                        PerceptionConfig.for_scenario(
-                            s,
-                            pos_std=self.config.perception_pos_std,
-                            level_std=self.config.perception_level_std,
-                        ).pos_std
-                        if self.config.perception
-                        else 0.0
-                    )
+                    s: self._perception_config(s).pos_std for s in self.config.scenarios or ()
+                },
+                "localization_std_by_scenario": {
+                    s: self._perception_config(s).localization_std
                     for s in self.config.scenarios or ()
                 },
             },
@@ -1109,13 +1133,7 @@ class BenchmarkRunner:
         perception = None
         if self.config.perception:
             perception = PerceptionNoise(
-                PerceptionConfig.for_scenario(
-                    scenario,
-                    pos_std=self.config.perception_pos_std,
-                    vel_alpha=self.config.perception_vel_alpha,
-                    level_std=self.config.perception_level_std,
-                ),
-                dt=float(env.sim.step_time),
+                self._perception_config(scenario), dt=float(env.sim.step_time)
             )
         if hasattr(observation_adapter, "perception"):
             observation_adapter.perception = perception
@@ -1414,8 +1432,8 @@ def _build_parser() -> argparse.ArgumentParser:
         choices=("auto", "off"),
         default="auto",
         help=(
-            "Noisy perception of the agent-level methods. 'auto' (default): the deviation "
-            "comes from the level of the scenario (_low/_medium/_high; no suffix = no noise). "
+            "Noisy position of the other robots and of the robot itself (localization). 'auto' "
+            "(default): the deviation comes from the level of the scenario (_low/_medium/_high; no suffix = no noise). "
             "'off': true state."
         ),
     )
@@ -1437,6 +1455,26 @@ def _build_parser() -> argparse.ArgumentParser:
             "and _high (default: "
             + " ".join(f"{DEFAULT_POS_STD[level]:g}" for level in NOISE_LEVELS)
             + ")."
+        ),
+    )
+    parser.add_argument(
+        "--localization-std",
+        type=float,
+        default=None,
+        help="Standard deviation (m) of the position each robot has of itself; applies to ALL "
+        "scenarios and replaces the default of the level.",
+    )
+    parser.add_argument(
+        "--localization-std-levels",
+        type=float,
+        nargs=3,
+        metavar=("LOW", "MEDIUM", "HIGH"),
+        default=[DEFAULT_LOCALIZATION_STD[level] for level in NOISE_LEVELS],
+        help=(
+            "Standard deviation (m) of the position each robot has of itself in the scenarios "
+            "_low, _medium, and _high (default: "
+            + " ".join(f"{DEFAULT_LOCALIZATION_STD[level]:g}" for level in NOISE_LEVELS)
+            + "; 0 0 0: exact)."
         ),
     )
     parser.add_argument(
@@ -1518,6 +1556,8 @@ def _parse_args(
                     perception_pos_std=args.perception_pos_std,
                     perception_vel_alpha=args.perception_vel_alpha,
                     perception_level_std=dict(zip(NOISE_LEVELS, args.perception_pos_std_levels)),
+                    localization_std=args.localization_std,
+                    localization_level_std=dict(zip(NOISE_LEVELS, args.localization_std_levels)),
                     lidar_level_std=(
                         None
                         if args.lidar_std_levels is None

@@ -130,18 +130,21 @@ How to read the results of the mixed scenarios:
   keep the limits of their own YAML, so they may also reverse (`vel_min[0] = -1.5`, while
   the differential robots have `0`).
 
-## Error Modeling (Sensors and Communication)
+<a id="error-modeling-sensors-and-communication"></a>
+
+## Error Modeling (Sensors, Communication, and Localization)
 
 The benchmark separates **controller perception** from **metric evaluation**.
 `MetricCollector` (`src/bench/metrics.py`) always queries the true state of `env.sim` to
-record collisions, clearance, and arrivals. There are two independent error sources, and
+record collisions, clearance, and arrivals. There are three independent error sources, and
 every method receives the ones that correspond to what it senses:
 
 | Error source | Methods |
 |---|---|
 | Communication noise (state of the other robots and of the moving obstacles) | `vo`, `rvo`, `orca`, `avocado`, `sorca`, `nhorca`, `ddavocado`, `dwa`, `rlrvo` |
 | LiDAR noise | `hybridrl` |
-| Both | `hpstn`, `heterca` (LiDAR for obstacles, communication for robots) |
+| LiDAR and communication noise | `hpstn`, `heterca` (LiDAR for obstacles, communication for robots) |
+| Localization error (the position of the robot itself) | every method |
 
 ### 1. LiDAR noise
 
@@ -165,22 +168,46 @@ three levels in the simulation of a run, without changing the YAMLs.
 - **Perceived velocity:** finite difference of consecutive perceived positions, smoothed
   by an exponential moving average (`vel_alpha`, default `0.3`; `1.0` disables the
   filter). It starts at zero in each episode.
-- **Scope:** each robot has its own noisy view. Its own state and the static obstacles
-  (known map) stay exact, and so do the goals, radii, and headings of the others. A
+- **Scope:** each robot has its own noisy view. The static obstacles (known
+  map) stay exact, and so do the goals, radii, and headings of the others. A
   differential planner knows only the position and velocity of another robot, so it
   assumes that robot is not turning.
 
-`--perception off` disables the communication noise, `--perception-pos-std-levels LOW MEDIUM HIGH`
+`--perception off` disables the communication noise and the localization error, `--perception-pos-std-levels LOW MEDIUM HIGH`
 replaces the three values of the levels (`DEFAULT_POS_STD` in `perception.py`), and
 `--perception-pos-std` sets one value for every scenario of the run. In the
 [configuration file](../../projects/BENCHMARK/README.md#noise-levels) they are
 `perception`, `perception_pos_std_levels`, and `perception_pos_std`.
 
+### 3. Localization error
+
+- **Own position:** at every step, the position a robot has of itself is the true one plus
+  $\mathcal{N}(0, \sigma^2)$ per axis, with $\sigma$ = `localization_std` given by the scenario
+  suffix: `low = 0.02 m`, `medium = 0.05 m`, `high = 0.10 m`, and `0` without a suffix. The values
+  repeat those of the communication, because the position a robot communicates is its
+  localization; they were not measured on a real robot.
+- **Effect:** the robot misplaces itself in relation to its goal, to the map (geometric planners),
+  and to the other robots. For the distance to another robot the two errors add up:
+  $\sqrt{\sigma_{pos}^2 + \sigma_{loc}^2}$ per axis, 1.41 times the communication noise with the
+  default levels.
+- **What stays exact:** the heading and the velocity of the robot itself (odometry), and the LiDAR,
+  which measures from where the robot really is. In HPSTN, the readings move together with the
+  believed position, so the obstacles keep their place in relation to the robot; Hybrid-RL only
+  uses its position to know where the goal is.
+- **Limits of the model:** the error is drawn again at every step, with no bias and no correlation
+  in time. A real localization drifts slowly, which filters less and may be worse for the methods.
+- **Metrics:** arrival and collisions use the true position.
+
+`--localization-std-levels LOW MEDIUM HIGH` (`DEFAULT_LOCALIZATION_STD` in `perception.py`) and
+`--localization-std` (every scenario) work as the two options of the communication. With
+`--localization-std-levels 0 0 0` the own position is exact, as in the results from before this error
+existed; the noise of the others does not change, because the two have separate generators.
+
 ### Reproducibility
 
 - The first seed of a scenario is derived from its name (without the noise suffix), so it
   does not depend on the order of the list and the noise variants are paired. The
-  perception noise, the start displacement, and the random choices of the planners use
+  perception noise, the localization error, the start displacement, and the random choices of the planners use
   separate generators, all seeded by the episode.
 - **Start displacement.** Starts and goals are fixed in the YAMLs and most methods are
   deterministic, so without it every episode of a scenario would be the same. Each start

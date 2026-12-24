@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 from collections import deque
+from copy import copy
 from typing import Any
 
 import numpy as np
@@ -325,6 +326,22 @@ class _RobotObservation:
             self.vertex_list = self.Vertex_list = list(outline)
         self.lidar = lidar
 
+    def displaced_to(self, position: np.ndarray) -> _RobotObservation:
+        """The robot where it believes it is (localization error).
+
+        Its body and the origin of its LiDAR go along, so what the LiDAR sees keeps its place in
+        relation to the robot; only the goal and the neighbors change.
+        """
+        shift = np.asarray(position, dtype=np.float64) - self.state[:2]
+        moved = copy(self)
+        moved.state = self.state.copy()
+        moved.state[:2] += shift
+        moved.lidar = copy(self.lidar)
+        moved.lidar.start_point = self.lidar.start_point + shift
+        if self.shape == "polygon":
+            moved.vertex_list = moved.Vertex_list = [v + shift for v in self.vertex_list]
+        return moved
+
     def cal_des_vel_abs(self) -> np.ndarray:
         delta = self.goal[:2] - self.state[:2]
         distance = float(np.linalg.norm(delta))
@@ -389,7 +406,7 @@ class _HPSTNObservationBuilder:
         lidars = [_LidarObservation(robot.lidar) for robot in robots]
         outlines = [None if is_circle(robot) else vertices(robot) for robot in robots]
         observations: list[tuple[np.ndarray, np.ndarray, np.ndarray]] = []
-        # The self proxies do not depend on neighbor noise, so build them once.
+        # Without noise the self proxies are also the ones of the neighbors, so build them once.
         self_proxies = [
             _RobotObservation(
                 robot_id,
@@ -410,6 +427,8 @@ class _HPSTNObservationBuilder:
 
         for robot_id in range(len(robots)):
             self_proxy = self_proxies[robot_id]
+            if use_noisy_neighbors:
+                self_proxy = self_proxy.displaced_to(perceived_positions[robot_id, robot_id])
             obstacle_features, lo_dist, _, _ = self.lo.config_lo_info(self_proxy)
 
             if use_noisy_neighbors:

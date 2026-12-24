@@ -33,7 +33,7 @@ This work is authored by Saulo José and developed in collaboration with the Fed
 | 3 | Confined space | Head-on traffic in the four lanes of a corridor between two walls |
 | 4 | Bottleneck | Two groups swap sides through a 2 m door, the narrow passage of the HPSTN authors; the `_G_` versions mix circles and rectangles |
 | 5 | Perception error | The same circle and obstacles, clean and with low, medium, and high noise on the LiDAR and on the communication |
-| 6 | All of them | A warehouse with mixed kinematics and geometries, shelves, boxes, and five moving obstacles |
+| 6 | All of them | A warehouse with mixed kinematics and geometries, shelves, boxes, and five moving obstacles; four more warehouse layouts (narrow aisles, cross-docking, pick stations, pallet field) add medium noise and 8 to 10 moving obstacles |
 
 The `NO_` versions remove the obstacles (in scenario 2, only the moving ones), so the interaction between robots is measured apart from the obstacles. Each method runs the versions of its own kinematics (`H_` for omnidirectional robots, `NH_` for differential ones), and the scenarios with mixed kinematics are run by every method. The contents of each YAML are in [`environments/README.md`](environments/README.md).
 
@@ -86,7 +86,8 @@ The repository separates:
 ├── setup.py                 # for tools that still call setup.py
 ├── requirements.txt         # exact versions of the experiments, AVOCADO, and the project
 ├── conf/                    # default values of the methods, next to the authors'
-│   └── methods/             # one YAML per method: files, kinematics, and calibrated values
+│   ├── methods/             # one YAML per method: files, kinematics, and calibrated values
+│   └── scenarios.yaml       # the scenarios of a run, by environment
 ├── src/
 │   ├── scene.py             # reads circles, polygons, and moving obstacles from IR-Sim
 │   ├── adapter.py           # adapter between IR-Sim and the geometric planners
@@ -271,14 +272,14 @@ Every run of HeDCA-Bench reads its options from a YAML, as the parameter files o
 
 ### How HeDCA-Bench uses the scenarios
 
-Each scenario is a YAML in `environments/benchmark/cenario<N>/`, and its name is the file name without the extension (e.g. `NH_R8_env0` → `cenario0/NH_R8_env0.yaml`). For every selected scenario, the benchmark runs `--episodes` episodes with seeds derived from the scenario name (reproducible and independent of the order of the list). In each episode the starts are displaced by at most 5 cm, drawn from the seed and equal for every method (`--start-jitter`); otherwise a deterministic method would repeat the same episode. At each step the method computes the commands, the simulator advances, and `MetricCollector` records success, collisions, clearance, arrival time, speed, and freezing from the true state.
+Each scenario is a YAML in `environments/benchmark/cenario<N>/`, and its name is the file name without the extension (e.g. `NH_R8_env0` → `cenario0/NH_R8_env0.yaml`). The ones a run executes are listed, by environment, in [`conf/scenarios.yaml`](conf/scenarios.yaml): a new scenario is its YAML and one line in that file, without changing the code ([how](environments/README.md#add-a-scenario)). For every selected scenario, the benchmark runs `--episodes` episodes with seeds derived from the scenario name (reproducible and independent of the order of the list). In each episode the starts are displaced by at most 5 cm, drawn from the seed and equal for every method (`--start-jitter`); otherwise a deterministic method would repeat the same episode. At each step the method computes the commands, the simulator advances, and `MetricCollector` records success, collisions, clearance, arrival time, speed, and freezing from the true state. A robot can also receive a sequence of goals (waypoints): it follows them in order, and the episode ends when every robot reaches its last goal ([how](docs/waypoints.md)).
 
-**Scenario choice depends on the method type.** Holonomic methods (`VO`, `RVO`, `ORCA`, `AVOCADO`) use the `H_` (omni-only) scenarios; non-holonomic and DRL methods (`S-ORCA`, `NH-ORCA`, `DD-AVOCADO`, `DWA`, `Heter-CA`, `HPSTN`, `RL-RVO`, `Hybrid-RL`) use the `NH_` (differential-only) ones. The mixed scenarios of environment 1 and the warehouse of environment 6 (`env6`) are run by all of them.
+**Scenario choice depends on the method type.** Holonomic methods (`VO`, `RVO`, `ORCA`, `AVOCADO`) use the `H_` (omni-only) scenarios; non-holonomic and DRL methods (`S-ORCA`, `NH-ORCA`, `DD-AVOCADO`, `DWA`, `Heter-CA`, `HPSTN`, `RL-RVO`, `Hybrid-RL`) use the `NH_` (differential-only) ones. The mixed scenarios of environment 1 and the five warehouses of environment 6 are run by all of them. The type of each scenario comes from the kinematics of its robots, in its YAML.
 
 | Command | Scenarios executed |
 | --- | --- |
-| `--method <m>` | The 26 default scenarios of the method's type (environments 0 to 6) |
-| `--environment N [N ...]` | Only the scenarios of environment N, already filtered for the method's type |
+| `--method <m>` | The scenarios of `conf/scenarios.yaml` for the method's type: 26, in environments 0 to 6 |
+| `--environment N [N ...]` | Only the scenarios listed under N, already filtered for the method's type |
 | `--scenarios name ...` | Exactly the listed names or YAML paths, **without** checking the type of the method |
 
 **Scenario 0 — circular, varying the number of robots.** Robots are equally spaced on a circle with antipodal goals, all circles (radius 0.2) with a single kinematics per scenario, with 6, 8, 10, or 14 robots. With obstacles, it uses the same 13 static obstacles as `env1`.
@@ -300,7 +301,7 @@ Each scenario is a YAML in `environments/benchmark/cenario<N>/`, and its name is
 
 ### Mixed kinematics: the onboard converter
 
-A method plans in a single kinematics, so `C_env1`, `env1`, `COR_env1`, their `NO_` versions, and `env6` need a conversion for half of the robots. It is done **inside the robot**, as the low-level controller of a real one would do, by `src/onboard_converter.py`:
+A method plans in a single kinematics, so `C_env1`, `env1`, `COR_env1`, their `NO_` versions, and the warehouses of environment 6 need a conversion for half of the robots. It is done **inside the robot**, as the low-level controller of a real one would do, by `src/onboard_converter.py`:
 
 ```text
 method --[command in the method's kinematics]--> converter --[robot command]--> IR-Sim

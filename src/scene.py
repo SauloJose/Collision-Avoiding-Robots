@@ -40,8 +40,49 @@ def heading(obj: Any) -> float:
 
 
 def goal(robot: Any) -> np.ndarray:
-    """Goal of the robot; without one, its own position (it stays still)."""
+    """Goal of the robot; without one, its own position (it stays still).
+
+    With a sequence of goals (waypoints), the current one: the methods follow the sequence.
+    """
     return position(robot) if robot.goal is None else _flat(robot.goal)[:2].copy()
+
+
+# Sequences of goals (docs/waypoints.md). IR-Sim 2.11 keeps the goals of a robot in a deque,
+# the current one first, with no public accessor (``robot._goal``), and removes them only from
+# the front, so the last element is always the final goal. Every access to it is here.
+
+
+def _goal_queue(robot: Any) -> Any:
+    return getattr(robot, "_goal", None)
+
+
+def final_goal(robot: Any) -> np.ndarray:
+    """Last goal of the robot (its only goal without waypoints); without one, its position."""
+    queue = _goal_queue(robot)
+    return _flat(queue[-1])[:2].copy() if queue else goal(robot)
+
+
+def goals_left(robot: Any) -> int:
+    """Goals still to reach, the current one included: 1 at the last goal, 0 without a goal."""
+    queue = _goal_queue(robot)
+    if queue is None:
+        return 0 if getattr(robot, "goal", None) is None else 1
+    return len(queue)
+
+
+def advance_goals(robot: Any, tolerance: float) -> int:
+    """Removes the intermediate goals that the robot has reached (within ``tolerance``, in m).
+
+    The last goal is never removed. Returns how many were removed: always 0 without waypoints.
+    """
+    queue = _goal_queue(robot)
+    removed = 0
+    while queue is not None and len(queue) > 1:
+        if float(np.linalg.norm(position(robot) - _flat(queue[0])[:2])) > tolerance:
+            break
+        queue.popleft()
+        removed += 1
+    return removed
 
 
 def velocity(obj: Any) -> np.ndarray:

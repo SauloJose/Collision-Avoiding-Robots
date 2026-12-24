@@ -7,7 +7,7 @@ import unittest
 import numpy as np
 from irsim.lib import differential_kinematics
 
-from src.bench.benchmark import MIXED_SCENARIOS, WAREHOUSE_SCENARIO, resolve_scenario
+from src.bench.benchmark import _command_kinematics, resolve_scenario, scenario_catalog
 from src.bench.controllers import create_controller
 from src.bench.methods import all_methods, get_method
 from src.gymnasium_env import IRSimGymEnv
@@ -15,6 +15,13 @@ from src.onboard_converter import LOOKAHEAD, drive_kinematics, has_converter, tr
 from src.scene import world_to_command
 
 DT = 0.1
+# Scenarios of conf/scenarios.yaml that mix kinematics: every method runs them.
+MIXED = tuple(
+    name
+    for names in scenario_catalog().values()
+    for name in names
+    if _command_kinematics("orca", resolve_scenario(name)) is not None
+)
 
 
 class OnboardConverterTests(unittest.TestCase):
@@ -122,7 +129,7 @@ class OnboardConverterTests(unittest.TestCase):
         planners = [m.name for m in all_methods().values() if not m.is_learned]
         for method in (*planners, "rlrvo"):
             command = get_method(method).kinematics
-            for scenario in (*MIXED_SCENARIOS, WAREHOUSE_SCENARIO):
+            for scenario in MIXED:
                 with self.subTest(method=method, scenario=scenario):
                     env = self.mixed_env(command, scenario)
                     observation, _ = env.reset(seed=1)

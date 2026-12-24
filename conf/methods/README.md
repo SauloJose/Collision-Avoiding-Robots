@@ -69,7 +69,7 @@ in scenarios with and without obstacles and in mixed teams.
 | `file` | yes | File of the method, relative to the root of the repository. |
 | `class` | planners | Class in that file. |
 | `loader` | learned methods | Function in that file (see [below](#learned-methods)). Give `class` or `loader`, not both. |
-| `kinematics` | yes | Kinematics of the commands: `omni` = `[forward, lateral]`, `diff` = `[v, w]`. It also chooses the default scenarios (`H_` or `NH_`). |
+| `kinematics` | yes | Kinematics of the commands: `omni` = `[forward, lateral]`, `diff` = `[v, w]`. It also chooses which scenarios of [`conf/scenarios.yaml`](../scenarios.yaml) the method runs: the ones whose robots have this kinematics (`H_` or `NH_`), and the mixed ones. |
 | `draw_lidar` | no (`true`) | Draw the LiDAR with `--render`. |
 | `scenario` | no (`dt`, `v_max`) | Constructor parameters that come from the scenario, `parameter: value`. |
 | `parameters` | no | Parameters with a fixed value: of the constructor (planners) or given to the `loader` (learned methods). The others keep the default of the class. |

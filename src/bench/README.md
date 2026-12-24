@@ -54,8 +54,15 @@ radii.
 
 ## Scenario Selection
 
-Without `--scenarios`, each method runs the 26 scenarios of its type. `--environment N` keeps
-only the ones of environment `N`.
+The scenarios of a run are listed in [`conf/scenarios.yaml`](../../conf/scenarios.yaml), by
+environment, in the order they run; each name is a YAML of `environments/benchmark/cenario<N>/`.
+Without `--scenarios`, each method runs the ones whose robots all have the kinematics of its
+commands, and the ones that mix kinematics. The kinematics come from the YAML of each scenario,
+so the list does not say which method runs what. `--environment N` keeps only the ones listed
+under `N`. A new scenario is one more line in that file
+([how to add one](../../environments/README.md#add-a-scenario)); the code does not change.
+
+With the file of the repository, each method runs 30 scenarios:
 
 | Environment | Holonomic (`orca`, `rvo`, `vo`, `avocado`) | Non-holonomic and DRL (`sorca`, `nhorca`, `ddavocado`, `dwa`, `heterca`, `rlrvo`, `hpstn`, `hybridrl`) |
 |---|---|---|
@@ -66,15 +73,16 @@ only the ones of environment `N`.
 | 3 | `H_env3` | `NH_env3` |
 | 4 | `H_env4`, `H_G_env4` | `NH_env4`, `NH_G_env4` |
 | 5 | `H_env5`, `H_env5_{low,medium,high}` | `NH_env5`, `NH_env5_{low,medium,high}` |
-| 6, mixed kinematics | `env6` (warehouse) | the same |
+| 6, mixed kinematics | `env6`, `{AISLE,DOCK,PICK,BLOCK}_env6_medium` (warehouses) | the same five |
 
-`--scenarios` accepts any name above, the other YAMLs of `environments/benchmark/cenario*/`
-(such as `SO_env2`), or a YAML path, without filtering by method type.
+`--scenarios` accepts any name of `conf/scenarios.yaml`, the name of any other YAML of
+`environments/benchmark/cenario*/` (such as `SO_env2`), or a YAML path, without filtering by
+method type.
 
 ## Mixed Kinematics (Scenario 1)
 
-Each method plans in a single kinematics, but the six mixed YAMLs of scenario 1 and `env6`
-have omnidirectional **and** differential robots. Each robot whose kinematics is not the
+Each method plans in a single kinematics, but the six mixed YAMLs of scenario 1 and the five
+of scenario 6 have omnidirectional **and** differential robots. Each robot whose kinematics is not the
 method's gets an **onboard converter**
 ([`src/onboard_converter.py`](../onboard_converter.py)), which plays the role of the
 low-level velocity controller of a real robot:
@@ -183,6 +191,10 @@ replaces the three values of the levels (`DEFAULT_POS_STD` in `perception.py`), 
   with `std::random_device`, which cannot be seeded: their runs are not identical to each other.
 
 ## Metrics
+
+With a sequence of goals ([waypoints](../../docs/waypoints.md)), "the goal" below is the **last**
+one: a robot arrives only after passing through the others, in order, each within
+`goal_tolerance`. Without waypoints, the goal of the YAML.
 
 | Metric | Definition |
 |---|---|

@@ -138,8 +138,11 @@ termination flags, and the step's `info`. It must return a finite scalar. The
 default reward is an initial choice, not a universal cost function; it does
 not measure trajectory quality, smoothness, or control effort.
 
-An episode terminates when all robots are within `arrival_threshold` or the
-simulator indicates that it is done. A collision only terminates it if the
+An episode terminates when all robots are within `arrival_threshold` of their
+goals or the simulator indicates that it is done. A robot with a sequence of
+goals ([waypoints](waypoints.md)) moves on to the next one within
+`arrival_threshold` of the current one, and counts only at its last goal;
+`goal_distances` and the observations use the current goal. A collision only terminates it if the
 environment was created with `stop_on_collision=True`; otherwise, the robots that
 collided stay still and the others continue.
 It is truncated when `max_episode_steps` is reached without another terminal

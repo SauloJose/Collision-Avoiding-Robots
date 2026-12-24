@@ -8,6 +8,8 @@ from typing import Any
 import numpy as np
 from shapely.geometry import Point, Polygon
 
+from src.scene import final_goal, goals_left
+
 
 def _vector(value: Any, size: int) -> np.ndarray:
     return np.asarray(value, dtype=np.float64).reshape(-1)[:size]
@@ -263,12 +265,8 @@ class MetricCollector:
                 initial_command = np.asarray(velocity, dtype=np.float64).reshape(-1)
                 if initial_command.size >= 2:
                     metric._previous_command = initial_command[:2].copy()
-        self.goals = [
-            _vector(robot.goal, 2).copy()
-            if robot.goal is not None
-            else _vector(robot.state, 2).copy()
-            for robot in sim.robot_list
-        ]
+        # The final goals: with waypoints, the last one of each robot (docs/waypoints.md).
+        self.goals = [final_goal(robot) for robot in sim.robot_list]
         self._previous_positions = [
             _vector(robot.state, 2).copy() for robot in sim.robot_list
         ]
@@ -397,8 +395,7 @@ class MetricCollector:
                 )
                 metric.distance_travelled += displacement
                 speed = displacement / self.dt
-                goal_distance = float(np.linalg.norm(position - self.goals[robot_id]))
-                if speed < self.velocity_epsilon and goal_distance > self.goal_tolerance:
+                if speed < self.velocity_epsilon and not self._at_final_goal(robot_id):
                     metric.freeze_time += self.dt
                     metric._freeze_run += self.dt
                     if metric._freeze_run > self.deadlock_time:
@@ -410,11 +407,15 @@ class MetricCollector:
         self._update_arrivals(elapsed_time)
         self._sample_clearances_and_contacts()
 
+    def _at_final_goal(self, robot_id: int) -> bool:
+        """Within the tolerance of the final goal, with no waypoint left to reach."""
+        robot = self.sim.robot_list[robot_id]
+        distance = float(np.linalg.norm(_vector(robot.state, 2) - self.goals[robot_id]))
+        return goals_left(robot) <= 1 and distance <= self.goal_tolerance
+
     def _update_arrivals(self, elapsed_time: float) -> None:
-        for robot, goal, metric in zip(self.sim.robot_list, self.goals, self.robots):
-            if metric.arrival_time is not None:
-                continue
-            if np.linalg.norm(_vector(robot.state, 2) - goal) <= self.goal_tolerance:
+        for robot_id, metric in enumerate(self.robots):
+            if metric.arrival_time is None and self._at_final_goal(robot_id):
                 metric.arrival_time = elapsed_time
 
     def finish(self, scenario: str, seed: int) -> EpisodeMetrics:

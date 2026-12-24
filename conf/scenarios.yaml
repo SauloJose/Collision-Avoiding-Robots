@@ -1,0 +1,71 @@
+# Scenarios of HeDCA-Bench: the ones a run without --scenarios executes, by environment N.
+# Each name is a YAML of environments/benchmark/cenario<N>/, without the extension.
+# Each method runs, in this order, the ones whose robots all have the kinematics of its commands
+# (H_: omni, NH_: diff) and the ones that mix kinematics (through the onboard converter).
+# The kinematics come from the YAML of the scenario. --environment N keeps only the ones of N.
+#
+# New scenario: save its YAML in environments/benchmark/cenario<N>/ and add its name below
+# (a new N is a new folder cenario<N>/ and a new key). Comment out a line to leave it out.
+
+0:  # antipodal circle, 6 to 14 robots of one kinematics, without (NO_) and with objects
+  - NO_H_R6_env0
+  - NO_H_R8_env0
+  - NO_H_R10_env0
+  - NO_H_R14_env0
+  - H_R6_env0
+  - H_R8_env0
+  - H_R10_env0
+  - H_R14_env0
+  - NO_NH_R6_env0
+  - NO_NH_R8_env0
+  - NO_NH_R10_env0
+  - NO_NH_R14_env0
+  - NH_R6_env0
+  - NH_R8_env0
+  - NH_R10_env0
+  - NH_R14_env0
+
+1:  # 14 robots in a circle and the corridor COR_; mixed kinematics in env1, C_ and COR_
+  - NO_H_env1
+  - H_env1
+  - NO_NH_env1
+  - NH_env1
+  - NO_env1
+  - env1
+  - NO_C_env1
+  - C_env1
+  - NO_COR_env1
+  - COR_env1
+
+2:  # closed cross; NO_: without the moving obstacles
+  - NO_env2
+  - H_env2
+  - NO_NH_env2
+  - NH_env2
+
+3:  # corridor between two walls
+  - H_env3
+  - NH_env3
+
+4:  # narrow passage of HPSTN; G_: circles and rectangles
+  - H_env4
+  - H_G_env4
+  - NH_env4
+  - NH_G_env4
+
+5:  # circle with objects, without noise and with three noise levels
+  - H_env5
+  - H_env5_low
+  - H_env5_medium
+  - H_env5_high
+  - NH_env5
+  - NH_env5_low
+  - NH_env5_medium
+  - NH_env5_high
+
+6:  # warehouse, mixed kinematics; the _medium layouts: medium noise and 8 to 10 moving obstacles
+  - env6
+  - AISLE_env6_medium   # narrow-aisle racking: head-on in 2.4 m aisles, crossing at the main one
+  - DOCK_env6_medium    # cross-docking: one-way lanes crossed by forklifts that ignore the robots
+  - PICK_env6_medium    # pick stations: four robots, both directions, through each 2 m opening
+  - BLOCK_env6_medium   # pallet field: 16 crossings of 2 m streets

@@ -11,6 +11,7 @@ import numpy as np
 from gymnasium import spaces
 
 from src.onboard_converter import install_onboard_converters
+from src.scene import advance_goals, goals_left
 
 
 _JITTER_SALT = 0x57A7_0E57  # keeps this draw apart from the perception noise and from IR-Sim
@@ -104,6 +105,11 @@ class IRSimGymEnv(gym.Env):
     ``step_time`` (s) replaces the ``step_time`` of the YAML; ``None`` keeps the YAML's.
     ``lidar_std`` (m) replaces the range noise of the LiDARs that have noise in the YAML;
     ``None`` keeps the YAML's.
+
+    A robot may have a sequence of goals (waypoints; ``docs/waypoints.md``). After each step,
+    a robot within ``arrival_threshold`` of an intermediate goal goes on to the next one, and
+    the episode succeeds only when every robot is within it of its last goal. Without
+    waypoints, nothing changes.
     """
 
     metadata = {"render_modes": ["human"], "render_fps": 10}
@@ -371,12 +377,18 @@ class IRSimGymEnv(gym.Env):
 
         commands = [row.reshape(2, 1) for row in values]
         self.sim.step(action=commands)
+        # Waypoints: the next goal at the arrival distance of the benchmark. IR-Sim alone would
+        # move on only within its goal_threshold (0.1 m), closer than where several methods stop.
+        for robot in self.sim.robot_list:
+            advance_goals(robot, self.arrival_threshold)
         self._episode_steps += 1
         if self.render_mode == "human":
             self.render()
 
-        distances = self._goal_distances()
-        success = bool(np.all(distances <= self.arrival_threshold))
+        distances = self._goal_distances()  # to the current goal, the last one at the end
+        success = bool(np.all(distances <= self.arrival_threshold)) and all(
+            goals_left(robot) <= 1 for robot in self.sim.robot_list
+        )
         robot_collisions = [
             bool(getattr(robot, "collision_flag", False))
             for robot in self.sim.robot_list

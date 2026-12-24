@@ -6,6 +6,7 @@ import argparse
 from contextlib import redirect_stderr, redirect_stdout
 import csv
 from dataclasses import asdict, dataclass, field
+from functools import cache
 import hashlib
 import json
 import os
@@ -74,62 +75,9 @@ REPORT_PATH = ROOT_DIR / "projects" / "BENCHMARK" / "results" / "benchmark_data.
 NOISE_LEVELS = ("low", "medium", "high")
 _NOISE_SUFFIX_RE = re.compile(r"_(?:" + "|".join(NOISE_LEVELS) + r")$")
 
-# Accepts "envN", "H_envN", "NH_envN", "NO_envN", "NO_H_envN", "NO_NH_envN" (N from 1 to 6);
-# "C_env1" / "NO_C_env1" (scenario 1: all circles, mixed kinematics, with / without objects);
-# "COR_env1" / "NO_COR_env1" (scenario 1: corridor of env3, mixed kinematics and geometry,
-# with / without walls);
-# "H_R<n>_env0" / "NH_R<n>_env0" (circular with objects, n robots, only omni / only differential)
-# and "NO_H_R<n>_env0" / "NO_NH_R<n>_env0" (the same, without objects).
-# "H_G_env4" / "NH_G_env4" (scenario 4 with circles and rectangles of the same kinematics).
-# All of them optionally followed by "_low", "_medium", or "_high" (e.g. "NH_env5_high").
-SCENARIO_PATTERN = re.compile(
-    r"^(?:"
-    r"(?:NO_)?(?:H_|NH_)?env([1-6])"  # group 1: classic envN family
-    r"|(?:NO_)?(?:C|COR)_env(1)"  # group 2: scenario 1 (mixed circles / mixed corridor)
-    r"|(?:NO_)?(?:H_|NH_)R\d+_env(0)"  # group 3: circular ones of scenario 0
-    r"|(?:H_|NH_)G_env(4)"  # group 4: scenario 4 with mixed geometry
-    r")(?:_(?:" + "|".join(NOISE_LEVELS) + r"))?$"
-)
-
-
-def _env_number(match: re.Match[str]) -> int:
-    """Number of the environment (0-6) of a name that matched SCENARIO_PATTERN."""
-    return int(next(g for g in match.groups() if g))
-
-
-def _noisy(base: str) -> tuple[str, ...]:
-    """Variants with noise of a base scenario: H_env5 -> H_env5_low/medium/high."""
-    return tuple(f"{base}_{level}" for level in NOISE_LEVELS)
-
-
-# Scenario 0: circular, homogeneous robots, varying the number of robots (6, 8, 10, 14),
-# without objects (NO_ prefix) and with objects.
-# Scenario 1: 14 fixed robots in a circle (same states and goals); 3 kinds of heterogeneity, each
-# one with objects and without objects (NO_ prefix). The objects are the ones of env1.
-#   (a) same kinematics, different geometries: H_env1 (only omni), NH_env1 (only differential);
-#   (b) same geometry (only circles), different kinematics: C_env1;
-#   (c) different kinematics and geometries: env1.
-# Without objects: NO_H_env1, NO_NH_env1, NO_C_env1, NO_env1.
-# Corridor (layout of env3, 8 robots in 4 lanes facing each other, mixed kinematics and geometry;
-# in each lane the pair differs in both): COR_env1 (with walls), NO_COR_env1 (without).
-ENV0_ROBOT_COUNTS = (6, 8, 10, 14)
-
-
-def _circular_env0(prefix: str) -> tuple[str, ...]:
-    """Scenario 0 of one type of kinematics ('H' or 'NH'): without objects and with objects."""
-    return (
-        *(f"NO_{prefix}_R{n}_env0" for n in ENV0_ROBOT_COUNTS),
-        *(f"{prefix}_R{n}_env0" for n in ENV0_ROBOT_COUNTS),
-    )
-
-
-# Scenarios with mixed kinematics (variations (b) C_env1, (c) env1, and the corridor COR_env1,
-# with and without objects): they are valid for any method and are in the default list of all of
-# them, so they run both with --environment 1 and in a full run / --many-methods.
-MIXED_SCENARIOS = ("NO_env1", "env1", "NO_C_env1", "C_env1", "NO_COR_env1", "COR_env1")
-# Scenario 6 (warehouse) also mixes kinematics and geometries, so it is valid for any method as
-# well. It closes the default list of all of them: it runs with --environment 6 and in a full run.
-WAREHOUSE_SCENARIO = "env6"
+# Scenarios of a run without --scenarios, by environment N. Each name is the YAML
+# environments/benchmark/cenario<N>/<name>.yaml; a new scenario is one more line in this file.
+SCENARIOS_FILE = ROOT_DIR / "conf" / "scenarios.yaml"
 
 # Inferences discarded before measuring the decision time (warm-up).
 WARMUP_STEPS = 5
@@ -371,62 +319,93 @@ def _learned_methods() -> list[str]:
     return [m.name for m in all_methods().values() if m.is_learned]
 
 
-def default_scenarios_for_method(method: str) -> tuple[str, ...]:
-    """The 26 default scenarios of the method.
+def _scenario_file(environment: int, name: str) -> Path:
+    """YAML of a scenario of environment N of conf/scenarios.yaml."""
+    return BENCHMARK_DIR / f"cenario{environment}" / f"{name}.yaml"
 
-    Robots with the kinematics of the commands of the method, plus the ones that mix kinematics
-    (scenario 1 and the warehouse of scenario 6), which run through the onboard converter.
-    """
-    if get_method(method).holonomic:
-        return (
-            *_circular_env0("H"),
-            "NO_H_env1",
-            "H_env1",
-            *MIXED_SCENARIOS,
-            "NO_env2",
-            "H_env2",
-            "H_env3",
-            "H_env4",
-            "H_G_env4",
-            "H_env5",
-            *_noisy("H_env5"),
-            WAREHOUSE_SCENARIO,
+
+@cache
+def _read_scenarios(path: Path) -> dict[int, tuple[str, ...]]:
+    """Environment -> its scenarios, in the order of the file. Every mistake names the file."""
+
+    def require(condition: bool, message: str) -> None:
+        if not condition:
+            raise ValueError(f"{path}: {message}")
+
+    try:
+        data = yaml.safe_load(path.read_text(encoding="utf-8-sig"))
+    except (OSError, yaml.YAMLError) as exc:
+        raise ValueError(f"{path}: cannot be read. {exc}") from None
+    require(isinstance(data, dict), "expected the scenarios of each environment (N: [names]).")
+    catalog: dict[int, tuple[str, ...]] = {}
+    seen: set[str] = set()
+    for environment, names in data.items():
+        require(
+            type(environment) is int and environment >= 0,
+            f"{environment!r} is not the number of an environment (0, 1, 2, ...).",
         )
-    return (
-        *_circular_env0("NH"),
-        "NO_NH_env1",
-        "NH_env1",
-        *MIXED_SCENARIOS,
-        "NO_NH_env2",
-        "NH_env2",
-        "NH_env3",
-        "NH_env4",
-        "NH_G_env4",
-        "NH_env5",
-        *_noisy("NH_env5"),
-        WAREHOUSE_SCENARIO,
+        names = [] if names is None else names  # every line commented out
+        require(
+            isinstance(names, list) and all(isinstance(name, str) for name in names),
+            f"environment {environment}: expected a list of scenario names.",
+        )
+        for name in names:
+            require(name not in seen, f"{name} appears more than once.")
+            seen.add(name)
+            file = _scenario_file(environment, name)
+            require(
+                file.is_file(),
+                f"environment {environment}: {name} has no YAML ({file} not found; "
+                "give the file name without .yaml).",
+            )
+        catalog[environment] = tuple(names)
+    return catalog
+
+
+def scenario_catalog() -> dict[int, tuple[str, ...]]:
+    """The scenarios of conf/scenarios.yaml, by environment, in the order of the file."""
+    return _read_scenarios(SCENARIOS_FILE)
+
+
+@cache
+def _robot_kinematics(environment_path: Path) -> frozenset[str]:
+    """Kinematics of the robots of a scenario YAML."""
+    robots = yaml.safe_load(environment_path.read_text(encoding="utf-8-sig"))["robot"]
+    robots = robots if isinstance(robots, list) else [robots]
+    return frozenset(str(robot["kinematics"]["name"]) for robot in robots)
+
+
+def default_scenarios_for_method(method: str) -> tuple[str, ...]:
+    """The scenarios of conf/scenarios.yaml that the method runs, in the order of the file.
+
+    The ones whose robots all have the kinematics of the commands of the method, plus the ones
+    that mix kinematics (scenario 1 and the warehouse of scenario 6), which run through the
+    onboard converter.
+    """
+    kinematics = get_method(method).kinematics
+    return tuple(
+        name
+        for environment, names in scenario_catalog().items()
+        for name in names
+        if (kinds := _robot_kinematics(_scenario_file(environment, name))) == {kinematics}
+        or len(kinds) > 1
     )
 
 
 def scenarios_for_environments(method: str, environments: tuple[int, ...]) -> tuple[str, ...]:
     """Scenarios of environment(s) N that are valid for the type of the method.
 
-    Starts from the default list of the method (holonomic: NO_env2/H_envN...; differential and
-    DRL: NO_NH_env2/NH_envN...), so the type of kinematics is respected and the
-    _low/_medium/_high variants come along. The mixed-kinematics scenarios of scenario 1 (env1,
-    C_env1, COR_env1, and the NO_ ones) and env6 are already part of that list, so
-    --environment N and a full run choose exactly the same scenarios of environment N.
+    The ones of default_scenarios_for_method listed under N in conf/scenarios.yaml, so the type
+    of kinematics is respected, the mixed-kinematics ones come along, and --environment N and a
+    full run choose exactly the same scenarios of environment N.
     """
-    pool = default_scenarios_for_method(method)
+    catalog = scenario_catalog()
+    pool = set(default_scenarios_for_method(method))
     selected: list[str] = []
     for n in environments:
-        matches = [
-            s
-            for s in pool
-            if (m := SCENARIO_PATTERN.fullmatch(s)) is not None and _env_number(m) == n
-        ]
+        matches = [s for s in catalog.get(n, ()) if s in pool]
         if not matches:
-            available = sorted({_env_number(m) for s in pool if (m := SCENARIO_PATTERN.fullmatch(s))})
+            available = [env for env, names in catalog.items() if pool.intersection(names)]
             raise ValueError(
                 f"Method '{method}' has no scenarios of environment {n} in its default list "
                 f"(available: {available}). Use --scenarios to choose the YAML."
@@ -442,9 +421,7 @@ def _command_kinematics(method: str, environment_path: Path) -> str | None:
     converter (src/onboard_converter.py). Outside them nothing changes: a method that does not
     accept the kinematics of the scenario is still refused.
     """
-    robots = yaml.safe_load(environment_path.read_text(encoding="utf-8-sig"))["robot"]
-    robots = robots if isinstance(robots, list) else [robots]
-    if len({str(robot["kinematics"]["name"]) for robot in robots}) < 2:
+    if len(_robot_kinematics(environment_path)) < 2:
         return None
     return get_method(method).kinematics
 
@@ -1231,19 +1208,20 @@ class BenchmarkRunner:
 
 
 def resolve_scenario(scenario: str | Path) -> Path:
+    """YAML of a scenario: a YAML path (a relative one starts at the repository root) or a name.
+
+    A name is one of conf/scenarios.yaml, or the file name of any other YAML of a folder of
+    environments/benchmark/ (SO_env2 -> cenario2/SO_env2.yaml), without the extension.
+    """
     candidate = Path(scenario).expanduser()
     if candidate.suffix.lower() not in (".yaml", ".yml"):
-        match = SCENARIO_PATTERN.fullmatch(str(candidate))
-        if match:
-            # [NO_]envN / [NO_]H_envN / [NO_]NH_envN / [NO_]C_env1 / [NO_]COR_env1 / [NO_]H_R<n>_env0 / [NO_]NH_R<n>_env0 (+ _low/_medium/_high)
-            # -> cenario<N>/<name>.yaml  (the R<n>_env0 ones are in cenario0)
-            candidate = (
-                BENCHMARK_DIR
-                / f"cenario{_env_number(match)}"
-                / f"{candidate.name}.yaml"
-            )
-        else:
-            candidate = BENCHMARK_DIR / f"{candidate}.yaml"
+        name = str(scenario)
+        found = [
+            _scenario_file(environment, name)
+            for environment, names in scenario_catalog().items()
+            if name in names
+        ] or sorted(BENCHMARK_DIR.glob(f"*/{name}.yaml"))
+        candidate = found[0] if len(found) == 1 else BENCHMARK_DIR / f"{name}.yaml"
     elif not candidate.is_absolute():
         candidate = ROOT_DIR / candidate
     candidate = candidate.resolve()
@@ -1302,12 +1280,10 @@ def _build_parser() -> argparse.ArgumentParser:
         nargs="+",
         default=None,
         help=(
-            "Scenario shortcuts (env1, C_env1, COR_env1, H_env1, NH_env1, NO_env1, NO_C_env1, NO_COR_env1, "
-            "NO_H_env1, NO_NH_env1, "
-            "H_R6/8/10/14_env0, NH_R6/8/10/14_env0, NO_H_R6/8/10/14_env0, "
-            "NO_NH_R6/8/10/14_env0, H_env2..H_env5, NH_env2..NH_env5, H_G_env4, NH_G_env4, "
-            "NO_env2, NO_NH_env2, env6; variants with lidar noise: "
-            "H_env5_low/_medium/_high, NH_env5_low/_medium/_high) or YAML paths."
+            "Scenarios to run, without filtering by the type of the method: names of "
+            "conf/scenarios.yaml, names of the other YAMLs of environments/benchmark/ "
+            "(e.g. SO_env2), or YAML paths. Default: the ones of conf/scenarios.yaml for the "
+            "type of the method."
         ),
     )
     parser.add_argument(
@@ -1414,23 +1390,23 @@ def _build_parser() -> argparse.ArgumentParser:
             "or until the maximum number of steps."
         ),
     )
+    environments = sorted(scenario_catalog())
     scenario_group.add_argument(
         "--environment",
         "--cenario",
         dest="environments",
         type=int,
         nargs="+",
-        choices=range(0, 7),
+        choices=environments,
         metavar="N",
         default=None,
         help=(
-            "Run only the scenarios of environment N (0-6), choosing the right variants for "
-            "the type of the method (holonomic/differential), including _low/_medium/_high. "
-            "In environment 1: H_env1 (holonomic) or NH_env1 (differential/DRL), plus C_env1, "
-            "env1, and COR_env1, each one with and without objects (NO_). Environment 6 is "
-            "env6 (warehouse, mixed kinematics) for every method. The default run "
-            "(without --environment/--scenarios, also with --many-methods) already includes "
-            "all of them. Cannot be used with --scenarios. --cenario is the former name."
+            f"Run only the scenarios of environment N ({', '.join(map(str, environments))}) "
+            "of conf/scenarios.yaml that suit the type of the method: the ones whose robots "
+            "have its kinematics (H_ holonomic, NH_ differential/DRL) and the ones that mix "
+            "kinematics, which every method runs. The default run (without "
+            "--environment/--scenarios, also with --many-methods) already includes all of "
+            "them. Cannot be used with --scenarios. --cenario is the former name."
         ),
     )
     parser.add_argument(

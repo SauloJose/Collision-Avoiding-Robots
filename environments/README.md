@@ -6,7 +6,7 @@ test scenarios, used by the test projects of `projects/`:
 ```text
 environments/
 ├── benchmark/
-│   ├── cenario0/ ... cenario6/   # scenarios of HeDCA-Bench, run by src/bench/benchmark.py
+│   ├── cenario0/ ... cenario6/   # scenarios of HeDCA-Bench; the ones that run: conf/scenarios.yaml
 │   ├── worlds/                   # worlds shared by HPSTN and projects/basic_proj
 │   ├── images.py                 # renders every scenario to results/cenarios/
 │   └── test.py                   # previews one YAML and saves a screenshot
@@ -22,8 +22,9 @@ is in the [root README](../README.md#what-hedca-bench-isolates).
 
 ### Naming
 
-`[NO_][H_|NH_|C_|COR_]env<N>[_low|_medium|_high]`, or `[NO_]{H,NH}_R<n>_env0` in
-scenario 0. The file name without the extension is the name used by the benchmark.
+`[NO_][H_|NH_|C_|COR_]env<N>[_low|_medium|_high]`, `[NO_]{H,NH}_R<n>_env0` in
+scenario 0, or `<LAYOUT>_env6_medium` for the warehouse layouts of scenario 6. The file name
+without the extension is the name used by the benchmark.
 
 | Part | Meaning |
 |---|---|
@@ -33,7 +34,8 @@ scenario 0. The file name without the extension is the name used by the benchmar
 | no prefix | Original version of the scenario |
 | `NO_` | Same robots without the obstacles; in scenario 2, only without the moving ones |
 | `R<n>` | Number of robots (scenario 0) |
-| `_low`, `_medium`, `_high` | Noise level (scenario 5) |
+| `AISLE_`, `DOCK_`, `PICK_`, `BLOCK_` | Warehouse layout (scenario 6): narrow aisles, cross-docking, pick stations, pallet field |
+| `_low`, `_medium`, `_high` | Noise level (scenario 5; the warehouse layouts of scenario 6 are all `_medium`) |
 
 ### Contents
 
@@ -47,16 +49,18 @@ scenario 0. The file name without the extension is the name used by the benchmar
 | 4 | 12 × 12 | 10 circles (0.2 m), with LiDAR | Narrow passage of HPSTN, with the dimensions of its authors: two groups swap sides through a 2 m door, in an arena of 10 m. `H_G_env4` and `NH_G_env4`: the same, with 5 circles and 5 rectangles (0.65 × 0.4 m) of the same kinematics |
 | 5 | 12 × 12 | 10 circles (0.2 m) | Antipodal circle with the same 13 obstacles, clean and with three noise levels |
 | 6 | 20 × 20 | 8, mixed kinematics and geometries | Warehouse: six shelves, four boxes, and five moving obstacles, each placed at random in its own free region. Two avoid the robots (left and right columns); three ignore them (`target_roles: obstacle`: top aisle, center, and bottom aisle) |
+| 6 (`_medium` layouts) | 20 × 20 | The same 8, with a noisy LiDAR | Four more warehouses, with medium noise and 8 to 10 moving obstacles (see below) |
 
 The 13 obstacles are nine circles and four squares. Scenarios 2 to 5 have an `H_` and an
-`NH_` version of each layout. Two YAMLs are outside the default lists of the benchmark:
-`SO_env2` (crossroads without any obstacle, differential) and `NH_S_env3` (two groups of
-five differential robots swap sides as in scenario 4, without walls).
+`NH_` version of each layout. The ones a run executes are listed in
+[`conf/scenarios.yaml`](../conf/scenarios.yaml). Two YAMLs are outside it, and run only with
+`--scenarios`: `SO_env2` (crossroads without any obstacle, differential) and `NH_S_env3` (two
+groups of five differential robots swap sides as in scenario 4, without walls).
 
 Limits: omnidirectional robots use `vel_min: [-1.5, -1.5]` and `vel_max: [1.5, 1.5]`
 (forward, lateral); differential robots use `vel_min: [0, -1.5]` and
-`vel_max: [1.5, 1.5]` (linear, angular), so they cannot reverse. The goals of scenario 6
-are a permutation of its starts.
+`vel_max: [1.5, 1.5]` (linear, angular), so they cannot reverse. The goals of `env6`,
+`AISLE_env6_medium`, and `PICK_env6_medium` are a permutation of their starts.
 
 ### Scenario 1: heterogeneity
 
@@ -73,7 +77,7 @@ has a `NO_` version without obstacles.
 
 Circles have a radius of 0.2 m and rectangles are 0.65 × 0.4 m. In every scenario, green robots are
 omnidirectional and blue ones are differential (a test enforces it). `C_env1`, `env1`, `COR_env1`, their
-`NO_` versions, and `env6` mix kinematics: the benchmark runs **every** method on them
+`NO_` versions, and the five YAMLs of scenario 6 mix kinematics: the benchmark runs **every** method on them
 through the [onboard converter](../src/bench/README.md#mixed-kinematics-scenario-1).
 
 The starts are the ones of the YAML only with `--start-jitter 0`: by default, the benchmark
@@ -87,6 +91,35 @@ The `_low`, `_medium`, and `_high` YAMLs add a `lidar2d` sensor with noise
 communication noise of the benchmark: see
 [Error Modeling](../src/bench/README.md#error-modeling-sensors-and-communication).
 
+### Scenario 6: warehouse layouts
+
+Besides `env6`, scenario 6 has four warehouse layouts. They change the layout and the amount of
+moving traffic, and keep the rest:
+
+- The team of `env6`: r0 to r7 have its kinematics and shapes, in the same order (four omni and
+  four diff; four circles and four rectangles).
+- Medium noise, always (`_medium`): the `lidar2d` of `NH_env5_medium` on every robot, and the
+  medium communication noise of the benchmark. There are no `_low` or `_high` versions.
+- The moving obstacles of `env6` (circles of 0.15 m at up to 0.2 m/s, `rvo` with `loop`), each
+  drawn inside its own free region. The regions do not overlap, do not touch the static
+  obstacles, and keep away from the starts and goals; each one crosses the path of at least
+  one robot.
+- **The straight line from each start to its goal is free** (at least 0.52 m between the
+  robot and the static obstacles along it). In `env6`, six of the eight lines cross a shelf;
+  the methods do not plan a global path, so there part of the failures measures the layout and
+  not the avoidance (see [Sequences of goals](../docs/waypoints.md#scenario-6-with-waypoints)).
+  The starts face the goal.
+
+| Scenario | Layout | Robots | Moving obstacles | Question |
+|---|---|---|---|---|
+| `AISLE_env6_medium` | Ten racks (6.0 × 1.2 m) leave four aisles of 2.4 m along x, crossed by a main aisle of 3.0 m | Three pairs swap ends head-on in three aisles; one pair swaps ends along the main aisle, across them. In each pair, the two robots differ in kinematics and geometry | 8: six people in the aisles of the robots ignore them; two AGVs in the main aisle avoid them | Head-on encounters in narrow aisles with people who do not give way |
+| `DOCK_env6_medium` | Cross-docking: five staging rows of pallets leave four lanes of 3.0 m between the inbound and the outbound docks, cut by two cross aisles of 2.4 m | One-way lanes in alternating directions, two robots abreast in each one: the robots never meet head-on | 10: six forklifts along the cross aisles, across the lanes, ignore the robots; four AGVs, one in the middle of each lane, avoid them | Crossing traffic that does not cooperate |
+| `PICK_env6_medium` | Goods-to-person: a conveyor line at y = 10, with two openings of 2.0 m, between the pick stations and the storage | At each opening, two pairs swap places: four robots, two in each direction | 8: four operators cross the flow below and above each opening and ignore the robots; four AGVs on two transfer aisles avoid them | A shared bottleneck in both directions |
+| `BLOCK_env6_medium` | Block stacking: a 5 × 5 grid of pallet stacks (1.6 m, pitch 3.6 m) leaves streets of 2.0 m and 16 crossings | Four robots cross along x and four along y, one per street, in alternating directions | 8: one per street, along a stretch with at least one crossing; four people ignore the robots, four AGVs avoid them | Many crossings among small static obstacles |
+
+Each layout gets seeds of its own (the `_medium` suffix is removed, as in scenario 5, but there is no
+clean version to pair with). The description of each layout is also at the top of its YAML.
+
 ### Previews
 
 ```powershell
@@ -97,6 +130,45 @@ python environments\benchmark\test.py --environment environments\benchmark\cenar
 The first command saves one PNG per YAML in `results/cenarios/cenario<N>/` without
 opening windows. The second opens the scenario and saves a screenshot in
 `output_dir/print_scenarios/`.
+
+### Add a scenario
+
+1. Save its YAML in `benchmark/cenario<N>/`. The file name, without `.yaml`, is the name of the
+   scenario in the results. To isolate one factor, copy a scenario that exists and change only
+   that factor: `H_G_env4` is `H_env4` with another `shape` in the odd robots, and nothing else.
+2. Add the name under `N:` in [`conf/scenarios.yaml`](../conf/scenarios.yaml), at the position
+   where it should run. A new environment is a new folder `cenario<N>/` and a new key `N:`, which
+   `--environment N` then accepts.
+3. Run `python -m unittest src.bench.test_benchmark`. It checks the robots of every YAML of
+   `cenario*/` (names, colors, limits, overlaps, and the form of a
+   [sequence of goals](#sequences-of-goals-waypoints)) and that some method runs each scenario
+   of the list.
+
+No code changes. The kinematics of the robots choose the methods: only omnidirectional robots,
+the holonomic methods; only differential ones, the non-holonomic and DRL methods; both, every
+method, through the onboard converter. The seeds come from the name, so the results do not
+depend on the order of the list. `_low`, `_medium`, and `_high` use the seeds of the scenario
+without the suffix, and `_G_env` the ones of `_env` (`H_G_env4` those of `H_env4`), so each
+variant is paired with its base; any other name gets seeds of its own. The `_low`, `_medium`, and
+`_high` suffixes also set the communication noise.
+
+To leave a scenario out of the default run, comment out its line: `--scenarios <name>` still
+runs it.
+
+### Sequences of goals (waypoints)
+
+A robot can go through several goals in order: write them as a list of goals **inside another
+list** (three levels), because IR-Sim reads `goal` as one goal per object of the entry:
+
+```yaml
+    goal: [[[2.0, 1.25, 0.0], [18.0, 1.25, 0.0], [18.0, 2.0, 0.0]]]   # three goals; the last one ends
+```
+
+With two levels (`[[...], [...]]`), IR-Sim keeps only the first goal, without a warning; the
+test of step 3 refuses that form. The robot moves on to the next goal within `--goal-tolerance`
+of the current one, and the episode ends when every robot reaches its last goal. A scenario with
+waypoints is a new scenario, with a name of its own. How it works and what it changes:
+[`docs/waypoints.md`](../docs/waypoints.md). No scenario of the benchmark uses waypoints yet.
 
 ## Shared worlds
 

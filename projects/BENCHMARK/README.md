@@ -27,13 +27,13 @@ Registered methods: `orca`, `rvo`, `vo`, `avocado` (holonomic), `sorca`, `nhorca
 `python -m src.bench.check_methods` lists them with their configuration and tests each one.
 
 ```powershell
-# One method on the 26 default scenarios of its type
+# One method on the 30 default scenarios of its type
 python -m src.bench.benchmark --method avocado --episodes 30
 
 # Several methods in sequence, only on environment 1
 python -m src.bench.benchmark --many-methods orca nhorca dwa --environment 1
 
-# Only the warehouse (env6), 50 episodes per method
+# Only the warehouses (env6 and its four _medium layouts), 50 episodes per method
 python -m src.bench.benchmark --many-methods orca avocado sorca nhorca ddavocado dwa heterca hpstn hybridrl --environment 6 --episodes 50
 
 # Specific scenarios (names or YAML paths)
@@ -42,14 +42,17 @@ python -m src.bench.benchmark --method dwa --scenarios NH_R14_env0 C_env1
 
 | Option | Scenarios executed |
 |---|---|
-| (none) | The 26 default scenarios of the method's type |
-| `--environment N [N ...]` | Only environment `N` (0 to 6), already filtered for the method's type |
+| (none) | The scenarios of [`conf/scenarios.yaml`](../../conf/scenarios.yaml) for the method's type (30 today) |
+| `--environment N [N ...]` | Only the ones listed under `N` in that file (0 to 6), already filtered for the method's type |
 | `--scenarios name ...` | Exactly the listed names or YAML paths, without filtering |
+
+To add a scenario, or to leave one out of the default run, edit `conf/scenarios.yaml`
+([how](../../environments/README.md#add-a-scenario)); the code does not change.
 
 `--environment` (formerly `--cenario`, still accepted) and `--scenarios` are mutually exclusive.
 In environment 1, the selection
 includes the mixed-kinematics scenarios (`env1`, `C_env1`, `COR_env1`, and their `NO_`
-versions); they and `env6`, the only scenario of environment 6, are run by every method through the
+versions); they and the five warehouses of environment 6 are run by every method through the
 [onboard converter](../../src/bench/README.md#mixed-kinematics-scenario-1), with no
 extra option.
 
@@ -68,7 +71,7 @@ reads that file, so a value changed there changes the default. Every option is a
 | `--steptime` | `step_time` of the YAML (`100 ms`, 10 Hz, in every benchmark scenario) | Simulation step time (ms) for every scenario of the run, e.g. `--steptime 50` for 20 Hz (see [Changing the step time](#changing-the-step-time)) |
 | `--seed` | `0` | Base seed |
 | `--start-jitter` | `0.05` | Maximum displacement (m) of each start, drawn from the episode seed and equal for every method (see [Reproducibility](../../src/bench/README.md#reproducibility)); `0` disables it |
-| `--goal-tolerance` | `0.2` | Distance (m) at which a robot has arrived |
+| `--goal-tolerance` | `0.2` | Distance (m) at which a robot has arrived; with [waypoints](../../docs/waypoints.md), also the distance at which it moves on to its next goal |
 | `--velocity-epsilon`, `--deadlock-time` | `0.01`, `2.0` | Speed (m/s) and duration (s) that define a freeze (a stop, not a deadlock: see [Metrics](../../src/bench/README.md#metrics)) |
 | `--contact-tolerance` | `1e-8` | Distance (m) between two bodies at or below which they collide |
 | `--acceleration-limits A B` | off | Acceleration limits checked by the kinematic violation metric |

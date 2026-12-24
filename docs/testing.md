@@ -32,7 +32,7 @@ are. The times were measured on a laptop, on the CPU.
 ## 1. Unit Tests
 
 ```powershell
-# Everything: 190 tests (about 1 min)
+# Everything: 195 tests (about 1 min)
 python -m unittest src.test_methods src.test_onboard_converter src.bench.test_benchmark src.nn.test_observations src.nn.rlrvo.test_rl_rvo_obs src.nn.rlrvo.test_rl_rvo_runner
 ```
 
@@ -42,7 +42,7 @@ Name the modules: `python -m unittest discover` finds no test, because `src/` ha
 | Module | Tests | What it checks | Time |
 |---|---|---|---|
 | `src.test_methods` | 77 | Each geometric planner against its article: reproduced figures and tables, the authors' values, and the equations. One class per method (below). | 30 s |
-| `src.bench.test_benchmark` | 63 | The registration of the methods by YAML, the adapter between IR-Sim and the planners, the scenarios, the runner and its output files, the configuration files, the remaining time, and the metrics. | 31 s |
+| `src.bench.test_benchmark` | 68 | The registration of the methods by YAML, the adapter between IR-Sim and the planners, the scenarios and the list of `conf/scenarios.yaml`, the sequences of goals ([waypoints](waypoints.md)), the runner and its output files, the configuration files, the remaining time, and the metrics. | 32 s |
 | `src.test_onboard_converter` | 9 | Teams with mixed kinematics: the conversion of the commands, and every method in every mixed scenario. | 12 s |
 | `src.nn.test_observations` | 15 | The observations and sub-policies of Hybrid-RL, and the observations of HPSTN. | 12 s |
 | `src.nn.rlrvo.test_rl_rvo_obs`, `src.nn.rlrvo.test_rl_rvo_runner` | 26 | The observation, the actions, and the checkpoints of RL-RVO. | 4 s |
@@ -81,6 +81,8 @@ the benchmark was broken, not that the code has a bug:
 | `test_only_orca_and_the_avocado_methods_use_calibrated_values` | another method gets a `calibrated` table | The same: every calibration is listed and justified in `conf/README.md`. |
 | `test_benchmark_code_does_not_name_the_methods` | `src/bench/benchmark.py`, `controllers.py`, or `methods.py` names a method | Put what is specific to a method in its YAML ([`conf/methods/README.md`](../conf/methods/README.md)). |
 | `test_default_file_has_every_option` | [`projects/BENCHMARK/configs/default.yaml`](../projects/BENCHMARK/configs/default.yaml) lacks an option or has an unknown one | Keep every key. To use the built-in default, write `null` instead of deleting the key. |
+| `test_every_benchmark_yaml_is_consistent`, with "write a sequence of goals as [[[x, y, theta], ...]]" | a robot of a scenario has a `goal` with two levels, of which IR-Sim keeps only the first goal | Write the sequence with three levels ([waypoints](waypoints.md#the-yaml-needs-three-levels)). |
+| `test_a_sequence_of_goals_needs_three_levels_in_the_yaml`, `test_the_episode_ends_only_at_the_last_goal` | a new version of IR-Sim changed how it reads or keeps the goals (`robot._goal`, read only in `src/scene.py`) | Adapt `final_goal`, `goals_left`, and `advance_goals` in `src/scene.py`, and the YAML form in [`waypoints.md`](waypoints.md). |
 
 ## 2. Checking the Registered Methods
 
@@ -129,8 +131,8 @@ python -m src.bench.benchmark --config D:/tests/dwa_smoke.yaml
 python -m src.bench.benchmark --config D:/tests/dwa_smoke.yaml --episodes 3 --render
 ```
 
-`python -m src.bench.benchmark --help` lists the names of the scenarios, and `environment: [N]`
-takes the scenarios of environment `N`. The keys of the file are described in
+[`conf/scenarios.yaml`](../conf/scenarios.yaml) lists the names of the scenarios, and
+`environment: [N]` takes the ones listed under `N`. The keys of the file are described in
 [Configuration files](../projects/BENCHMARK/README.md#configuration-files).
 
 ### Trying Another Value of a Parameter

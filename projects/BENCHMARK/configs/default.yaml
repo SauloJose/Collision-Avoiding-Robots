@@ -1,11 +1,11 @@
 # Benchmark run. Read when --config is not given; --config <name or path> reads another file.
 # Keys: the CLI options without "--". The CLI replaces them. null or a missing key: built-in default.
-# Method parameters are in conf/methods/<name>.yaml.
+# Method parameters are in conf/methods/<name>.yaml; the scenarios of a run, in conf/scenarios.yaml.
 
 # Methods and scenarios
 method: null                  # null: hpstn
 many_methods: null            # e.g. [orca, nhorca, dwa]; not with method
-environment: null             # 0-6, e.g. [0, 1]; null: the 26 default scenarios
+environment: null             # e.g. [0, 1]; null: every environment of conf/scenarios.yaml
 scenarios: null               # names or YAML paths; not with environment
 
 # Episodes

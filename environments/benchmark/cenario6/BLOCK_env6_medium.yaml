@@ -1,0 +1,395 @@
+# BLOCK_env6_medium: block-stacked pallet field, with 'medium' noise.
+# A 5 x 5 grid of pallet stacks (1.6 x 1.6 m, pitch 3.6 m) leaves streets of 2.0 m along
+# x and y (x, y = 4.6, 8.2, 11.8, and 15.4) and 16 crossings. Four robots cross the field
+# along x and four along y, one per street, in alternating directions, so the conflicts
+# happen at the crossings. Every robot has a straight line to its goal along its street.
+#
+# Same team as env6 (r0 to r7: kinematics and shape in the same order), each robot with a
+# 2D LiDAR (180 beams, 5 m, 180 degrees) with 'medium' noise: std = 0.05 m, angle_std = 0.02 rad.
+
+world:
+  width: 20
+  height: 20
+  offset: [0, 0]
+  step_time: 0.1
+  control_mode: manual
+
+robot:
+  - kinematics: {name: omni}
+    name: r0
+    shape: {name: circle, radius: 0.2}
+    state: [1.0, 4.6, 0.0000]
+    goal: [19.0, 4.6, 0.0]
+    vel_max: [1.5, 1.5]
+    vel_min: [-1.5, -1.5]
+    color: 'g'
+    sensors:
+      - name: lidar2d
+        range_min: 0.0
+        range_max: 5.0
+        angle_range: 3.141592653589793
+        number: 180
+        noise: true
+        std: 0.05
+        angle_std: 0.02
+        alpha: 0.15
+    plot: {show_goal: true, show_arrow: true, show_text: true, show_goal_text: true, goal_color: 'y'}
+
+  - kinematics: {name: omni}
+    name: r1
+    shape: {name: rectangle, length: 0.65, width: 0.4}
+    state: [4.6, 19.0, -1.5708]
+    goal: [4.6, 1.0, 0.0]
+    vel_max: [1.5, 1.5]
+    vel_min: [-1.5, -1.5]
+    color: 'g'
+    sensors:
+      - name: lidar2d
+        range_min: 0.0
+        range_max: 5.0
+        angle_range: 3.141592653589793
+        number: 180
+        noise: true
+        std: 0.05
+        angle_std: 0.02
+        alpha: 0.15
+    plot: {show_goal: true, show_arrow: true, show_text: true, show_goal_text: true, goal_color: 'y'}
+
+  - kinematics: {name: diff}
+    name: r2
+    shape: {name: circle, radius: 0.2}
+    state: [8.2, 1.0, 1.5708]
+    goal: [8.2, 19.0, 0.0]
+    vel_max: [1.5, 1.5]
+    vel_min: [0, -1.5]
+    color: 'b'
+    sensors:
+      - name: lidar2d
+        range_min: 0.0
+        range_max: 5.0
+        angle_range: 3.141592653589793
+        number: 180
+        noise: true
+        std: 0.05
+        angle_std: 0.02
+        alpha: 0.15
+    plot: {show_goal: true, show_arrow: true, show_text: true, show_goal_text: true, goal_color: 'y'}
+
+  - kinematics: {name: diff}
+    name: r3
+    shape: {name: rectangle, length: 0.65, width: 0.4}
+    state: [19.0, 8.2, 3.1416]
+    goal: [1.0, 8.2, 0.0]
+    vel_max: [1.5, 1.5]
+    vel_min: [0, -1.5]
+    color: 'b'
+    sensors:
+      - name: lidar2d
+        range_min: 0.0
+        range_max: 5.0
+        angle_range: 3.141592653589793
+        number: 180
+        noise: true
+        std: 0.05
+        angle_std: 0.02
+        alpha: 0.15
+    plot: {show_goal: true, show_arrow: true, show_text: true, show_goal_text: true, goal_color: 'y'}
+
+  - kinematics: {name: diff}
+    name: r4
+    shape: {name: rectangle, length: 0.65, width: 0.4}
+    state: [19.0, 15.4, 3.1416]
+    goal: [1.0, 15.4, 0.0]
+    vel_max: [1.5, 1.5]
+    vel_min: [0, -1.5]
+    color: 'b'
+    sensors:
+      - name: lidar2d
+        range_min: 0.0
+        range_max: 5.0
+        angle_range: 3.141592653589793
+        number: 180
+        noise: true
+        std: 0.05
+        angle_std: 0.02
+        alpha: 0.15
+    plot: {show_goal: true, show_arrow: true, show_text: true, show_goal_text: true, goal_color: 'y'}
+
+  - kinematics: {name: diff}
+    name: r5
+    shape: {name: circle, radius: 0.2}
+    state: [15.4, 1.0, 1.5708]
+    goal: [15.4, 19.0, 0.0]
+    vel_max: [1.5, 1.5]
+    vel_min: [0, -1.5]
+    color: 'b'
+    sensors:
+      - name: lidar2d
+        range_min: 0.0
+        range_max: 5.0
+        angle_range: 3.141592653589793
+        number: 180
+        noise: true
+        std: 0.05
+        angle_std: 0.02
+        alpha: 0.15
+    plot: {show_goal: true, show_arrow: true, show_text: true, show_goal_text: true, goal_color: 'y'}
+
+  - kinematics: {name: omni}
+    name: r6
+    shape: {name: circle, radius: 0.2}
+    state: [1.0, 11.8, 0.0000]
+    goal: [19.0, 11.8, 0.0]
+    vel_max: [1.5, 1.5]
+    vel_min: [-1.5, -1.5]
+    color: 'g'
+    sensors:
+      - name: lidar2d
+        range_min: 0.0
+        range_max: 5.0
+        angle_range: 3.141592653589793
+        number: 180
+        noise: true
+        std: 0.05
+        angle_std: 0.02
+        alpha: 0.15
+    plot: {show_goal: true, show_arrow: true, show_text: true, show_goal_text: true, goal_color: 'y'}
+
+  - kinematics: {name: omni}
+    name: r7
+    shape: {name: rectangle, length: 0.65, width: 0.4}
+    state: [11.8, 19.0, -1.5708]
+    goal: [11.8, 1.0, 0.0]
+    vel_max: [1.5, 1.5]
+    vel_min: [-1.5, -1.5]
+    color: 'g'
+    sensors:
+      - name: lidar2d
+        range_min: 0.0
+        range_max: 5.0
+        angle_range: 3.141592653589793
+        number: 180
+        noise: true
+        std: 0.05
+        angle_std: 0.02
+        alpha: 0.15
+    plot: {show_goal: true, show_arrow: true, show_text: true, show_goal_text: true, goal_color: 'y'}
+
+obstacle:
+  # Pallet stacks: rows and columns at 2.8, 6.4, 10.0, 13.6, 17.2.
+  - kinematics: {name: static}
+    shape: {name: rectangle, length: 1.6, width: 1.6}
+    state: [2.8, 2.8, 0.0]
+    color: 'k'
+  - kinematics: {name: static}
+    shape: {name: rectangle, length: 1.6, width: 1.6}
+    state: [6.4, 2.8, 0.0]
+    color: 'k'
+  - kinematics: {name: static}
+    shape: {name: rectangle, length: 1.6, width: 1.6}
+    state: [10.0, 2.8, 0.0]
+    color: 'k'
+  - kinematics: {name: static}
+    shape: {name: rectangle, length: 1.6, width: 1.6}
+    state: [13.6, 2.8, 0.0]
+    color: 'k'
+  - kinematics: {name: static}
+    shape: {name: rectangle, length: 1.6, width: 1.6}
+    state: [17.2, 2.8, 0.0]
+    color: 'k'
+  - kinematics: {name: static}
+    shape: {name: rectangle, length: 1.6, width: 1.6}
+    state: [2.8, 6.4, 0.0]
+    color: 'k'
+  - kinematics: {name: static}
+    shape: {name: rectangle, length: 1.6, width: 1.6}
+    state: [6.4, 6.4, 0.0]
+    color: 'k'
+  - kinematics: {name: static}
+    shape: {name: rectangle, length: 1.6, width: 1.6}
+    state: [10.0, 6.4, 0.0]
+    color: 'k'
+  - kinematics: {name: static}
+    shape: {name: rectangle, length: 1.6, width: 1.6}
+    state: [13.6, 6.4, 0.0]
+    color: 'k'
+  - kinematics: {name: static}
+    shape: {name: rectangle, length: 1.6, width: 1.6}
+    state: [17.2, 6.4, 0.0]
+    color: 'k'
+  - kinematics: {name: static}
+    shape: {name: rectangle, length: 1.6, width: 1.6}
+    state: [2.8, 10.0, 0.0]
+    color: 'k'
+  - kinematics: {name: static}
+    shape: {name: rectangle, length: 1.6, width: 1.6}
+    state: [6.4, 10.0, 0.0]
+    color: 'k'
+  - kinematics: {name: static}
+    shape: {name: rectangle, length: 1.6, width: 1.6}
+    state: [10.0, 10.0, 0.0]
+    color: 'k'
+  - kinematics: {name: static}
+    shape: {name: rectangle, length: 1.6, width: 1.6}
+    state: [13.6, 10.0, 0.0]
+    color: 'k'
+  - kinematics: {name: static}
+    shape: {name: rectangle, length: 1.6, width: 1.6}
+    state: [17.2, 10.0, 0.0]
+    color: 'k'
+  - kinematics: {name: static}
+    shape: {name: rectangle, length: 1.6, width: 1.6}
+    state: [2.8, 13.6, 0.0]
+    color: 'k'
+  - kinematics: {name: static}
+    shape: {name: rectangle, length: 1.6, width: 1.6}
+    state: [6.4, 13.6, 0.0]
+    color: 'k'
+  - kinematics: {name: static}
+    shape: {name: rectangle, length: 1.6, width: 1.6}
+    state: [10.0, 13.6, 0.0]
+    color: 'k'
+  - kinematics: {name: static}
+    shape: {name: rectangle, length: 1.6, width: 1.6}
+    state: [13.6, 13.6, 0.0]
+    color: 'k'
+  - kinematics: {name: static}
+    shape: {name: rectangle, length: 1.6, width: 1.6}
+    state: [17.2, 13.6, 0.0]
+    color: 'k'
+  - kinematics: {name: static}
+    shape: {name: rectangle, length: 1.6, width: 1.6}
+    state: [2.8, 17.2, 0.0]
+    color: 'k'
+  - kinematics: {name: static}
+    shape: {name: rectangle, length: 1.6, width: 1.6}
+    state: [6.4, 17.2, 0.0]
+    color: 'k'
+  - kinematics: {name: static}
+    shape: {name: rectangle, length: 1.6, width: 1.6}
+    state: [10.0, 17.2, 0.0]
+    color: 'k'
+  - kinematics: {name: static}
+    shape: {name: rectangle, length: 1.6, width: 1.6}
+    state: [13.6, 17.2, 0.0]
+    color: 'k'
+  - kinematics: {name: static}
+    shape: {name: rectangle, length: 1.6, width: 1.6}
+    state: [17.2, 17.2, 0.0]
+    color: 'k'
+
+  # Eight moving obstacles, each drawn (start and goal) inside its own free region: one
+  # stretch of each street, across at least one crossing; no two stretches overlap. Four
+  # people ignore the robots (target_roles: obstacle); four AGVs avoid everything.
+
+  # 0: street x = 4.6, upper stretch, ignores the robots.
+  - number: 1
+    kinematics: {name: omni}
+    behavior: {name: rvo, loop: true, target_roles: obstacle}
+    distribution:
+      name: random
+      range_low: [4.1, 10.6, -3.1416]
+      range_high: [5.1, 17.4, 3.1416]
+    vel_max: [0.2, 0.2]
+    vel_min: [-0.2, -0.2]
+    shape:
+      - {name: circle, radius: 0.15}
+    color: 'r'
+
+  # 1: street x = 8.2, lower stretch, avoids the robots.
+  - number: 1
+    kinematics: {name: omni}
+    behavior: {name: rvo, loop: true}
+    distribution:
+      name: random
+      range_low: [7.7, 2.6, -3.1416]
+      range_high: [8.7, 9.4, 3.1416]
+    vel_max: [0.2, 0.2]
+    vel_min: [-0.2, -0.2]
+    shape:
+      - {name: circle, radius: 0.15}
+    color: 'r'
+
+  # 2: street x = 11.8, upper stretch, ignores the robots.
+  - number: 1
+    kinematics: {name: omni}
+    behavior: {name: rvo, loop: true, target_roles: obstacle}
+    distribution:
+      name: random
+      range_low: [11.3, 10.6, -3.1416]
+      range_high: [12.3, 17.4, 3.1416]
+    vel_max: [0.2, 0.2]
+    vel_min: [-0.2, -0.2]
+    shape:
+      - {name: circle, radius: 0.15}
+    color: 'r'
+
+  # 3: street x = 15.4, lower stretch, avoids the robots.
+  - number: 1
+    kinematics: {name: omni}
+    behavior: {name: rvo, loop: true}
+    distribution:
+      name: random
+      range_low: [14.9, 2.6, -3.1416]
+      range_high: [15.9, 9.4, 3.1416]
+    vel_max: [0.2, 0.2]
+    vel_min: [-0.2, -0.2]
+    shape:
+      - {name: circle, radius: 0.15}
+    color: 'r'
+
+  # 4: street y = 4.6, middle stretch, ignores the robots.
+  - number: 1
+    kinematics: {name: omni}
+    behavior: {name: rvo, loop: true, target_roles: obstacle}
+    distribution:
+      name: random
+      range_low: [9.2, 4.1, -3.1416]
+      range_high: [14.4, 5.1, 3.1416]
+    vel_max: [0.2, 0.2]
+    vel_min: [-0.2, -0.2]
+    shape:
+      - {name: circle, radius: 0.15}
+    color: 'r'
+
+  # 5: street y = 8.2, left stretch, avoids the robots.
+  - number: 1
+    kinematics: {name: omni}
+    behavior: {name: rvo, loop: true}
+    distribution:
+      name: random
+      range_low: [2.6, 7.7, -3.1416]
+      range_high: [7.2, 8.7, 3.1416]
+    vel_max: [0.2, 0.2]
+    vel_min: [-0.2, -0.2]
+    shape:
+      - {name: circle, radius: 0.15}
+    color: 'r'
+
+  # 6: street y = 11.8, right stretch, ignores the robots.
+  - number: 1
+    kinematics: {name: omni}
+    behavior: {name: rvo, loop: true, target_roles: obstacle}
+    distribution:
+      name: random
+      range_low: [12.8, 11.3, -3.1416]
+      range_high: [17.4, 12.3, 3.1416]
+    vel_max: [0.2, 0.2]
+    vel_min: [-0.2, -0.2]
+    shape:
+      - {name: circle, radius: 0.15}
+    color: 'r'
+
+  # 7: street y = 15.4, middle stretch, avoids the robots.
+  - number: 1
+    kinematics: {name: omni}
+    behavior: {name: rvo, loop: true}
+    distribution:
+      name: random
+      range_low: [5.6, 14.9, -3.1416]
+      range_high: [10.8, 15.9, 3.1416]
+    vel_max: [0.2, 0.2]
+    vel_min: [-0.2, -0.2]
+    shape:
+      - {name: circle, radius: 0.15}
+    color: 'r'

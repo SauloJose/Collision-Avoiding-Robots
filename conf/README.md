@@ -25,8 +25,7 @@ The last column of the tables tells where the benchmark value comes from:
   [Heter-CA](#heter-ca)
 - Learned policies: [RL-RVO](#rl-rvo), [HPSTN](#hpstn), [Hybrid-RL](#hybrid-rl)
 - [Scale of the Horizons](#scale-of-the-horizons)
-- [Measured Effect of the Choices](#measured-effect-of-the-choices)
-- [Expected Failures](#expected-failures)
+- [Known Limitations of the Methods](#known-limitations-of-the-methods)
 - [How to Change a Value](#how-to-change-a-value)
 
 ## Common Settings
@@ -126,7 +125,7 @@ neighbor distance follow the [scale](#scale-of-the-horizons) of the robots.
 | `neighbor_dist` (sensing range) | 2.5 m (paper and code) | 2.5 m | same |
 | `max_neighbors` | 15 (code) | 14 | calibrated |
 | `time_horizon` | 2.5 s (code) | 1 s | calibrated |
-| `time_horizon_obst` | 2.5 s (code) | 1.5 s ([why](#horizon-of-the-static-obstacles)) | calibrated |
+| `time_horizon_obst` | 2.5 s (code) | 1.5 s | calibrated |
 | `base_bias` (angular bias) | none | 0.15 rad | calibrated |
 | `noise_scale` (angular noise) | none | 0.02 rad, uniform, seeded by the episode | calibrated |
 | `max_noise` (velocity noise) | 5e-4 (default of `actors.py`), 1e-4 (`experiments.py`) | 5e-4 | same |
@@ -205,7 +204,7 @@ deviation to `error_max` and makes room for it:
 | `neighbor_dist` | not given (AVOCADO: 2.5 m) | 2.5 m | same (AVOCADO) |
 | `max_neighbors` | not given (AVOCADO: 15) | 14 | calibrated |
 | `time_horizon` | not given (AVOCADO: 2.5 s) | 1 s | calibrated |
-| `time_horizon_obst` | not given (AVOCADO: 2.5 s) | 1.5 s ([why](#horizon-of-the-static-obstacles)) | calibrated |
+| `time_horizon_obst` | not given (AVOCADO: 2.5 s) | 1.5 s | calibrated |
 | `base_bias` (angular bias) | none | 0.15 rad | calibrated |
 | `noise_scale` (angular noise) | none | 0.02 rad, uniform, seeded by the episode | calibrated |
 | `max_noise` | not given | 5e-4 | same (AVOCADO) |
@@ -219,8 +218,7 @@ deviation to `error_max` and makes room for it:
 DD-AVOCADO runs with the calibration of AVOCADO: the two share one table (`avocado.yaml`), so what
 differs between them is the treatment of the kinematics. `error_max`, `T_maneuver`, the opinion, and
 the sensing range are not calibrated, and the defaults of `PyDDAVOCADO` are still the authors'
-values. The calibration was made for AVOCADO, not redone for DD-AVOCADO; its effect is
-[measured below](#measured-effect-of-the-choices). In a comparison with S-ORCA and NH-ORCA, remember
+values. The calibration was made for AVOCADO, not redone for DD-AVOCADO. In a comparison with S-ORCA and NH-ORCA, remember
 that those two keep the values of ORCA's authors: part of the difference comes from the
 calibration.
 
@@ -481,7 +479,7 @@ The benchmark uses the complete algorithm, with the values of `conf/methods/hybr
 | Point | Article | Here | Why |
 |---|---|---|---|
 | Network | trained by the authors (disc of 0.12 m, 4 m of range, normalized inputs) | weights of a third party | The authors published none. The inputs follow the code the weights come from. |
-| Law of the PID | "provides an almost optimal solution to move the robot toward its target" | proportional, the one of an earlier version of this repository | The article gives neither law nor gains. Integral and derivative terms are not needed: the velocity command is followed without error. The gains do not decide the result ([measured](#measured-effect-of-the-choices)). |
+| Law of the PID | "provides an almost optimal solution to move the robot toward its target" | proportional, the one of an earlier version of this repository | The article gives neither law nor gains. Integral and derivative terms are not needed: the velocity command is followed without error. |
 | `r_safe` and `r_risk` | 0.1 and 0.8 | 0.8 and 0.1 | As printed, the network is never chosen: any reading above 0.1 goes to the PID and the rest is below 0.8. The text ("neither too small nor too large") and Figs. 7, 8, 11, and 12, where the network drives, require `r_risk < r_safe`. We take the two values as exchanged in the table. |
 | Distance to the obstacles in `r_safe` and `r_risk` | the reading of a scanner at the front of the robot | the reading minus the radius of the robot | The scanner here is at the center. The comparison with the distance to the goal has no correction: both are measured from the same point. |
 
@@ -526,296 +524,27 @@ than in the original experiments, which tends to make these methods more conserv
 distance matters less than the horizon here, because a team has at most 14 robots and each
 one considers the 10 nearest.
 
-## Measured Effect of the Choices
+## Known Limitations of the Methods
 
-The numbers of this section were measured with the 24 default scenarios of each method, 5 episodes
-per scenario (unless noted), and the [common settings](#common-settings). They are the mean
-individual success / the mean episode success, in %. With 5 episodes, differences of one or two
-points are within chance.
+They follow from how each method works, and the benchmark does not correct them with parameters.
 
-**Two sets of conditions.** On 2026-11-30 scenario 4 received the dimensions of its authors (before: an
-arena of 12 m, a door of 2.4 m, and robots of 0.3 m), and `time_horizon_obst` of AVOCADO and DD-AVOCADO
-went from 3 s to 1.5 s. The first table and the horizon of the static obstacles were measured after
-that. On the same day scenario 2 became a closed cross (corridors of 22 m by 5 m, two of the four moving obstacles ignoring the
-robots), and `H_G_env4` and `NH_G_env4` entered the list: the first table has both, and the horizon of the static obstacles does
-not. **All the other tables, here and in [Expected Failures](#expected-failures), are of 2026-11-29**:
-they compare choices under equal conditions, but are not comparable with the first table.
-
-With the default values (2026-11-30, 25 scenarios, 5 to 100 episodes per scenario):
-
-| VO | RVO | ORCA | AVOCADO | S-ORCA | NH-ORCA | DD-AVOCADO | DWA | Heter-CA | RL-RVO | HPSTN | Hybrid-RL |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| 92.4 / 76.4 | 81.1 / 66.4 | 97.0 / 89.6 | 97.8 / 93.4 | 90.9 / 74.6 | 93.0 / 80.8 | 91.7 / 81.2 | 9.9 / 0.0 | 49.4 / 4.8 | 83.9 / 44.8 | 91.1 / 77.6 | 90.3 / 65.3 |
-
-### Horizon of the Static Obstacles
-
-`time_horizon_obst` of AVOCADO and DD-AVOCADO, which share the table. The value was chosen with the base
-seed 1000 and confirmed with the base seed 0 (the one of the benchmark) and 10 episodes per scenario, in
-the 24 scenarios:
-
-| Value | AVOCADO, seed 1000 | AVOCADO, seed 0 | DD-AVOCADO, seed 1000 | DD-AVOCADO, seed 0 |
-|---|---|---|---|---|
-| 1 s | 97.3 / 90.0 | | 92.2 / 73.3 | |
-| 1.25 s | 98.7 / 95.8 | 98.0 / 93.3 | 93.9 / 83.3 | 93.1 / 84.6 |
-| **1.5 s (benchmark)** | **97.9 / 94.2** | **97.7 / 93.8** | **94.0 / 83.3** | **93.5 / 84.6** |
-| 1.75 s | 92.5 / 81.7 | | 94.5 / 81.7 | |
-| 2 s | 89.7 / 74.2 | 91.0 / 80.0 | 93.7 / 83.3 | 91.8 / 77.9 |
-| 2.5 s (authors of AVOCADO) | 91.4 / 84.2 | | 93.7 / 81.7 | |
-| 3 s (until 2026-11-29) | 93.6 / 80.0 | 93.6 / 81.7 | 93.9 / 87.5 | 93.3 / 89.6 |
-
-- AVOCADO is good from 1 to 1.5 s and loses from 1.75 s on, mostly in the noisy scenarios and in
-  `H_R14_env0`. DD-AVOCADO hardly changes its individual success, and loses episodes below 1.25 s.
-- Narrow passage of AVOCADO (`H_env4`, 30 episodes): 100 / 100 from 1 to 2.5 s, and 93.7 / 40.0 with 3 s.
-- Narrow passage of DD-AVOCADO (`NH_env4`): 65.0 / 0.0 with 1.25 s and 82.3 / 30.0 with 1.5 s (30
-  episodes), which decided between the two. With 100 episodes and the seeds of the benchmark: 77.7 / 11.0
-  with 1.5 s, 82.9 / 25.0 with 2 s, and 61.1 / 5.0 with 3 s. The episode success of this scenario varies a
-  lot between samples: the library draws noise without a seed.
-- The cost is paid by DD-AVOCADO: its episode success falls from 89.6 to 84.6, and in the three noisy
-  scenarios from 100 to 83 (seed 0). All the loss of those three is in `_low` (94 / 50), without collisions;
-  `_medium` and `_high` stay at 100 / 100. The individual success is the same within chance.
-
-### Choices of Each Method
-
-Calibration of ORCA and AVOCADO, adding one group at a time to the authors' values:
-
-| Values | ORCA | AVOCADO |
-|---|---|---|
-| Authors' values | 93.8 / 80.8 | 86.7 / 65.0 |
-| Angular bias and noise | 96.7 / 84.2 | 89.5 / 72.5 |
-| Neighborhood (ORCA: 3 m) | 82.8 / 58.3 | |
-| Angular and neighborhood | 92.1 / 76.7 | |
-| **Angular, neighborhood, and horizons (benchmark)** | **96.8 / 90.8** | **93.9 / 83.3** |
-| Benchmark, without the angular bias and noise | | 92.1 / 79.2 |
-| Benchmark, with a sensing range of 10 m | | 91.9 / 75.8 |
-| Authors' values, with plain ORCA responsibility (`const_alpha = 0.5`) | | 78.8 / 50.0 |
-
-A shorter neighbor distance only helps ORCA together with the shorter horizon. In AVOCADO the
-sensing range of the paper (2.5 m) gives a better result than 10 m. AVOCADO is not
-reproducible: a second run of the same configuration gave 93.7 / 81.7.
-
-DD-AVOCADO, with and without the calibration, and changing one thing at a time in the authors' values
-(the isolated changes were not repeated over the calibration):
-
-| Values | DD-AVOCADO | Collisions per episode |
-|---|---|---|
-| **Calibration of AVOCADO (benchmark)** | **92.5 / 89.2** | 0.00 |
-| Authors' values | 81.8 / 67.5 | 0.00 |
-| Authors' values, with plain ORCA responsibility (`const_alpha = 0.5`) | 82.0 / 70.0 | 0.00 |
-| Authors' values, with radius factor 1.0 instead of 1.1 | 84.1 / 71.7 | 0.01 |
-| Authors' values, with `error_max = 0.03` m (the value of Fig. 2) | 62.8 / 28.3 | 0.18 |
-
-Like AVOCADO, it is not reproducible: another run of the configuration of the benchmark gave
-93.4 / 90.8. In both runs there was no collision, and the scenarios with the lowest success were the
-same ones: `NO_env1`, `NO_NH_env1`, and `NH_env4`.
-
-Heter-CA, changing one thing at a time. It is deterministic:
-
-| Values | Heter-CA | Collisions per episode |
-|---|---|---|
-| **As written in the article (benchmark)** | **50.0 / 2.5** | 0.16 |
-| `rightmost` (text of section IV-C) | 51.6 / 4.2 | 0.19 |
-| Radius factor 1.0 instead of 1.1 | 51.8 / 7.5 | 0.37 |
-| `fov_depth = 3` m | 40.0 / 8.3 | 0.20 |
-| `ignore_robots` (the LiDAR discards the robots that communicate) | 74.4 / 35.0 | 0.53 |
-| `ignore_robots` and radius factor 1.0 | 74.1 / 37.5 | 0.87 |
-
-`ignore_robots` is the only open point of Heter-CA that changes the result much. The article
-supports both readings. In favor of the one used: Algorithm 3 uses every reading of the LiDAR, and
-the angle test of Algorithm 4 only makes sense if the LiDAR sees the robots. In favor of the other:
-O is defined as the "set of static obstacles", and in the group swap of Fig. 10(b) one robot of each
-pair goes straight while the other deviates within its field of view.
-
-Other choices:
-
-| Method | Choice | Result |
-|---|---|---|
-| ORCA, authors' values | radius factor 1.0 instead of 1.1 (a touch counts as a collision) | 73.3 / 43.3 instead of 93.8 / 80.8 |
-| DWA | default values | 9.9 / 0.0 |
-| DWA | no acceleration limit | 7.5 / 7.5 |
-| DWA | weights 0.2, 0.4, 0.4 | 7.7 / 0.0 |
-| DWA | weights 0.2, 0.4, 0.4 and no acceleration limit | 78.9 / 41.7 |
-| RL-RVO | default values (edges of the polygons, current velocity) | 86.9 / 43.3 |
-| RL-RVO | collision time for the last action, as in the authors' code | 73.9 / 28.3 |
-| RL-RVO | polygons as bounding circles | 80.2 / 47.5 |
-
-Hybrid-RL, changing the sub-policies. The last columns are the share of the decisions, before the
-arrival, taken by the PID and by the safe policy:
-
-| Values | Hybrid-RL | Collisions per episode | PID | Safe policy |
-|---|---|---|---|---|
-| **Complete Algorithm 2 (benchmark)** | **90.3 / 64.2** | 0.25 | 27% | 10% |
-| Without the safe policy (`r_risk: null`) | 88.1 / 63.3 | 0.36 | 26% | |
-| Without the PID in open space (`r_safe: null`) | 92.0 / 68.3 | 0.23 | 8% | 11% |
-| Without both: the network and the PID near the goal | 91.2 / 67.5 | 0.28 | 8% | |
-| Without both, gains of the PID `k_v = 1`, `k_w = 1` | 91.0 / 66.7 | 0.25 | 10% | |
-| Without both, gains of the PID `k_v = 3`, `k_w = 5` | 90.5 / 61.7 | 0.27 | 7% | |
-| Complete Algorithm 2, as printed in Table 2 (`r_safe = 0.1`, `r_risk = 0.8`) | 30.0 / 9.2 | 3.94 | 17% | 83% |
-| Only the network (`hybrid: false`) | 64.4 / 13.3 | 0.26 | | |
-| Only the network, goal tolerance of 0.5 m and only `v = 0`, as in `circle_test.py` | 85.6 / 55.0 | 0.26 | | |
-| Only the network, scans 0.2 s apart | 67.3 / 20.8 | 0.33 | | |
-| Only the network, ranges reduced by what the radius of the robot exceeds 0.17 m | 64.3 / 15.0 | 0.07 | | |
-| Only the network, `v` limited to the distance to the goal (1/s) | 70.4 / 25.8 | 0.28 | | |
-
-All the 1027 arrivals measured with the complete algorithm were driven by the PID: what the method gains
-over its network is the arrival. The differences between the versions with the hybrid control are small
-in the mean; the PID in open space costs some success (it goes straight while nothing is within 0.8 m)
-and the safe policy recovers it. The gains of the PID change the result little (measured without both).
-The values printed in Table 2 cannot be the ones the authors used: with them the network is never chosen.
-
-## Expected Failures
-
-The benchmark looks for the limitations of the methods. These are known, and none of them is
-corrected with parameters.
-
-**DWA in teams of robots.** The method was made for one robot among obstacles seen by its
-sensors. It does not predict motion, so another robot is an obstacle standing still at its
-current position. A velocity is admissible if the robot can stop before that position, but
-when two robots approach each other both positions change: each one brakes assuming that
-the other does not move, and the distance they need is the sum of both. At 0.5 m/s², a
-robot at 1 m/s needs 1 m to stop; two of them, face to face, need 2 m. Besides, `alpha = 0.8`
-keeps the robot pointed at the goal, and the authors themselves say that "a high heading
-weight forces the robot to approach objects very closely before turning away". In numbers:
-
-- Without obstacles, the team meets in the middle and collides: 0.6% of individual success
-  and 6.4 robot-robot collisions per episode.
-- With obstacles, the robots mostly stop and wait: 15.5%, with 2.2 robot-robot collisions and
-  0.1 collisions with static obstacles per episode. Avoiding what stands still, which is what
-  the method was made for, works.
-- The authors recommend a smaller `alpha` in "wide and populated hallways". It only helps
-  together with the removal of the acceleration limit of their robot (table above), and even
-  then DWA stays below every other geometric planner and HPSTN.
-
-**RL-RVO with obstacles.** The policy was trained "through the circle scenario only", with up
-to ten circular robots and no obstacle (`obs_mode: 0` in `pre_train.txt`). Without obstacles
-it reaches 94.9 / 71.1; with them, 82.2 / 26.7, with 0.8 collisions with static obstacles per
-episode. The representation of the polygons, which the original observation does not have,
-changes where it fails:
-
-| Polygons as | All | Without obstacles | Scattered obstacles | Corridors and walls | Noise (scenario 5) |
-|---|---|---|---|---|---|
-| edges (benchmark) | 86.9 / 43.3 | 95.3 / 74.3 | 82.4 / 25.0 | 86.2 / 44.0 | 80.7 / 6.7 |
-| bounding circles | 80.2 / 47.5 | 95.3 / 74.3 | 86.4 / 43.3 | 44.2 / 20.0 | 96.0 / 73.3 |
-
-Corridors and walls are `NO_COR_env1`, `COR_env1`, `NO_NH_env2`, `NH_env2`, and `NH_env3`. With
-the bounding circle of a long wall the robot sees the passage as blocked. The scenarios with
-noise are also part of the scattered ones.
-
-**Hybrid-RL: the network needs the PID, and robots still collide or stop.** In the training of the weights, a
-robot that arrives leaves the episode, and arriving means being within 0.5 m of the goal. The network
-never learned what to do from there on, and it cannot stop. Near the goal (between 0.2 and 1 m) it
-commands a median of 0.82 m/s and `w` is limited to 1 rad/s, so the robot turns with a radius of at
-least 0.8 m, four times the tolerance: if it misses the 0.2 m circle, it orbits the goal until the end
-of the episode. Measured with only the network, in 22 scenarios with 3 episodes each (678 robots), 241
-did not arrive: 165 (68%) ended orbiting the goal, with a median turning radius of 0.95 m, 38 collided,
-32 were still on the way, and 6 had passed by it and gone away. The PID solves the orbits. Of
-the 1230 robots of the benchmark, 125 did not arrive: 57 collided, and the other 68 were all stopped for
-more than 2 s at some moment, as in 86% of the episodes (65% with only the PID near the goal).
-
-| | All | Without obstacles | Scattered obstacles | Corridors and walls | Noise (scenario 5) |
-|---|---|---|---|---|---|
-| Hybrid-RL (benchmark) | 90.3 / 64.2 | 96.9 / 82.9 | 84.1 / 45.0 | 96.0 / 84.0 | 96.0 / 73.3 |
-| only the network and the PID near the goal | 91.2 / 67.5 | 96.7 / 80.0 | 86.9 / 55.0 | 94.0 / 80.0 | 92.0 / 46.7 |
-| only the network | 64.4 / 13.3 | 70.6 / 20.0 | 57.2 / 0.0 | 72.8 / 36.0 | 73.3 / 0.0 |
-
-The worst scenarios are `NH_R8_env0` and `NH_env4` (60% of the robots arrive in both, and all of them in
-no episode). In `NH_R8_env0` the robots collide with each other (1.4 times per episode), which does not
-happen without the PID in open space (95% arrive). In the former `NH_env4`, where every robot had a
-radius of 0.3 m instead of 0.2 m, what helps are the safe policy and the PID in open space together: 60% arrive,
-against 26% with only the first, 6% with only the second, and 10% with neither.
-
-**Deadlocks of DD-AVOCADO.** In the 24 scenarios (5 episodes each) it has **no collision at all**, not even
-with communication noise (in 100 episodes of `_high` there are 0.03 per episode): the slack `2 error_max` (0.2 m) is twice the noise of `_high`
-([measured below](#why-dd-avocado-resists-the-noise-and-avocado-does-not)). What fails is the arrival, by deadlock: 31% of the episodes have a robot stopped for more than 2 s. With the authors'
-values they are 58%, and 86% of the ones without obstacles.
-
-| | All | Without obstacles | Scattered obstacles | Corridors and walls | Noise (scenario 5) |
-|---|---|---|---|---|---|
-| DD-AVOCADO (benchmark) | 92.5 / 89.2 | 84.1 / 82.9 | 94.3 / 88.3 | 100 / 100 | 100 / 100 |
-| with the authors' values | 81.8 / 67.5 | 75.9 / 65.7 | 77.7 / 55.0 | 100 / 100 | 98.0 / 86.7 |
-
-The calibration solves the circles of scenario 0 (all the robots arrived in every episode). Most of
-what is left is in the crowd of scenario 1 without obstacles and differential or mixed robots (`NO_NH_env1`
-and `NO_env1`, 60% and 20% of the episodes) and in `NH_env4` (20%).
-
-With the authors' values, the symmetry is the main reason. In the circle of scenario E5 of the article, with random goals, as
-the article does, the 10 robots arrived in 8 of 8 runs, in at most 16 s; with antipodal goals, in
-only 4 of 8, and in more than 58 s. The discs it sees have 0.32 m instead of 0.2 m and lock in a ring,
-as the ones of NH-ORCA, and the rectangle leaves only 0.095 m/s to each side. The angular deviation
-of the calibration of AVOCADO breaks that symmetry. The adaptation, on the other hand, does not show
-with the authors' values: with plain ORCA responsibility the result is the same within chance.
-
-**Heter-CA stops.** Almost every episode (99%) has a robot stopped for more than 2 s. In 7 scenarios
-with 2 episodes each (128 robots), of the 75 that did not arrive, 56 were stopped at the end, 13 were
-moving, and 6 had collided. The equations have a fixed point: an obstacle exactly at the side
-(θ_obs = ±90°) gives `w = 0`, and with `r_obs + r ≥ d_obs` it gives `v = 0` (equation 13), so the
-robot stays there forever. Of those 56 robots, 48 were at that point at the end (`K ≥ 1`, obstacle
-within 5° of the side, and `|w| < 0.1` rad/s in the last 2 s), 6 were stopped with `K < 1`, and 2 were
-still turning.
-
-| | All | Without obstacles | Scattered obstacles | Corridors and walls | Noise (scenario 5) |
-|---|---|---|---|---|---|
-| Heter-CA | 50.0 / 2.5 | 62.7 / 8.6 | 42.0 / 0.0 | 51.5 / 0.0 | 52.0 / 0.0 |
-| with `ignore_robots` | 74.4 / 35.0 | 96.1 / 77.1 | 63.6 / 20.0 | 70.2 / 12.0 | 54.0 / 0.0 |
-
-- *Robots side by side.* Each one is an obstacle in the LiDAR of the other. Discarding those
-  readings solves almost all the scenarios without obstacles.
-- *Walls.* The size of an obstacle is estimated from its angular width (equation 12). A wall seen
-  under 80° has an estimated radius of 0.84 times its distance, so `K ≥ 1` as soon as it is nearer than
-  about six radii of the robot, and the robot stops in the middle of a corridor. The article declares
-  that the method does not work well among dense and irregular obstacles.
-- *A deeper field of view does not help*: with 3 m it sees more walls and gets worse (40.0 / 8.3).
-- *Final mode.* Within 1 m of the goal nothing is avoided.
-
-**NH-ORCA and ORCA deadlocks.** Neither guarantees that the goal is reached. Remark 5 of the
-NH-ORCA paper says it, and in some circles without obstacles the robots lock in a ring in
-which their enlarged discs (1.1 r + E) touch.
-
-**Localization error.** The results with noise in this file were measured before the localization error
-existed (exact own position). `--localization-std-levels 0 0 0` reproduces that condition.
-
-**Communication noise.** The radius factor 1.1 enlarges each robot by 0.02 m, less than the
-noise of `_medium` (0.05 m) and `_high` (0.10 m), so the planners that rely on the communicated
-positions collide: in the three noisy scenarios, ORCA has 81.3 / 60.0 and AVOCADO 88.0 / 66.7 (63.3 /
-20.0 with the former `time_horizon_obst` of 3 s).
-With a margin of 0.1 m in place of the factor, the authors' values of ORCA reach 100 / 100 in
-those scenarios, but S-ORCA and NH-ORCA get worse in the mean of the 24 scenarios (68.8 / 41.7
-and 85.3 / 74.2, instead of 92.5 / 79.2 and 94.0 / 82.5). The benchmark keeps the factor.
-
-### Why DD-AVOCADO resists the noise and AVOCADO does not
-
-The main cause is the margin. DD-AVOCADO enlarges every agent by `error_max` (0.1 m) to make room for
-the tracking error, and that room also absorbs the error of the communicated positions. Measured on
-2026-11-30 with 20 episodes per scenario and `time_horizon_obst` of 3 s
-(individual / episode success, in %):
-
-| | No noise (`env5`) | `_medium` (0.05 m) | `_high` (0.10 m) |
-|---|---|---|---|
-| AVOCADO | 92.0 / 80.0 | 64.5 / 10.0 | 41.0 / 5.0 |
-| AVOCADO, every radius enlarged by 0.1 m more | 99.0 / 90.0 | 99.5 / 95.0 | 100 / 100 |
-| DD-AVOCADO | 98.5 / 95.0 | 100 / 100 | 99.0 / 95.0 |
-| DD-AVOCADO, without the enlargement of the radii | 88.5 / 55.0 | 55.0 / 5.0 | 34.5 / 0.0 |
-| DD-AVOCADO, without the rectangle `P_AHV` | 100 / 100 | 98.5 / 90.0 | 95.5 / 80.0 |
-| ORCA | 100 / 100 | 86.0 / 55.0 | 64.0 / 15.0 |
-| ORCA, every radius enlarged by 0.1 m more | 100 / 100 | 100 / 100 | 99.0 / 90.0 |
-
-Without the enlargement DD-AVOCADO is as fragile as AVOCADO, and with it AVOCADO and ORCA are as robust as
-DD-AVOCADO. The margin was not designed for this: it is a side effect of the treatment of the kinematics.
-The rectangle `P_AHV` helps less, in the highest noise. The adaptation makes no difference in AVOCADO
-(`const_alpha = 0.5`: 90.5 / 70.0, 65.0 / 10.0, and 39.0 / 5.0); in DD-AVOCADO it was not isolated.
-
-### Narrow passage (scenario 4)
-
-The dimensions are the ones of the code of HPSTN. The geometric planners aim straight at the goal and none
-of the methods plans a path, so a robot pushed away from the door goes on against the wall and stays there.
-In 10 episodes of the new scenario (with `time_horizon_obst` of 3 s), of the robots that neither arrived nor
-collided, the ones stopped against the wall were all of NH-ORCA (17), AVOCADO (6), and ORCA (4), and 35 of
-the 41 of S-ORCA. The ones of DD-AVOCADO were mostly in the door (36 of 46).
-
-### Other limitations
-
-**S-ORCA outside its kinematic model.** The paper assumes wheels that turn backward. The
-robots of the benchmark do not reverse and turn at most at 1.5 rad/s, so S-ORCA is the only
-method with kinematic violations.
+- **No global path.** No method plans a path: the geometric planners aim straight at the goal, so a
+  robot pushed away from a door can stop against the wall.
+- **Deadlocks.** ORCA and NH-ORCA do not guarantee that the goal is reached (Remark 5 of the NH-ORCA
+  paper). The methods that enlarge the discs (S-ORCA, NH-ORCA, and DD-AVOCADO) need more free space.
+- **Noise and margin.** The radius factor 1.1 adds 0.02 m to a robot of 0.2 m, less than the
+  communication noise of `_medium` and `_high`. NH-ORCA (`E`) and DD-AVOCADO (`error_max`) have a
+  larger margin, made for the tracking error.
+- **S-ORCA** assumes wheels that turn backward, and the robots of the benchmark do not reverse: part
+  of its commands is outside their limits.
+- **DWA** was made for one robot. It takes the others as still obstacles, so two robots face to face
+  start to brake too late.
+- **Heter-CA** has a fixed point: an obstacle exactly at the side gives `w = 0`, and with
+  `r_obs + r ≥ d_obs` it also gives `v = 0` (equation 13), so the robot stays there. The size of an
+  obstacle comes from its angular width (equation 12), so a wall looks like a very large one.
+- **RL-RVO** was trained only in circles of robots, without obstacles.
+- **Hybrid-RL**: the network was trained to arrive within 0.5 m of the goal and does not stop there.
+  The PID does the arrival.
 
 ## How to Change a Value
 

@@ -63,7 +63,7 @@
   - NH_env5_medium
   - NH_env5_high
 
-6:  # warehouse, mixed kinematics; the _medium layouts: medium noise and 8 to 10 moving obstacles
+6:  # warehouse, mixed kinematics; the _medium layouts: medium noise and 12 to 14 moving obstacles
   - env6
   - AISLE_env6_medium   # narrow-aisle racking: head-on in 2.4 m aisles, crossing at the main one
   - DOCK_env6_medium    # cross-docking: one-way lanes crossed by forklifts that ignore the robots

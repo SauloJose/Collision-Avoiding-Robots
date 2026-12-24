@@ -44,12 +44,12 @@ without the extension is the name used by the benchmark.
 | 0 | 12 × 12 | 6, 8, 10, or 14 circles (0.2 m), one kinematics | Antipodal circle, with or without 13 static obstacles |
 | 1 | 12 × 12 | 14 (see below) | Antipodal circle, with or without the same 13 obstacles |
 | 1 (`COR_`) | 8 × 8 | 8 (see below) | Corridor of scenario 3: four lanes, head-on |
-| 2 | 22 × 22 | 6 circles (0.2 m) | Closed cross: two equal corridors (22 × 5 m), 1.5 m from the outer robots to the side walls. The robots go from one end of a corridor to the other (20 m), 1 m away from the end walls. With or without four moving obstacles placed at random in the center: two avoid the robots, two ignore them (`target_roles: obstacle`) |
+| 2 | 22 × 22 | 6 circles (0.2 m) | Closed cross: two equal corridors (22 × 5 m), 1.5 m from the outer robots to the side walls. The robots go from one end of a corridor to the other (20 m), 1 m away from the end walls. With or without four moving obstacles (up to 0.5 m/s) placed at random in the center: two avoid the robots, two ignore them (`target_roles: obstacle`) |
 | 3 | 8 × 8 | 8 circles (0.2 m) | Corridor between two walls: four lanes, head-on |
 | 4 | 12 × 12 | 10 circles (0.2 m), with LiDAR | Narrow passage of HPSTN, with the dimensions of its authors: two groups swap sides through a 2 m door, in an arena of 10 m. `H_G_env4` and `NH_G_env4`: the same, with 5 circles and 5 rectangles (0.65 × 0.4 m) of the same kinematics |
 | 5 | 12 × 12 | 10 circles (0.2 m) | Antipodal circle with the same 13 obstacles, clean and with three noise levels |
-| 6 | 20 × 20 | 8, mixed kinematics and geometries | Warehouse: six shelves, four boxes, and five moving obstacles, each placed at random in its own free region. Two avoid the robots (left and right columns); three ignore them (`target_roles: obstacle`: top aisle, center, and bottom aisle) |
-| 6 (`_medium` layouts) | 20 × 20 | The same 8, with a noisy LiDAR | Four more warehouses, with medium noise and 8 to 10 moving obstacles (see below) |
+| 6 | 20 × 20 | 8, mixed kinematics and geometries | Warehouse: six shelves, four boxes, and ten moving obstacles (up to 0.5 m/s), each placed at random in its own free region. Five avoid the robots and five ignore them |
+| 6 (`_medium` layouts) | 20 × 20 | The same 8, with a noisy LiDAR | Four more warehouses, with medium noise and 12 to 14 moving obstacles (see below) |
 
 The 13 obstacles are nine circles and four squares. Scenarios 2 to 5 have an `H_` and an
 `NH_` version of each layout. The ones a run executes are listed in
@@ -100,10 +100,12 @@ moving traffic, and keep the rest:
   four diff; four circles and four rectangles).
 - Medium noise, always (`_medium`): the `lidar2d` of `NH_env5_medium` on every robot, and the
   medium communication noise and localization error of the benchmark. There are no `_low` or `_high` versions.
-- The moving obstacles of `env6` (circles of 0.15 m at up to 0.2 m/s, `rvo` with `loop`), each
+- The moving obstacles of `env6` (red circles of 0.15 m at up to 0.5 m/s, going back and forth), each
   drawn inside its own free region. The regions do not overlap, do not touch the static
-  obstacles, and keep away from the starts and goals; each one crosses the path of at least
-  one robot.
+  obstacles, and keep away from the starts and goals; many of
+  them cross the path of a robot. The ones that avoid the robots use `rvo`, with a
+  `neighbor_threshold` that leaves the racks out: IR-Sim sees a rack as the circle around it, which
+  would block the aisles. The ones that ignore the robots use `dash`: straight to the goal and back.
 - **The straight line from each start to its goal is free** (at least 0.52 m between the
   robot and the static obstacles along it). In `env6`, six of the eight lines cross a shelf;
   the methods do not plan a global path, so there part of the failures measures the layout and
@@ -112,10 +114,10 @@ moving traffic, and keep the rest:
 
 | Scenario | Layout | Robots | Moving obstacles | Question |
 |---|---|---|---|---|
-| `AISLE_env6_medium` | Ten racks (6.0 × 1.2 m) leave four aisles of 2.4 m along x, crossed by a main aisle of 3.0 m | Three pairs swap ends head-on in three aisles; one pair swaps ends along the main aisle, across them. In each pair, the two robots differ in kinematics and geometry | 8: six people in the aisles of the robots ignore them; two AGVs in the main aisle avoid them | Head-on encounters in narrow aisles with people who do not give way |
-| `DOCK_env6_medium` | Cross-docking: five staging rows of pallets leave four lanes of 3.0 m between the inbound and the outbound docks, cut by two cross aisles of 2.4 m | One-way lanes in alternating directions, two robots abreast in each one: the robots never meet head-on | 10: six forklifts along the cross aisles, across the lanes, ignore the robots; four AGVs, one in the middle of each lane, avoid them | Crossing traffic that does not cooperate |
-| `PICK_env6_medium` | Goods-to-person: a conveyor line at y = 10, with two openings of 2.0 m, between the pick stations and the storage | At each opening, two pairs swap places: four robots, two in each direction | 8: four operators cross the flow below and above each opening and ignore the robots; four AGVs on two transfer aisles avoid them | A shared bottleneck in both directions |
-| `BLOCK_env6_medium` | Block stacking: a 5 × 5 grid of pallet stacks (1.6 m, pitch 3.6 m) leaves streets of 2.0 m and 16 crossings | Four robots cross along x and four along y, one per street, in alternating directions | 8: one per street, along a stretch with at least one crossing; four people ignore the robots, four AGVs avoid them | Many crossings among small static obstacles |
+| `AISLE_env6_medium` | Ten racks (6.0 × 1.2 m) leave four aisles of 2.4 m along x, crossed by a main aisle of 3.0 m | Three pairs swap ends head-on in three aisles; one pair swaps ends along the main aisle, across them. In each pair, the two robots differ in kinematics and geometry | 14: in the aisles of the robots, six people at the outer ends ignore them and six AGVs next to the main aisle avoid them; two more AGVs in the main aisle avoid them | Head-on encounters in narrow aisles with people who do not give way |
+| `DOCK_env6_medium` | Cross-docking: five staging rows of pallets leave four lanes of 3.0 m between the inbound and the outbound docks, cut by two cross aisles of 2.4 m | One-way lanes in alternating directions, two robots abreast in each one: the robots never meet head-on | 14: six forklifts along the cross aisles, across the lanes, ignore the robots; in the lanes, six AGVs avoid them and two forklifts ignore them | Crossing traffic that does not cooperate |
+| `PICK_env6_medium` | Goods-to-person: a conveyor line at y = 10, with two openings of 2.0 m, between the pick stations and the storage | At each opening, two pairs swap places: four robots, two in each direction | 12: six operators cross the flow (below and above each opening, and in front of the stations) and ignore the robots; six AGVs (four on two transfer aisles, two in front of the storage) avoid them | A shared bottleneck in both directions |
+| `BLOCK_env6_medium` | Block stacking: a 5 × 5 grid of pallet stacks (1.6 m, pitch 3.6 m) leaves streets of 2.0 m and 16 crossings | Four robots cross along x and four along y, one per street, in alternating directions | 12: they cover the 16 crossings; six people ignore the robots, six AGVs avoid them | Many crossings among small static obstacles |
 
 Each layout gets seeds of its own (the `_medium` suffix is removed, as in scenario 5, but there is no
 clean version to pair with). The description of each layout is also at the top of its YAML.

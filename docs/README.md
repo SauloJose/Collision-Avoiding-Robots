@@ -4,7 +4,7 @@ The documentation of [HeDCA-Bench](../README.md) includes:
 
 1. [HeDCA-Bench: methods, scenarios, and metrics](../src/bench/README.md) — documents the sources and parameters of each method, how mixed-kinematics teams are driven, the error models, and the metrics.
 2. [HeDCA-Bench runner](../projects/BENCHMARK/README.md) — documents the commands, the options, the configuration files, and the output files of a run.
-3. [Parameter values](../conf/README.md) — compares the default values of every method with the ones of the authors, and shows the measured effect of each choice.
+3. [Parameter values](../conf/README.md) — compares the default values of every method with the ones of the authors, and explains the choices and the known limitations.
    [Configured parameters of the methods](method-parameters.md) is its summary in tables: every value, whether it is the authors' or adjusted for the benchmark, and where it is set.
 4. [Environment catalog](../environments/README.md) — documents the contents and naming of every scenario.
 5. [Test projects](../projects/README.md) — explains that the folders of `projects/` are for testing the code, one method at a time, and how to add one.

@@ -70,6 +70,12 @@ def goals_left(robot: Any) -> int:
     return len(queue)
 
 
+def goal_sequence(robot: Any) -> np.ndarray:
+    """Goals still to reach (G, 2), the current one first; without waypoints, one row."""
+    queue = _goal_queue(robot)
+    return np.stack([_flat(point)[:2] for point in queue]) if queue else goal(robot)[None]
+
+
 def advance_goals(robot: Any, tolerance: float) -> int:
     """Removes the intermediate goals that the robot has reached (within ``tolerance``, in m).
 

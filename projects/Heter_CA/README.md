@@ -48,8 +48,8 @@ The method is deterministic and does not require training.
 
 The article declares three: it does not avoid moving obstacles that do not communicate, it does
 not work well among dense and irregular obstacles, and it ignores the dynamics of the robot. The
-equations add others, measured in
-[`conf/README.md`](../../conf/README.md#expected-failures): a robot next to a wall or side by side
+equations add others, explained in
+[`conf/README.md`](../../conf/README.md#known-limitations-of-the-methods): a robot next to a wall or side by side
 with another one can stop forever, and within `d_max` of the goal nothing is avoided.
 
 ## Original research

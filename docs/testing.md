@@ -32,7 +32,7 @@ are. The times were measured on a laptop, on the CPU.
 ## 1. Unit Tests
 
 ```powershell
-# Everything: 199 tests (about 1 min)
+# Everything: 200 tests (about 1 min)
 python -m unittest src.test_methods src.test_onboard_converter src.bench.test_benchmark src.nn.test_observations src.nn.rlrvo.test_rl_rvo_obs src.nn.rlrvo.test_rl_rvo_runner
 ```
 
@@ -42,7 +42,7 @@ Name the modules: `python -m unittest discover` finds no test, because `src/` ha
 | Module | Tests | What it checks | Time |
 |---|---|---|---|
 | `src.test_methods` | 77 | Each geometric planner against its article: reproduced figures and tables, the authors' values, and the equations. One class per method (below). | 30 s |
-| `src.bench.test_benchmark` | 71 | The registration of the methods by YAML, the adapter between IR-Sim and the planners, the scenarios and the list of `conf/scenarios.yaml`, the sequences of goals ([waypoints](waypoints.md)), the runner and its output files, the configuration files, the remaining time, and the metrics. | 32 s |
+| `src.bench.test_benchmark` | 72 | The registration of the methods by YAML, the adapter between IR-Sim and the planners, the scenarios and the list of `conf/scenarios.yaml`, the sequences of goals ([waypoints](waypoints.md)), the runner and its output files, the configuration files, the remaining time, and the metrics. | 32 s |
 | `src.test_onboard_converter` | 9 | Teams with mixed kinematics: the conversion of the commands, and every method in every mixed scenario. | 12 s |
 | `src.nn.test_observations` | 16 | The observations and sub-policies of Hybrid-RL, and the observations of HPSTN. | 12 s |
 | `src.nn.rlrvo.test_rl_rvo_obs`, `src.nn.rlrvo.test_rl_rvo_runner` | 26 | The observation, the actions, and the checkpoints of RL-RVO. | 4 s |

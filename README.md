@@ -33,7 +33,7 @@ This work is authored by Saulo José and developed in collaboration with the Fed
 | 3 | Confined space | Head-on traffic in the four lanes of a corridor between two walls |
 | 4 | Bottleneck | Two groups swap sides through a 2 m door, the narrow passage of the HPSTN authors; the `_G_` versions mix circles and rectangles |
 | 5 | Perception error | The same circle and obstacles, clean and with low, medium, and high noise on the LiDAR, on the communication, and on the robot's own position |
-| 6 | All of them | A warehouse with mixed kinematics and geometries, shelves, boxes, and five moving obstacles; four more warehouse layouts (narrow aisles, cross-docking, pick stations, pallet field) add medium noise and 8 to 10 moving obstacles |
+| 6 | All of them | A warehouse with mixed kinematics and geometries, shelves, boxes, and ten moving obstacles; four more warehouse layouts (narrow aisles, cross-docking, pick stations, pallet field) add medium noise and 12 to 14 moving obstacles |
 
 The `NO_` versions remove the obstacles (in scenario 2, only the moving ones), so the interaction between robots is measured apart from the obstacles. Each method runs the versions of its own kinematics (`H_` for omnidirectional robots, `NH_` for differential ones), and the scenarios with mixed kinematics are run by every method. The contents of each YAML are in [`environments/README.md`](environments/README.md).
 
@@ -163,6 +163,7 @@ The guides below explain each project: what it runs, its default scenario, and h
 | --- | --- | --- |
 | `basic_proj` | Preview IR-Sim layouts without a navigation controller | [README](projects/basic_proj/README.md) |
 | `AVOCADO` | Compiled AVOCADO planner for omnidirectional teams | [README](projects/AVOCADO/README.md) |
+| `waypoints` | AVOCADO following six waypoints per robot in the warehouse of scenario 6 | [README](projects/waypoints/README.md) |
 | `DD_AVOCADO` | AVOCADO for differential-drive robots | [README](projects/DD_AVOCADO/README.md) |
 | `DWA` | Dynamic Window Approach | [README](projects/DWA/README.md) |
 | `Heter_CA` | Reactive avoidance for heterogeneous differential-drive robots | [README](projects/Heter_CA/README.md) |
@@ -240,7 +241,7 @@ HeDCA-Bench is run by `src/bench/benchmark.py`, also accessible via `projects/BE
 | Document | Contents |
 | --- | --- |
 | [`projects/BENCHMARK/README.md`](projects/BENCHMARK/README.md) | Commands, options, output files, and use from Python |
-| [`conf/README.md`](conf/README.md) | Default values of every method next to the authors' values, and the measured effect of each choice |
+| [`conf/README.md`](conf/README.md) | Default values of every method next to the authors' values, the reasons for the choices, and the known limitations |
 | [`src/bench/README.md`](src/bench/README.md) | Sources and parameters of each method, scenario selection, mixed kinematics, error models, and metrics |
 | [`environments/README.md`](environments/README.md) | Naming and contents of every scenario |
 

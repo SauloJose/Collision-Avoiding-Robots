@@ -1,0 +1,309 @@
+# env6 (environments/benchmark/cenario6/env6.yaml) with six waypoints per robot.
+# Same warehouse, robots, and starts; the sixth waypoint is the goal of env6. The moving obstacles
+# are others: twelve, with several shapes, some of them faster.
+# The routes follow the aisles and keep to the right, and no segment touches a static obstacle.
+# The sequence of one robot needs three levels: goal: [[[x, y, theta], ...]] (docs/waypoints.md).
+world:
+  width: 20
+  height: 20
+  offset: [0, 0]
+  step_time: 0.1
+  control_mode: manual
+
+robot:
+  - kinematics: {name: omni}
+    name: r0
+    shape: {name: circle, radius: 0.2}
+    state: [2.0, 18.2, -1.5708]
+    goal: [[[0.9, 12.0, 0.0], [0.9, 8.4, 0.0], [6.2, 8.4, 0.0], [6.2, 1.7, 0.0], [2.0, 1.7, 0.0], [2.0, 3.5, 0.0]]]
+    vel_max: [1.5, 1.5]
+    vel_min: [-1.5, -1.5]
+    color: 'g'
+    plot: {show_goal: true, show_arrow: true, show_text: true, show_goal_text: true, goal_color: 'y', show_trajectory: true, traj_width: 0.08}
+
+  - kinematics: {name: omni}
+    name: r1
+    shape: {name: rectangle, length: 0.65, width: 0.4}
+    state: [7.3, 15.2, -1.7682]
+    goal: [[[8.2, 18.9, 0.0], [11.8, 18.9, 0.0], [11.8, 11.9, 0.0], [8.25, 11.9, 0.0], [8.25, 8.4, 0.0], [12.5, 8.4, 0.0]]]
+    vel_max: [1.5, 1.5]
+    vel_min: [-1.5, -1.5]
+    color: 'g'
+    plot: {show_goal: true, show_arrow: true, show_text: true, show_goal_text: true, goal_color: 'y', show_trajectory: true, traj_width: 0.08}
+
+  - kinematics: {name: diff}
+    name: r2
+    shape: {name: circle, radius: 0.2}
+    state: [12.5, 18.5, -1.5708]
+    goal: [[[11.8, 16.0, 0.0], [11.8, 11.9, 0.0], [7.25, 11.9, 0.0], [2.0, 11.9, 0.0], [2.0, 15.0, 0.0], [2.0, 18.2, 0.0]]]
+    vel_max: [1.5, 1.5]
+    vel_min: [0, -1.5]
+    color: 'b'
+    plot: {show_goal: true, show_arrow: true, show_text: true, show_goal_text: true, goal_color: 'y', show_trajectory: true, traj_width: 0.08}
+
+  - kinematics: {name: diff}
+    name: r3
+    shape: {name: rectangle, length: 0.65, width: 0.4}
+    state: [18.0, 16.3, -1.5708]
+    goal: [[[17.4, 14.0, 0.0], [17.4, 11.9, 0.0], [12.0, 11.9, 0.0], [6.2, 11.9, 0.0], [6.2, 9.0, 0.0], [3.4, 9.0, 0.0]]]
+    vel_max: [1.5, 1.5]
+    vel_min: [0, -1.5]
+    color: 'b'
+    plot: {show_goal: true, show_arrow: true, show_text: true, show_goal_text: true, goal_color: 'y', show_trajectory: true, traj_width: 0.08}
+
+  - kinematics: {name: diff}
+    name: r4
+    shape: {name: rectangle, length: 0.65, width: 0.4}
+    state: [3.4, 9.0, -1.5708]
+    goal: [[[6.2, 8.4, 0.0], [10.0, 8.4, 0.0], [13.7, 8.4, 0.0], [13.7, 12.0, 0.0], [13.7, 18.5, 0.0], [12.5, 18.5, 0.0]]]
+    vel_max: [1.5, 1.5]
+    vel_min: [0, -1.5]
+    color: 'b'
+    plot: {show_goal: true, show_arrow: true, show_text: true, show_goal_text: true, goal_color: 'y', show_trajectory: true, traj_width: 0.08}
+
+  - kinematics: {name: diff}
+    name: r5
+    shape: {name: circle, radius: 0.2}
+    state: [12.5, 8.4, -1.5708]
+    goal: [[[11.8, 4.5, 0.0], [11.8, 0.7, 0.0], [13.0, 0.7, 0.0], [19.0, 0.7, 0.0], [19.0, 12.0, 0.0], [18.0, 16.3, 0.0]]]
+    vel_max: [1.5, 1.5]
+    vel_min: [0, -1.5]
+    color: 'b'
+    plot: {show_goal: true, show_arrow: true, show_text: true, show_goal_text: true, goal_color: 'y', show_trajectory: true, traj_width: 0.08}
+
+  - kinematics: {name: omni}
+    name: r6
+    shape: {name: circle, radius: 0.2}
+    state: [2.0, 3.5, -1.5708]
+    goal: [[[2.0, 8.4, 0.0], [7.0, 8.4, 0.0], [11.8, 8.4, 0.0], [11.8, 0.7, 0.0], [18.0, 0.7, 0.0], [18.0, 2.0, 0.0]]]
+    vel_max: [1.5, 1.5]
+    vel_min: [-1.5, -1.5]
+    color: 'g'
+    plot: {show_goal: true, show_arrow: true, show_text: true, show_goal_text: true, goal_color: 'y', show_trajectory: true, traj_width: 0.08}
+
+  - kinematics: {name: omni}
+    name: r7
+    shape: {name: rectangle, length: 0.65, width: 0.4}
+    state: [18.0, 2.0, 1.5708]
+    goal: [[[13.0, 1.7, 0.0], [8.25, 1.7, 0.0], [8.25, 5.0, 0.0], [8.25, 8.4, 0.0], [8.25, 12.0, 0.0], [7.3, 15.2, 0.0]]]
+    vel_max: [1.5, 1.5]
+    vel_min: [-1.5, -1.5]
+    color: 'g'
+    plot: {show_goal: true, show_arrow: true, show_text: true, show_goal_text: true, goal_color: 'y', show_trajectory: true, traj_width: 0.08}
+
+obstacle:
+  - kinematics: {name: static}
+    shape: {name: rectangle, length: 2.1, width: 5.0}
+    state: [4.5, 15.5, 0.0]
+    color: 'k'
+  - kinematics: {name: static}
+    shape: {name: rectangle, length: 2.1, width: 5.0}
+    state: [10.0, 15.5, 0.0]
+    color: 'k'
+  - kinematics: {name: static}
+    shape: {name: rectangle, length: 2.1, width: 5.0}
+    state: [15.5, 15.5, 0.0]
+    color: 'k'
+  - kinematics: {name: static}
+    shape: {name: rectangle, length: 2.1, width: 5.0}
+    state: [4.5, 5.0, 0.0]
+    color: 'k'
+  - kinematics: {name: static}
+    shape: {name: rectangle, length: 2.1, width: 5.0}
+    state: [10.0, 5.0, 0.0]
+    color: 'k'
+  - kinematics: {name: static}
+    shape: {name: rectangle, length: 2.1, width: 5.0}
+    state: [15.5, 5.0, 0.0]
+    color: 'k'
+  - kinematics: {name: static}
+    shape: {name: rectangle, length: 0.8, width: 0.8}
+    state: [3.2, 10.5, 0.0]
+    color: 'k'
+  - kinematics: {name: static}
+    shape: {name: rectangle, length: 0.8, width: 0.8}
+    state: [10.0, 10.0, 0.0]
+    color: 'k'
+  - kinematics: {name: static}
+    shape: {name: rectangle, length: 0.8, width: 0.8}
+    state: [15.2, 9.7, 0.0]
+    color: 'k'
+  - kinematics: {name: static}
+    shape: {name: rectangle, length: 0.8, width: 0.8}
+    state: [7.2, 5.2, 0.0]
+    color: 'k'
+
+  # Twelve moving obstacles, each drawn (start and goal) inside its own free region, with circles,
+  # rectangles, triangles, and hexagons, from 0.4 to 0.8 m/s.
+  # Six avoid the robots (magenta, rvo) and six do not (red, dash: straight to their goal).
+  # No region reaches a waypoint: an obstacle that stops after a collision never sits on one.
+  # neighbor_threshold: rvo sees a shelf as the circle around it (2.7 m), which blocks the aisles; at
+  # 1.6 m between centers it leaves the shelves out. dash needs heading 0 (its velocity is not rotated).
+
+  # left aisle, top: avoids the robots.
+  - number: 1
+    kinematics: {name: omni}
+    behavior: {name: rvo, loop: true, neighbor_threshold: 1.6}
+    distribution:
+      name: random
+      range_low: [0.7, 12.9, -3.1416]
+      range_high: [2.6, 14.1, 3.1416]
+    vel_max: [0.5, 0.5]
+    vel_min: [-0.5, -0.5]
+    shape:
+      - {name: circle, radius: 0.3}
+    color: 'm'
+
+  # right aisle, top: avoids the robots.
+  - number: 1
+    kinematics: {name: omni}
+    behavior: {name: rvo, loop: true, neighbor_threshold: 1.6}
+    distribution:
+      name: random
+      range_low: [18.4, 13.0, -3.1416]
+      range_high: [19.4, 15.3, 3.1416]
+    vel_max: [0.6, 0.6]
+    vel_min: [-0.6, -0.6]
+    shape:
+      - {name: rectangle, length: 0.7, width: 0.4}
+    color: 'm'
+
+  # bottom aisle, right: avoids the robots.
+  - number: 1
+    kinematics: {name: omni}
+    behavior: {name: rvo, loop: true, neighbor_threshold: 1.6}
+    distribution:
+      name: random
+      range_low: [14.0, 0.6, -3.1416]
+      range_high: [17.0, 1.8, 3.1416]
+    vel_max: [0.5, 0.5]
+    vel_min: [-0.5, -0.5]
+    shape:
+      - {name: polygon, vertices: [[0.4, 0.0], [-0.2, 0.32], [-0.2, -0.32]]}
+    color: 'm'
+
+  # bottom aisle, left: avoids the robots.
+  - number: 1
+    kinematics: {name: omni}
+    behavior: {name: rvo, loop: true, neighbor_threshold: 1.6}
+    distribution:
+      name: random
+      range_low: [3.0, 0.6, -3.1416]
+      range_high: [5.2, 1.8, 3.1416]
+    vel_max: [0.7, 0.7]
+    vel_min: [-0.7, -0.7]
+    shape:
+      - {name: rectangle, length: 0.6, width: 0.4}
+    color: 'm'
+
+  # top aisle: avoids the robots.
+  - number: 1
+    kinematics: {name: omni}
+    behavior: {name: rvo, loop: true, neighbor_threshold: 1.6}
+    distribution:
+      name: random
+      range_low: [9.0, 18.6, -3.1416]
+      range_high: [11.0, 19.4, 3.1416]
+    vel_max: [0.8, 0.8]
+    vel_min: [-0.8, -0.8]
+    shape:
+      - {name: circle, radius: 0.2}
+    color: 'm'
+
+  # center, left: avoids the robots.
+  - number: 1
+    kinematics: {name: omni}
+    behavior: {name: rvo, loop: true, neighbor_threshold: 1.6}
+    distribution:
+      name: random
+      range_low: [4.3, 10.0, -3.1416]
+      range_high: [5.3, 12.4, 3.1416]
+    vel_max: [0.4, 0.4]
+    vel_min: [-0.4, -0.4]
+    shape:
+      - {name: polygon, vertices: [[0.32, 0.0], [0.16, 0.28], [-0.16, 0.28], [-0.32, 0.0], [-0.16, -0.28], [0.16, -0.28]]}
+    color: 'm'
+
+  # left aisle, bottom: ignores the robots.
+  - number: 1
+    kinematics: {name: omni}
+    behavior: {name: dash, loop: true}
+    distribution:
+      name: random
+      range_low: [0.7, 4.3, 0.0]
+      range_high: [2.6, 7.6, 0.0]
+    vel_max: [0.6, 0.6]
+    vel_min: [-0.6, -0.6]
+    shape:
+      - {name: circle, radius: 0.2}
+    color: 'r'
+
+  # center: ignores the robots.
+  - number: 1
+    kinematics: {name: omni}
+    behavior: {name: dash, loop: true}
+    distribution:
+      name: random
+      range_low: [6.3, 9.95, 0.0]
+      range_high: [8.4, 10.9, 0.0]
+    vel_max: [0.5, 0.5]
+    vel_min: [-0.5, -0.5]
+    shape:
+      - {name: rectangle, length: 0.7, width: 0.4}
+    color: 'r'
+
+  # center, right: ignores the robots.
+  - number: 1
+    kinematics: {name: omni}
+    behavior: {name: dash, loop: true}
+    distribution:
+      name: random
+      range_low: [11.5, 9.4, 0.0]
+      range_high: [13.8, 10.9, 0.0]
+    vel_max: [0.6, 0.6]
+    vel_min: [-0.6, -0.6]
+    shape:
+      - {name: polygon, vertices: [[0.4, 0.0], [-0.2, 0.32], [-0.2, -0.32]]}
+    color: 'r'
+
+  # middle aisle, top: ignores the robots.
+  - number: 1
+    kinematics: {name: omni}
+    behavior: {name: dash, loop: true}
+    distribution:
+      name: random
+      range_low: [11.7, 12.9, 0.0]
+      range_high: [13.8, 15.1, 0.0]
+    vel_max: [0.7, 0.7]
+    vel_min: [-0.7, -0.7]
+    shape:
+      - {name: circle, radius: 0.3}
+    color: 'r'
+
+  # right aisle, bottom: ignores the robots.
+  - number: 1
+    kinematics: {name: omni}
+    behavior: {name: dash, loop: true}
+    distribution:
+      name: random
+      range_low: [17.2, 4.2, 0.0]
+      range_high: [19.3, 9.6, 0.0]
+    vel_max: [0.8, 0.8]
+    vel_min: [-0.8, -0.8]
+    shape:
+      - {name: rectangle, length: 0.6, width: 0.4}
+    color: 'r'
+
+  # middle aisle, bottom: ignores the robots.
+  - number: 1
+    kinematics: {name: omni}
+    behavior: {name: dash, loop: true}
+    distribution:
+      name: random
+      range_low: [11.7, 5.4, 0.0]
+      range_high: [13.8, 7.2, 0.0]
+    vel_max: [0.5, 0.5]
+    vel_min: [-0.5, -0.5]
+    shape:
+      - {name: polygon, vertices: [[0.32, 0.0], [0.16, 0.28], [-0.16, 0.28], [-0.32, 0.0], [-0.16, -0.28], [0.16, -0.28]]}
+    color: 'r'

@@ -215,119 +215,176 @@ obstacle:
     state: [14.0, 19.2, 0.0]
     color: 'k'
 
-  # Eight moving obstacles, each drawn (start and goal) inside its own free region.
-  # Four operators walk across the flow of robots below and above each opening and ignore the
-  # robots (target_roles: obstacle). Four AGVs drive along two transfer aisles (y = 7.6 and
-  # 12.4), one per half, and avoid everything.
+  # 12 moving obstacles at up to 0.5 m/s, each drawn (start and goal) inside its own free region.
+  # 6 avoid the robots (rvo) and 6 ignore them (dash: straight to their goal and back).
+  # neighbor_threshold: rvo sees a rack as the circle around it, which would block the obstacle in an
+  # aisle; at 1.5 m between centers, the racks are left out.
+  # dash needs heading 0: IR-Sim does not rotate its velocity to the heading.
 
-  # 0: below the opening x = 6, ignores the robots.
+  # 0: below the opening at x = 6.0, ignores the robots.
   - number: 1
     kinematics: {name: omni}
-    behavior: {name: rvo, loop: true, target_roles: obstacle}
+    behavior: {name: dash, loop: true}
     distribution:
       name: random
-      range_low: [3.6, 5.0, -3.1416]
-      range_high: [8.4, 6.0, 3.1416]
-    vel_max: [0.2, 0.2]
-    vel_min: [-0.2, -0.2]
+      range_low: [3.6, 5.0, 0.0]
+      range_high: [8.4, 6.0, 0.0]
+    vel_max: [0.5, 0.5]
+    vel_min: [-0.5, -0.5]
     shape:
       - {name: circle, radius: 0.15}
     color: 'r'
 
-  # 1: above the opening x = 6, ignores the robots.
+  # 1: above the opening at x = 6.0, ignores the robots.
   - number: 1
     kinematics: {name: omni}
-    behavior: {name: rvo, loop: true, target_roles: obstacle}
+    behavior: {name: dash, loop: true}
     distribution:
       name: random
-      range_low: [3.6, 14.0, -3.1416]
-      range_high: [8.4, 15.0, 3.1416]
-    vel_max: [0.2, 0.2]
-    vel_min: [-0.2, -0.2]
+      range_low: [3.6, 14.0, 0.0]
+      range_high: [8.4, 15.0, 0.0]
+    vel_max: [0.5, 0.5]
+    vel_min: [-0.5, -0.5]
     shape:
       - {name: circle, radius: 0.15}
     color: 'r'
 
-  # 2: below the opening x = 14, ignores the robots.
+  # 2: below the opening at x = 14.0, ignores the robots.
   - number: 1
     kinematics: {name: omni}
-    behavior: {name: rvo, loop: true, target_roles: obstacle}
+    behavior: {name: dash, loop: true}
     distribution:
       name: random
-      range_low: [11.6, 5.0, -3.1416]
-      range_high: [16.4, 6.0, 3.1416]
-    vel_max: [0.2, 0.2]
-    vel_min: [-0.2, -0.2]
+      range_low: [11.6, 5.0, 0.0]
+      range_high: [16.4, 6.0, 0.0]
+    vel_max: [0.5, 0.5]
+    vel_min: [-0.5, -0.5]
     shape:
       - {name: circle, radius: 0.15}
     color: 'r'
 
-  # 3: above the opening x = 14, ignores the robots.
+  # 3: above the opening at x = 14.0, ignores the robots.
   - number: 1
     kinematics: {name: omni}
-    behavior: {name: rvo, loop: true, target_roles: obstacle}
+    behavior: {name: dash, loop: true}
     distribution:
       name: random
-      range_low: [11.6, 14.0, -3.1416]
-      range_high: [16.4, 15.0, 3.1416]
-    vel_max: [0.2, 0.2]
-    vel_min: [-0.2, -0.2]
+      range_low: [11.6, 14.0, 0.0]
+      range_high: [16.4, 15.0, 0.0]
+    vel_max: [0.5, 0.5]
+    vel_min: [-0.5, -0.5]
     shape:
       - {name: circle, radius: 0.15}
     color: 'r'
 
-  # 4: transfer aisle y = 7.6, left half, avoids the robots.
+  # 4: transfer aisle below the conveyor, left, avoids the robots.
   - number: 1
     kinematics: {name: omni}
-    behavior: {name: rvo, loop: true}
+    behavior: {name: rvo, loop: true, neighbor_threshold: 1.5}
     distribution:
       name: random
       range_low: [1.0, 7.3, -3.1416]
       range_high: [9.4, 7.9, 3.1416]
-    vel_max: [0.2, 0.2]
-    vel_min: [-0.2, -0.2]
+    vel_max: [0.5, 0.5]
+    vel_min: [-0.5, -0.5]
     shape:
       - {name: circle, radius: 0.15}
     color: 'r'
 
-  # 5: transfer aisle y = 7.6, right half, avoids the robots.
+  # 5: transfer aisle below the conveyor, right, avoids the robots.
   - number: 1
     kinematics: {name: omni}
-    behavior: {name: rvo, loop: true}
+    behavior: {name: rvo, loop: true, neighbor_threshold: 1.5}
     distribution:
       name: random
       range_low: [10.6, 7.3, -3.1416]
       range_high: [19.0, 7.9, 3.1416]
-    vel_max: [0.2, 0.2]
-    vel_min: [-0.2, -0.2]
+    vel_max: [0.5, 0.5]
+    vel_min: [-0.5, -0.5]
     shape:
       - {name: circle, radius: 0.15}
     color: 'r'
 
-  # 6: transfer aisle y = 12.4, left half, avoids the robots.
+  # 6: transfer aisle above the conveyor, left, avoids the robots.
   - number: 1
     kinematics: {name: omni}
-    behavior: {name: rvo, loop: true}
+    behavior: {name: rvo, loop: true, neighbor_threshold: 1.5}
     distribution:
       name: random
       range_low: [1.0, 12.1, -3.1416]
       range_high: [9.4, 12.7, 3.1416]
-    vel_max: [0.2, 0.2]
-    vel_min: [-0.2, -0.2]
+    vel_max: [0.5, 0.5]
+    vel_min: [-0.5, -0.5]
     shape:
       - {name: circle, radius: 0.15}
     color: 'r'
 
-  # 7: transfer aisle y = 12.4, right half, avoids the robots.
+  # 7: transfer aisle above the conveyor, right, avoids the robots.
   - number: 1
     kinematics: {name: omni}
-    behavior: {name: rvo, loop: true}
+    behavior: {name: rvo, loop: true, neighbor_threshold: 1.5}
     distribution:
       name: random
       range_low: [10.6, 12.1, -3.1416]
       range_high: [19.0, 12.7, 3.1416]
-    vel_max: [0.2, 0.2]
-    vel_min: [-0.2, -0.2]
+    vel_max: [0.5, 0.5]
+    vel_min: [-0.5, -0.5]
+    shape:
+      - {name: circle, radius: 0.15}
+    color: 'r'
+
+  # 8: in front of the stations, x = 6.0, ignores the robots.
+  - number: 1
+    kinematics: {name: omni}
+    behavior: {name: dash, loop: true}
+    distribution:
+      name: random
+      range_low: [3.6, 3.4, 0.0]
+      range_high: [8.4, 4.2, 0.0]
+    vel_max: [0.5, 0.5]
+    vel_min: [-0.5, -0.5]
+    shape:
+      - {name: circle, radius: 0.15}
+    color: 'r'
+
+  # 9: in front of the storage, x = 6.0, avoids the robots.
+  - number: 1
+    kinematics: {name: omni}
+    behavior: {name: rvo, loop: true, neighbor_threshold: 1.5}
+    distribution:
+      name: random
+      range_low: [3.6, 15.8, -3.1416]
+      range_high: [8.4, 16.6, 3.1416]
+    vel_max: [0.5, 0.5]
+    vel_min: [-0.5, -0.5]
+    shape:
+      - {name: circle, radius: 0.15}
+    color: 'r'
+
+  # 10: in front of the stations, x = 14.0, ignores the robots.
+  - number: 1
+    kinematics: {name: omni}
+    behavior: {name: dash, loop: true}
+    distribution:
+      name: random
+      range_low: [11.6, 3.4, 0.0]
+      range_high: [16.4, 4.2, 0.0]
+    vel_max: [0.5, 0.5]
+    vel_min: [-0.5, -0.5]
+    shape:
+      - {name: circle, radius: 0.15}
+    color: 'r'
+
+  # 11: in front of the storage, x = 14.0, avoids the robots.
+  - number: 1
+    kinematics: {name: omni}
+    behavior: {name: rvo, loop: true, neighbor_threshold: 1.5}
+    distribution:
+      name: random
+      range_low: [11.6, 15.8, -3.1416]
+      range_high: [16.4, 16.6, 3.1416]
+    vel_max: [0.5, 0.5]
+    vel_min: [-0.5, -0.5]
     shape:
       - {name: circle, radius: 0.15}
     color: 'r'

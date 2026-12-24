@@ -13,7 +13,7 @@ from typing import Any
 import numpy as np
 
 from src.adapter import RADIUS_FACTOR
-from src.bench.controllers import create_controller
+from src.bench.controllers import create_controller, load_policy
 from src.gymnasium_env import IRSimGymEnv
 from src.gymnasium_runner import StepCallback, run_gymnasium_policy
 from src.world_utils import add_environment_arguments, selected_world_path
@@ -86,9 +86,14 @@ def run_planner(
     wide: bool = False,
     default_world: str | None = None,
     after_step: Callable[[np.ndarray], StepCallback] | None = None,
+    command_kinematics: str | None = None,
     **_: Any,
 ) -> None:
-    """Runs one episode. ``after_step`` receives the commands and returns the drawing callback."""
+    """Runs one episode. ``after_step`` receives the commands and returns the drawing callback.
+
+    ``command_kinematics`` ("omni" or "diff", the one of the method) accepts a team that mixes both,
+    through the onboard converter, as the benchmark does.
+    """
     environment_path = selected_world_path(
         args,
         default_world=default_world,
@@ -98,6 +103,14 @@ def run_planner(
         default_wide=wide,
     )
     print(f"Environment: {environment_path}")
+    values = {p: getattr(args, f"planner_{p}") for _, p, _, _ in options}
+    controller_options = {
+        "arrival_threshold": args.arrival_threshold,
+        "radius_factor": args.radius_factor,
+        "planner": {p: value for p, value in values.items() if value is not None},
+    }
+    # Learned methods bring their own observation; None in the planners.
+    controller_options["setup"] = setup = load_policy(method, controller_options)
     env = IRSimGymEnv(
         environment_path,
         render_mode="human" if args.render else None,
@@ -106,18 +119,11 @@ def run_planner(
         arrival_threshold=args.arrival_threshold,
         seed=args.seed,
         start_jitter=args.start_jitter,
+        command_kinematics=command_kinematics,
+        observation_adapter=setup.observation_adapter if setup else None,
     )
     try:
-        values = {p: getattr(args, f"planner_{p}") for _, p, _, _ in options}
-        controller = create_controller(
-            method,
-            env,
-            {
-                "arrival_threshold": args.arrival_threshold,
-                "radius_factor": args.radius_factor,
-                "planner": {p: value for p, value in values.items() if value is not None},
-            },
-        )
+        controller = create_controller(method, env, controller_options)
         controller.set_episode_seed(args.seed)
         controller.reset()
         commands = np.zeros((len(env.sim.robot_list), 2))

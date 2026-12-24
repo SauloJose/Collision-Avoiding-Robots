@@ -630,14 +630,39 @@ class ScenarioTests(unittest.TestCase):
             )
 
     def test_moving_obstacles_of_scenario_6(self) -> None:
-        # Two avoid the robots (the left and the right columns); three ignore them.
-        world = yaml.safe_load(resolve_scenario("env6").read_text(encoding="utf-8-sig"))
-        moving = [o for o in world["obstacle"] if "behavior" in o]
-        self.assertEqual([o["number"] for o in moving], [1] * 5)
-        self.assertEqual(
-            [o["behavior"].get("target_roles", "all") for o in moving],
-            ["all", "obstacle", "obstacle", "all", "obstacle"],
-        )
+        # rvo: avoids the robots; dash: ignores them. Every one is red.
+        for name in scenario_catalog()[6]:
+            with self.subTest(scenario=name):
+                world = yaml.safe_load(resolve_scenario(name).read_text(encoding="utf-8-sig"))
+                moving = [o for o in world["obstacle"] if "behavior" in o]
+                self.assertEqual({o["behavior"]["name"] for o in moving}, {"rvo", "dash"})
+                self.assertEqual({o["color"] for o in moving}, {"r"})
+                for obstacle in moving:
+                    self.assertEqual(obstacle["number"], 1)
+                    if obstacle["behavior"]["name"] == "dash":  # IR-Sim does not rotate its velocity
+                        area = obstacle["distribution"]
+                        self.assertEqual((area["range_low"][2], area["range_high"][2]), (0.0, 0.0))
+
+    def test_moving_obstacles_keep_moving(self) -> None:
+        # Regression: rvo of IR-Sim sees a rack as the circle around it, and the obstacles of the
+        # aisles of scenario 6 stopped inside that circle.
+        for name in ("H_env2", *scenario_catalog()[6]):
+            with self.subTest(scenario=name):
+                env = make_env(name, seed=0)
+                for i, robot in enumerate(env.sim.robot_list):  # out of the way
+                    robot.sensors, robot.lidar = [], None
+                    robot.set_state(np.array([[-50.0 - 5 * i], [-50.0], [0.0]]), init=True)
+                moving = [o for o in env.sim.obstacle_list if o.kinematics == "omni"]
+                goals = np.array([np.ravel(o.goal)[:2] for o in moving])
+                before = np.array([np.ravel(o.state)[:2] for o in moving])
+                far = np.linalg.norm(goals - before, axis=1) > 0.5  # start and goal are random
+                travel = np.zeros(len(moving))
+                for _ in range(200):
+                    env.sim.step(action=[np.zeros((2, 1))] * len(env.sim.robot_list))
+                    now = np.array([np.ravel(o.state)[:2] for o in moving])
+                    travel += np.linalg.norm(now - before, axis=1)
+                    before = now
+                self.assertGreater(float(travel[far].min()), 7.0)  # 10 m at 0.5 m/s
 
     def test_converter_is_used_only_in_mixed_scenarios(self) -> None:
         for scenario in MIXED:

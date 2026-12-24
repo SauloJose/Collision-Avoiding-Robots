@@ -2,7 +2,7 @@
 
 Every value each method runs with in [HeDCA-Bench](../README.md), next to the authors' value, and
 whether it is the authors' value or one adjusted for the benchmark. This is a summary in tables: the reasons
-behind each value and the measured effect of each choice are in [`conf/README.md`](../conf/README.md),
+behind each value are in [`conf/README.md`](../conf/README.md),
 under the section with the same name as the method.
 
 The values were checked against the code and the YAMLs of [`conf/methods/`](../conf/methods/README.md)

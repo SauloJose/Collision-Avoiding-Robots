@@ -283,8 +283,7 @@ which are built on ORCA, are not affected.
   5 s would give 37.5. The same holds for ORCA's neighbor distance: 7.5 and 10 radii in the
   examples, 15 here, and 75 with the literal 15 m.
 - **Horizon of the static obstacles of AVOCADO.** It is the only value chosen in all the scenarios (24 at the time),
-  for `avocado` and `ddavocado` together, with episode seeds other than the ones of the benchmark
-  ([measurements](../../conf/README.md#horizon-of-the-static-obstacles)).
+  for `avocado` and `ddavocado` together, with episode seeds other than the ones of the benchmark.
 - The sensing range of AVOCADO (2.5 m, the limited sensing of its paper), its adaptation
   (`const_alpha = 100`), and its opinion parameters (Table I) are **not** changed.
 
@@ -501,7 +500,7 @@ network, according to the nearest LiDAR reading and the distance to the goal.
   proportional); the scan cast over the true geometry of obstacles and robots, instead of Stage, with
   the noise of the YAML; and `v = w = 0` within the goal tolerance.
 - [`conf/README.md`](../../conf/README.md#hybrid-rl) explains how it works, what differs from the
-  article, and what each choice changes.
+  article, and the values that are ours.
 
 ## Common Evaluation Limitations
 

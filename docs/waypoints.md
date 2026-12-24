@@ -2,7 +2,8 @@
 
 Since 2026-12-23, a robot of a [HeDCA-Bench](../README.md) scenario can receive a **sequence of
 goals**. It goes through them in order, and **the episode ends when every robot reaches its last
-goal**. No method changed, and the scenarios with a single goal give the same results as before. No scenario of the benchmark uses waypoints yet.
+goal**. No method changed, and the scenarios with a single goal give the same results as before. No scenario of the benchmark uses waypoints yet; the test
+project [`projects/waypoints`](../projects/waypoints/README.md) shows them in the warehouse of scenario 6.
 
 ## Summary
 

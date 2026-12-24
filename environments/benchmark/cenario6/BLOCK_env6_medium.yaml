@@ -278,25 +278,25 @@ obstacle:
     state: [17.2, 17.2, 0.0]
     color: 'k'
 
-  # Eight moving obstacles, each drawn (start and goal) inside its own free region: one
-  # stretch of each street, across at least one crossing; no two stretches overlap. Four
-  # people ignore the robots (target_roles: obstacle); four AGVs avoid everything.
+  # 12 moving obstacles at up to 0.5 m/s, each drawn (start and goal) inside its own free region.
+  # 6 avoid the robots (rvo) and 6 ignore them (dash: straight to their goal and back).
+  # dash needs heading 0: IR-Sim does not rotate its velocity to the heading.
 
-  # 0: street x = 4.6, upper stretch, ignores the robots.
+  # 0: street x = 4.6, top, ignores the robots.
   - number: 1
     kinematics: {name: omni}
-    behavior: {name: rvo, loop: true, target_roles: obstacle}
+    behavior: {name: dash, loop: true}
     distribution:
       name: random
-      range_low: [4.1, 10.6, -3.1416]
-      range_high: [5.1, 17.4, 3.1416]
-    vel_max: [0.2, 0.2]
-    vel_min: [-0.2, -0.2]
+      range_low: [4.1, 10.6, 0.0]
+      range_high: [5.1, 17.4, 0.0]
+    vel_max: [0.5, 0.5]
+    vel_min: [-0.5, -0.5]
     shape:
       - {name: circle, radius: 0.15}
     color: 'r'
 
-  # 1: street x = 8.2, lower stretch, avoids the robots.
+  # 1: street x = 8.2, bottom, avoids the robots.
   - number: 1
     kinematics: {name: omni}
     behavior: {name: rvo, loop: true}
@@ -304,27 +304,27 @@ obstacle:
       name: random
       range_low: [7.7, 2.6, -3.1416]
       range_high: [8.7, 9.4, 3.1416]
-    vel_max: [0.2, 0.2]
-    vel_min: [-0.2, -0.2]
+    vel_max: [0.5, 0.5]
+    vel_min: [-0.5, -0.5]
     shape:
       - {name: circle, radius: 0.15}
     color: 'r'
 
-  # 2: street x = 11.8, upper stretch, ignores the robots.
+  # 2: street x = 11.8, top, ignores the robots.
   - number: 1
     kinematics: {name: omni}
-    behavior: {name: rvo, loop: true, target_roles: obstacle}
+    behavior: {name: dash, loop: true}
     distribution:
       name: random
-      range_low: [11.3, 10.6, -3.1416]
-      range_high: [12.3, 17.4, 3.1416]
-    vel_max: [0.2, 0.2]
-    vel_min: [-0.2, -0.2]
+      range_low: [11.3, 10.6, 0.0]
+      range_high: [12.3, 17.4, 0.0]
+    vel_max: [0.5, 0.5]
+    vel_min: [-0.5, -0.5]
     shape:
       - {name: circle, radius: 0.15}
     color: 'r'
 
-  # 3: street x = 15.4, lower stretch, avoids the robots.
+  # 3: street x = 15.4, bottom, avoids the robots.
   - number: 1
     kinematics: {name: omni}
     behavior: {name: rvo, loop: true}
@@ -332,27 +332,27 @@ obstacle:
       name: random
       range_low: [14.9, 2.6, -3.1416]
       range_high: [15.9, 9.4, 3.1416]
-    vel_max: [0.2, 0.2]
-    vel_min: [-0.2, -0.2]
+    vel_max: [0.5, 0.5]
+    vel_min: [-0.5, -0.5]
     shape:
       - {name: circle, radius: 0.15}
     color: 'r'
 
-  # 4: street y = 4.6, middle stretch, ignores the robots.
+  # 4: street y = 4.6, ignores the robots.
   - number: 1
     kinematics: {name: omni}
-    behavior: {name: rvo, loop: true, target_roles: obstacle}
+    behavior: {name: dash, loop: true}
     distribution:
       name: random
-      range_low: [9.2, 4.1, -3.1416]
-      range_high: [14.4, 5.1, 3.1416]
-    vel_max: [0.2, 0.2]
-    vel_min: [-0.2, -0.2]
+      range_low: [9.2, 4.1, 0.0]
+      range_high: [14.4, 5.1, 0.0]
+    vel_max: [0.5, 0.5]
+    vel_min: [-0.5, -0.5]
     shape:
       - {name: circle, radius: 0.15}
     color: 'r'
 
-  # 5: street y = 8.2, left stretch, avoids the robots.
+  # 5: street y = 8.2, avoids the robots.
   - number: 1
     kinematics: {name: omni}
     behavior: {name: rvo, loop: true}
@@ -360,27 +360,27 @@ obstacle:
       name: random
       range_low: [2.6, 7.7, -3.1416]
       range_high: [7.2, 8.7, 3.1416]
-    vel_max: [0.2, 0.2]
-    vel_min: [-0.2, -0.2]
+    vel_max: [0.5, 0.5]
+    vel_min: [-0.5, -0.5]
     shape:
       - {name: circle, radius: 0.15}
     color: 'r'
 
-  # 6: street y = 11.8, right stretch, ignores the robots.
+  # 6: street y = 11.8, ignores the robots.
   - number: 1
     kinematics: {name: omni}
-    behavior: {name: rvo, loop: true, target_roles: obstacle}
+    behavior: {name: dash, loop: true}
     distribution:
       name: random
-      range_low: [12.8, 11.3, -3.1416]
-      range_high: [17.4, 12.3, 3.1416]
-    vel_max: [0.2, 0.2]
-    vel_min: [-0.2, -0.2]
+      range_low: [12.8, 11.3, 0.0]
+      range_high: [17.4, 12.3, 0.0]
+    vel_max: [0.5, 0.5]
+    vel_min: [-0.5, -0.5]
     shape:
       - {name: circle, radius: 0.15}
     color: 'r'
 
-  # 7: street y = 15.4, middle stretch, avoids the robots.
+  # 7: street y = 15.4, avoids the robots.
   - number: 1
     kinematics: {name: omni}
     behavior: {name: rvo, loop: true}
@@ -388,8 +388,64 @@ obstacle:
       name: random
       range_low: [5.6, 14.9, -3.1416]
       range_high: [10.8, 15.9, 3.1416]
-    vel_max: [0.2, 0.2]
-    vel_min: [-0.2, -0.2]
+    vel_max: [0.5, 0.5]
+    vel_min: [-0.5, -0.5]
+    shape:
+      - {name: circle, radius: 0.15}
+    color: 'r'
+
+  # 8: crossing (4.6, 4.6), avoids the robots.
+  - number: 1
+    kinematics: {name: omni}
+    behavior: {name: rvo, loop: true}
+    distribution:
+      name: random
+      range_low: [4.1, 2.6, -3.1416]
+      range_high: [5.1, 6.9, 3.1416]
+    vel_max: [0.5, 0.5]
+    vel_min: [-0.5, -0.5]
+    shape:
+      - {name: circle, radius: 0.15}
+    color: 'r'
+
+  # 9: crossing (8.2, 11.8), ignores the robots.
+  - number: 1
+    kinematics: {name: omni}
+    behavior: {name: dash, loop: true}
+    distribution:
+      name: random
+      range_low: [7.7, 10.4, 0.0]
+      range_high: [8.7, 13.9, 0.0]
+    vel_max: [0.5, 0.5]
+    vel_min: [-0.5, -0.5]
+    shape:
+      - {name: circle, radius: 0.15}
+    color: 'r'
+
+  # 10: crossing (11.8, 8.2), avoids the robots.
+  - number: 1
+    kinematics: {name: omni}
+    behavior: {name: rvo, loop: true}
+    distribution:
+      name: random
+      range_low: [11.3, 6.1, -3.1416]
+      range_high: [12.3, 9.6, 3.1416]
+    vel_max: [0.5, 0.5]
+    vel_min: [-0.5, -0.5]
+    shape:
+      - {name: circle, radius: 0.15}
+    color: 'r'
+
+  # 11: crossing (15.4, 15.4), ignores the robots.
+  - number: 1
+    kinematics: {name: omni}
+    behavior: {name: dash, loop: true}
+    distribution:
+      name: random
+      range_low: [14.9, 13.1, 0.0]
+      range_high: [15.9, 17.4, 0.0]
+    vel_max: [0.5, 0.5]
+    vel_min: [-0.5, -0.5]
     shape:
       - {name: circle, radius: 0.15}
     color: 'r'

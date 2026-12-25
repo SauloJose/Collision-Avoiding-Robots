@@ -10,9 +10,9 @@ by value, is in [`docs/methods.md`](../../../docs/methods.md#rl-rvo).
 
 From the root of the repository, with a window:
 
-```powershell
-python projects\RL_RVO_proj\entry.py
-python projects\RL_RVO_proj\entry.py --benchmark NH_env3 --no-render
+```bash
+python projects/RL_RVO_proj/entry.py
+python projects/RL_RVO_proj/entry.py --benchmark NH_env3 --no-render
 ```
 
 The default scenario is `NO_NH_env2`. The weights are `checkpoints/pre_train.pt`, the same as the ones of

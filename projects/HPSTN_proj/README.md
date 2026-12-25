@@ -16,26 +16,26 @@ in the [guide of `src/nn/hpstn/`](../../src/nn/hpstn/README.md).
 
 From the repository root:
 
-```powershell
+```bash
 pip install -r requirements.txt
-python projects\HPSTN_proj\entry.py
+python projects/HPSTN_proj/entry.py
 ```
 
-The default scenario is `environments\benchmark\worlds\world_ro.yaml`, with ten robots among static
+The default scenario is `environments/benchmark/worlds/world_ro.yaml`, with ten robots among static
 obstacles. Choose another one, with differential-drive robots or a mixed team, with the
 [shared options](../README.md#options):
 
-```powershell
-python projects\HPSTN_proj\entry.py --benchmark NH_env3 --show-lidar
-python projects\HPSTN_proj\entry.py --path environments\benchmark\cenario1\NH_env1.yaml
-python projects\HPSTN_proj\entry.py --checkpoint R_HPSTN --no-render
+```bash
+python projects/HPSTN_proj/entry.py --benchmark NH_env3 --show-lidar
+python projects/HPSTN_proj/entry.py --path environments/benchmark/cenario1/NH_env1.yaml
+python projects/HPSTN_proj/entry.py --checkpoint R_HPSTN --no-render
 ```
 
 `--checkpoint` chooses the weights: `O_HPSTN` (the default, and the one of the benchmark), `R_HPSTN`,
 and `C_HPSTN`, of the authors, or the folder of a training. `--device cuda` runs the network on a GPU,
 and `--help` lists all the options. In the benchmark the method is `hpstn`:
 
-```powershell
+```bash
 python -m src.bench.benchmark --method hpstn --environment 1
 ```
 
@@ -44,9 +44,9 @@ python -m src.bench.benchmark --method hpstn --environment 1
 `entryGym.py` trains the network with PPO, through the [Gymnasium interface](../../docs/gymnasium-irsim-concepts.md)
 of the simulator. A short run, only to check the code, and the policy it saves:
 
-```powershell
-python projects\HPSTN_proj\entryGym.py --total-steps 1200 --rollout-steps 120 --update-epochs 4 --output-dir src\nn\hpstn\models\runs\short
-python projects\HPSTN_proj\entry.py --checkpoint src\nn\hpstn\models\runs\short
+```bash
+python projects/HPSTN_proj/entryGym.py --total-steps 1200 --rollout-steps 120 --update-epochs 4 --output-dir src/nn/hpstn/models/runs/short
+python projects/HPSTN_proj/entry.py --checkpoint src/nn/hpstn/models/runs/short
 ```
 
 The options of a complete training, the worlds, and the reward are in the

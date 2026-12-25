@@ -16,18 +16,18 @@ chosen by the first moving robot as a red dashed line.
 
 From the repository root:
 
-```powershell
+```bash
 pip install -r requirements.txt
-python projects\DWA\entry.py
+python projects/DWA/entry.py
 ```
 
-The default scenario is `environments\benchmark\cenario4\NH_env4.yaml`. Choose another one, with
+The default scenario is `environments/benchmark/cenario4/NH_env4.yaml`. Choose another one, with
 differential-drive robots or a mixed team, with the [shared options](../README.md#options):
 
-```powershell
-python projects\DWA\entry.py --benchmark NH_env2
-python projects\DWA\entry.py --path environments\benchmark\cenario0\NH_R8_env0.yaml
-python projects\DWA\entry.py --teste --num-robots 10 --no-render
+```bash
+python projects/DWA/entry.py --benchmark NH_env2
+python projects/DWA/entry.py --path environments/benchmark/cenario0/NH_R8_env0.yaml
+python projects/DWA/entry.py --teste --num-robots 10 --no-render
 ```
 
 `--alpha`, `--beta`, `--gamma`, `--acceleration`, `--angular-acceleration`,

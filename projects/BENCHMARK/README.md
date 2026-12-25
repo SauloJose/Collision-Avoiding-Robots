@@ -5,8 +5,8 @@ which are test projects that run one method by itself, this one produces the res
 benchmark: it runs one or more registered methods on IR-Sim scenarios with deterministic seeds and
 exports tables, CSVs, and JSON. These two commands are equivalent (from the repository root):
 
-```powershell
-python projects\BENCHMARK\entry.py --method orca --environment 1
+```bash
+python projects/BENCHMARK/entry.py --method orca --environment 1
 python -m src.bench.benchmark --method orca --environment 1
 ```
 
@@ -25,7 +25,7 @@ Registered methods: `orca`, `rvo`, `vo`, `avocado` (holonomic), `sorca`, `nhorca
 [`conf/methods/`](../../conf/methods/README.md), and a new YAML there is a new option of `--method`.
 `python -m src.bench.check_methods` lists them with their configuration and tests each one.
 
-```powershell
+```bash
 # One method on the 30 default scenarios of its type
 python -m src.bench.benchmark --method avocado --episodes 30
 
@@ -103,14 +103,14 @@ in the folder of `entry.py`, which has every option with its default: edit it to
 plain run. `--config` reads another YAML **in its place**; the keys that file leaves out take the
 built-in defaults, so the simplest way to make one is to copy `default.yaml`.
 
-```powershell
+```bash
 # configs/default.yaml (from the repository root or from projects/BENCHMARK)
-python projects\BENCHMARK\entry.py
-cd projects\BENCHMARK; python entry.py
+python projects/BENCHMARK/entry.py
+cd projects/BENCHMARK; python entry.py
 
 # configs/steptime_20hz.yaml, or any YAML by its path
 python entry.py --config steptime_20hz
-python entry.py --config D:\runs\my_run.yaml
+python entry.py --config ~/runs/my_run.yaml
 
 # The same, with one episode: an option typed on the command line replaces the one of the file
 python entry.py --config steptime_20hz --episodes 1
@@ -123,15 +123,15 @@ environment: [0, 1]
 episodes: 30
 steptime: 50                        # ms
 max_steps: 1000                     # keeps the horizon of 50 s
-output: D:/runs/20hz/results.json   # results_orca…, results_nhorca…, results_dwa… in D:/runs/20hz
-report: D:/runs/20hz/report.txt
+output: ~/runs/20hz/results.json    # results_orca…, results_nhorca…, results_dwa… in ~/runs/20hz
+report: ~/runs/20hz/report.txt
 ```
 
 | Rule | Detail |
 |---|---|
 | Keys | The long name of the option without the dashes, with `_` or `-` (`max_steps` or `max-steps` for `--max-steps`). An unknown key is an error, with the list of valid ones. |
 | Values | Read as if they had been typed on the command line: the same types and choices. Options that take several values take a list (`environment: [0, 1]`) or a single value (`environment: 6`); flags take `true` or `false`. |
-| Paths | `output`, `report`, and the YAML paths of `scenarios` start at the repository root when they are relative, wherever the command runs. The path of `--config` starts at the folder where the command runs. |
+| Paths | `output`, `report`, and the YAML paths of `scenarios` start at the repository root when they are relative, wherever the command runs. The path of `--config` starts at the folder where the command runs. `~` is the home folder, on Windows too. |
 | `null`, key left out | The built-in default (the one of the table of [Options](#options)). |
 | Priority | Command line, then the file, then the built-in defaults. |
 | Groups | `--method`/`--many-methods` and `--environment`/`--scenarios` are mutually exclusive. A file cannot set both options of a pair, and one of them typed on the command line replaces the pair of the file (`--method avocado` overrides `many_methods`, and `--scenarios` overrides `environment`). |
@@ -165,7 +165,7 @@ the three noises (`config.perception_level_std`, `config.localization_level_std`
 `config.lidar_level_std`, `config.perception_pos_std_by_scenario`, and
 `config.localization_std_by_scenario`).
 
-```powershell
+```bash
 # One source at a time
 python -m src.bench.benchmark --method hpstn --scenarios NH_env5_high --perception off          # LiDAR only
 python -m src.bench.benchmark --method hpstn --scenarios NH_env5 --perception-pos-std 0.10      # communication only
@@ -181,7 +181,7 @@ without changing the files. It changes the simulation and everything that reads 
 it: the `dt` of the planners that take it from the scenario, the velocity estimate of the
 perception, and the times of the metrics. The JSON records it in seconds, as `config.step_time`.
 
-```powershell
+```bash
 # 20 Hz, keeping the horizon of 50 s
 python -m src.bench.benchmark --method orca --environment 0 --steptime 50 --max-steps 1000
 ```
@@ -200,8 +200,8 @@ first one **replaces** the report of the previous run in that file: copy it, or 
 `--report`, to keep it.
 
 The data files go to `output_dir/BENCHMARK/<method>/`, which is not versioned, or next to the path of
-`--output` (`output:` in the YAML). That path names a file, not a folder: `--output D:\runs\run1.json`
-gives `D:\runs\run1_<method><tags>.json` and the CSVs next to it, one set per method.
+`--output` (`output:` in the YAML). That path names a file, not a folder: `--output ~/runs/run1.json`
+gives `~/runs/run1_<method><tags>.json` and the CSVs next to it, one set per method.
 
 | File | Contents |
 |---|---|
@@ -237,7 +237,7 @@ used (a value typed on the command line replaces the one of the file here too):
 
 ```text
 === BENCHMARK SUMMARY — Method: ORCA | Device: CPU | Total Time: 1.88s ===
-Config file: C:\...\projects\BENCHMARK\configs\fast.yaml
+Config file: .../projects/BENCHMARK/configs/fast.yaml
 Settings: episodes: 2 | max_steps: 10 | steptime: 50 | seed: 0 | start_jitter: 0.05 | goal_tolerance: 0.2
           velocity_epsilon: 0.01 | deadlock_time: 2.0 | stop_on_collision: false | perception: auto
           perception_pos_std: null | perception_pos_std_levels: [0.02, 0.05, 0.1] | lidar_std_levels: [0.01, 0.05, 0.3]
@@ -305,7 +305,7 @@ config = BenchmarkConfig(
     scenarios=("NO_C_env1", "C_env1"),
     episodes=1,
     controller_options={"planner": {"t_h": 2.0}},  # overrides one parameter of the planner
-    output_path=Path("D:/tests/example.json"),
+    output_path=Path("~/tests/example.json"),
 )
 summary = BenchmarkRunner(config).run()
 print(summary.scenarios["C_env1"]["individual_success_rate"])

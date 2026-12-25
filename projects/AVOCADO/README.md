@@ -21,23 +21,23 @@ of the library, 0.5, turns it into plain ORCA.
 
 From the repository root:
 
-```powershell
+```bash
 pip install -r requirements.txt
-python projects\AVOCADO\entry.py
+python projects/AVOCADO/entry.py
 ```
 
 `requirements.txt` compiles and installs the library (`pyavocado`) with `extras/pyavocado`, from
 the sources of the submodule `extras/AVOCADO`. It needs a C++ compiler; see
 [Installation](../../README.md#installation). To add it to an installation made without it, run
-`pip install .\extras\pyavocado`.
+`pip install ./extras/pyavocado`.
 
-The default scenario is `environments\benchmark\cenario2\env2.yaml`. Choose another one, with
+The default scenario is `environments/benchmark/cenario2/env2.yaml`. Choose another one, with
 holonomic robots or a mixed team, with the [shared options](../README.md#options):
 
-```powershell
-python projects\AVOCADO\entry.py --benchmark H_env4
-python projects\AVOCADO\entry.py --path environments\benchmark\cenario0\H_R14_env0.yaml
-python projects\AVOCADO\entry.py --teste --num-robots 50 --no-render
+```bash
+python projects/AVOCADO/entry.py --benchmark H_env4
+python projects/AVOCADO/entry.py --path environments/benchmark/cenario0/H_R14_env0.yaml
+python projects/AVOCADO/entry.py --teste --num-robots 50 --no-render
 ```
 
 `--time-horizon`, `--time-horizon-obst`, `--neighbor-dist`, `--max-neighbors`, `--base-bias`,

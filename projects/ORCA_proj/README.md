@@ -18,18 +18,18 @@ direction of the preferred velocity by
 
 From the repository root:
 
-```powershell
+```bash
 pip install -r requirements.txt
-python projects\ORCA_proj\entry.py
+python projects/ORCA_proj/entry.py
 ```
 
-The default scenario is `environments\benchmark\cenario4\env4.yaml`. Choose another one, with
+The default scenario is `environments/benchmark/cenario4/env4.yaml`. Choose another one, with
 holonomic robots or a mixed team, with the [shared options](../README.md#options):
 
-```powershell
-python projects\ORCA_proj\entry.py --benchmark H_env3
-python projects\ORCA_proj\entry.py --path environments\benchmark\cenario0\H_R14_env0.yaml
-python projects\ORCA_proj\entry.py --congested --num-robots 20 --no-render
+```bash
+python projects/ORCA_proj/entry.py --benchmark H_env3
+python projects/ORCA_proj/entry.py --path environments/benchmark/cenario0/H_R14_env0.yaml
+python projects/ORCA_proj/entry.py --congested --num-robots 20 --no-render
 ```
 
 The planner runs with the same values as in the benchmark; `--t-h`, `--t-h-obst`,
@@ -37,8 +37,8 @@ The planner runs with the same values as in the benchmark; `--t-h`, `--t-h-obst`
 `--radius-factor` change them, and `--help` lists all the options. To run with the values of
 the official examples instead:
 
-```powershell
-python projects\ORCA_proj\entry.py --path environments\benchmark\cenario0\H_R14_env0.yaml --t-h 5 --t-h-obst 5 --d-max 15 --base-bias 0 --noise-scale 0
+```bash
+python projects/ORCA_proj/entry.py --path environments/benchmark/cenario0/H_R14_env0.yaml --t-h 5 --t-h-obst 5 --d-max 15 --base-bias 0 --noise-scale 0
 ```
 
 ORCA is a classical planner and does not require policy training.

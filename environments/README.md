@@ -124,9 +124,9 @@ clean version to pair with). The description of each layout is also at the top o
 
 ### Previews
 
-```powershell
-python environments\benchmark\images.py
-python environments\benchmark\test.py --environment environments\benchmark\cenario1\C_env1.yaml
+```bash
+python environments/benchmark/images.py
+python environments/benchmark/test.py --environment environments/benchmark/cenario1/C_env1.yaml
 ```
 
 The first command saves one PNG per YAML in `results/cenarios/cenario<N>/` without
@@ -219,14 +219,14 @@ sequence. Placement spacing is based on the largest robot radius.
 
 Examples (run from the repository root):
 
-```powershell
-python utils\gerador_yaml.py --layout circular --num-robots 10 --num-obstacles 10 --obstacle-mode static --obstacle-shape square
-python utils\gerador_yaml.py --layout random --num-robots 20 --seed 7
-python utils\gerador_yaml.py --layout dense --num-robots 10 --num-obstacles 20 --obstacle-mode static
-python utils\gerador_yaml.py --layout random --num-robots 10 --num-obstacles 12 --obstacle-mode dynamic
-python utils\gerador_yaml.py --layout narrow --num-robots 10
-python utils\gerador_yaml.py --layout random --num-robots 10 --robot-types omni diff --num-obstacles 8 --obstacle-mode static
-python utils\gerador_yaml.py --layout random --num-robots 10 --robot-types omni diff --robot-radii 0.18 0.3 0.45 --num-obstacles 8 --obstacle-mode static
+```bash
+python utils/gerador_yaml.py --layout circular --num-robots 10 --num-obstacles 10 --obstacle-mode static --obstacle-shape square
+python utils/gerador_yaml.py --layout random --num-robots 20 --seed 7
+python utils/gerador_yaml.py --layout dense --num-robots 10 --num-obstacles 20 --obstacle-mode static
+python utils/gerador_yaml.py --layout random --num-robots 10 --num-obstacles 12 --obstacle-mode dynamic
+python utils/gerador_yaml.py --layout narrow --num-robots 10
+python utils/gerador_yaml.py --layout random --num-robots 10 --robot-types omni diff --num-obstacles 8 --obstacle-mode static
+python utils/gerador_yaml.py --layout random --num-robots 10 --robot-types omni diff --robot-radii 0.18 0.3 0.45 --num-obstacles 8 --obstacle-mode static
 ```
 
 `--world-size` accepts a square side length or separate width and height, for

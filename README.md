@@ -67,21 +67,45 @@ The `NO_` versions remove the obstacles (in scenario 2, only the moving ones), s
 
 ## Installation
 
-Python 3.11 or newer is required; the experiments used 3.11.9, the only version tested. AVOCADO's
-library is compiled during the installation, so a C++ compiler is needed too: on Windows, the
-"Desktop development with C++" workload of the
-[Visual Studio Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/); on Linux,
-`g++` (the `build-essential` package); on macOS, the Xcode command line tools. pip downloads CMake
-and Cython by itself.
+HeDCA-Bench runs on Windows and on Linux, with Python 3.11 or newer. The experiments used Python
+3.11.9 on Windows 11; the tests also pass on Ubuntu 26.04, with Python 3.11 and 3.14.
+
+**1. The system.** AVOCADO's library is compiled during the installation, so a C++ compiler is needed
+(pip downloads CMake and Cython by itself).
+
+| System | What to install |
+|---|---|
+| Windows | [Python](https://www.python.org/downloads/), [Git](https://git-scm.com/), and the "Desktop development with C++" workload of the [Visual Studio Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/) |
+| Linux (Debian, Ubuntu) | `sudo apt install git build-essential python3-venv python3-tk`. The last one is for the window of the simulator (`--render` and the test projects); without it, everything else runs. |
+
+macOS needs the Xcode command line tools, and was not tested.
+
+**2. The code**, with its submodules:
 
 ```bash
 git clone --recurse-submodules https://github.com/SauloJose/Collision-Avoiding-Robots.git
 cd Collision-Avoiding-Robots
-python -m venv .venv
 ```
 
-Activate the environment (`.venv\Scripts\Activate.ps1` in PowerShell, `source .venv/bin/activate`
-in Linux and macOS) and, from the root of the repository, install everything:
+**3. A virtual environment.** On Windows (PowerShell):
+
+```powershell
+python -m venv .venv
+.venv\Scripts\Activate.ps1
+```
+
+On Linux:
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install torch==2.15.0 --index-url https://download.pytorch.org/whl/cpu   # without an NVIDIA GPU
+```
+
+The last line installs the CPU build of PyTorch, the one of the experiments. Without it, pip installs
+the CUDA build on Linux: about 3 GB to download, most of it NVIDIA libraries.
+
+**4. The project**, from the root of the repository:
 
 ```bash
 pip install -r requirements.txt
@@ -97,6 +121,8 @@ folder of the clone.
 | No C++ compiler | `pip install -e .` installs everything except AVOCADO. Every method runs except `avocado` and `ddavocado`; `pip install ./extras/pyavocado` adds them later. |
 | Cloned without `--recurse-submodules` | `git submodule update --init` downloads `extras/AVOCADO` (the sources of AVOCADO) and `extras/HybridRL` (the third-party network and weights that `hybridrl` needs). |
 | GPU | First install PyTorch 2.15.0 for your CUDA version ([pytorch.org](https://pytorch.org/get-started/locally/)), then `requirements.txt`, which keeps it. The DRL methods use it with `--device cuda`. |
+| Linux with a Python older than 3.11 | [uv](https://docs.astral.sh/uv/) creates the environment with its own Python, which already opens the window: `uv venv --seed --python 3.11 .venv`, in place of `python3 -m venv .venv`. |
+| The same folder on Windows and on Linux (WSL) | One environment for each system, for example `.venv` and `.venv-linux`. |
 
 To check the installation, run a few steps of every method (or of the ones you name):
 
@@ -106,9 +132,9 @@ python -m src.bench.check_methods
 
 ## Running HeDCA-Bench
 
-From the root of the repository:
+From the root of the repository, with the same commands in PowerShell and in bash:
 
-```powershell
+```bash
 # The 30 default scenarios of a method (the first run is slower: Numba compiles the planners)
 python -m src.bench.benchmark --method orca
 
@@ -122,10 +148,10 @@ python -m src.bench.benchmark --method dwa --scenarios NH_R14_env0 C_env1 --epis
 python -m src.bench.benchmark --method hpstn --device cuda
 
 # The options of a YAML; the ones typed on the command line replace them
-python -m src.bench.benchmark --config D:\runs\my_run.yaml --episodes 1
+python -m src.bench.benchmark --config ~/runs/my_run.yaml --episodes 1
 ```
 
-`python projects\BENCHMARK\entry.py` is the same command line. Without `--config`, the options come from [`projects/BENCHMARK/configs/default.yaml`](projects/BENCHMARK/configs/default.yaml), which has all of them with their defaults.
+`python projects/BENCHMARK/entry.py` is the same command line. Without `--config`, the options come from [`projects/BENCHMARK/configs/default.yaml`](projects/BENCHMARK/configs/default.yaml), which has all of them with their defaults.
 
 - **Scenarios.** Without `--scenarios`, a method runs the ones of [`conf/scenarios.yaml`](conf/scenarios.yaml) whose robots have its kinematics, and the mixed ones. Each name is a YAML of `environments/benchmark/cenario<N>/`; `--environment N` keeps only the ones of environment N. A new scenario is its YAML and one line in that file ([how to add one](environments/README.md#add-a-scenario)).
 - **Episodes.** Each scenario runs `--episodes` episodes (10 by default), with seeds derived from its name.
@@ -137,9 +163,9 @@ Every option is in [`projects/BENCHMARK/README.md`](projects/BENCHMARK/README.md
 
 The folders of `projects/` run one method in one scenario, with a window, to check its code and watch how it behaves, with the same planner and parameters as the benchmark:
 
-```powershell
-python projects\ORCA_proj\entry.py
-python projects\ORCA_proj\entry.py --benchmark H_env3 --seed 3
+```bash
+python projects/ORCA_proj/entry.py
+python projects/ORCA_proj/entry.py --benchmark H_env3 --seed 3
 ```
 
 They do not produce the results of HeDCA-Bench. The list of projects and their options are in [`projects/README.md`](projects/README.md).

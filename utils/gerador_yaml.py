@@ -438,7 +438,7 @@ def generate_env_yaml(
             / file_name
         )
 
-    out_file = Path(output_path)
+    out_file = Path(output_path).expanduser()
     out_file.parent.mkdir(parents=True, exist_ok=True)
     out_file.write_text("\n".join(lines).rstrip() + "\n", encoding="utf-8")
     print(

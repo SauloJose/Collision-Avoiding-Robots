@@ -18,25 +18,25 @@ are in the [guide of `src/nn/rlrvo/`](../../src/nn/rlrvo/README.md).
 
 From the repository root:
 
-```powershell
+```bash
 pip install -r requirements.txt
-python projects\RL_RVO_proj\entry.py
+python projects/RL_RVO_proj/entry.py
 ```
 
-The default scenario is `environments\benchmark\cenario2\NO_NH_env2.yaml`. Choose another one, with
+The default scenario is `environments/benchmark/cenario2/NO_NH_env2.yaml`. Choose another one, with
 differential-drive robots or a mixed team, with the [shared options](../README.md#options):
 
-```powershell
-python projects\RL_RVO_proj\entry.py --benchmark NH_env3
-python projects\RL_RVO_proj\entry.py --path environments\benchmark\cenario0\NO_NH_R10_env0.yaml
-python projects\RL_RVO_proj\entry.py --teste --num-robots 10 --no-render
+```bash
+python projects/RL_RVO_proj/entry.py --benchmark NH_env3
+python projects/RL_RVO_proj/entry.py --path environments/benchmark/cenario0/NO_NH_R10_env0.yaml
+python projects/RL_RVO_proj/entry.py --teste --num-robots 10 --no-render
 ```
 
 `--mu`, `--tau`, `--radius-margin`, and `--v-max` change the values used in the benchmark, and `--help`
 lists all the options. `--checkpoint` loads other weights: the file is a Python pickle, which can run
 code when it is loaded, so open only the ones you trust. In the benchmark the method is `rlrvo`:
 
-```powershell
+```bash
 python -m src.bench.benchmark --method rlrvo --environment 1
 ```
 

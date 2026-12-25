@@ -51,7 +51,7 @@ def resolve_config(name_or_path: str | Path, config_dir: Path = CONFIG_DIR) -> P
     ``default`` and ``default.yaml`` are ``config_dir/default.yaml``, unless a file with that
     name exists in the current folder.
     """
-    path = Path(name_or_path)
+    path = Path(name_or_path).expanduser()  # PowerShell does not replace the ~, as bash does
     if not path.is_file() and path.parent == Path("."):
         path = config_dir / (path.name if path.suffix else f"{path.name}.yaml")
     if not path.is_file():

@@ -42,5 +42,5 @@ device: cpu                   # DRL: cpu, cuda, cuda:N
 render: false
 render_interval: 0.05         # s between frames
 show_lidar: null              # null: draw_lidar of the method
-output: null                  # e.g. D:/runs/run1.json; null: output_dir/BENCHMARK/<method>/
+output: null                  # e.g. ~/runs/run1.json; null: output_dir/BENCHMARK/<method>/
 report: null                  # text report; null: projects/BENCHMARK/results/benchmark_data.txt

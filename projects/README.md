@@ -28,12 +28,12 @@ which runs the methods with fixed seeds and records the metrics.
 The projects share one command line (`src/planner_entry.py`), and `--help` lists all of it. They run from any
 folder.
 
-```powershell
-python projects\ORCA_proj\entry.py                                  # the default scenario
-python projects\ORCA_proj\entry.py --benchmark H_env3 --seed 3      # a scenario of the benchmark
-python projects\ORCA_proj\entry.py --path D:\worlds\my_world.yaml   # any YAML
-python projects\ORCA_proj\entry.py -n 10 --object-type static       # a test scenario
-python projects\ORCA_proj\entry.py --no-render --max-steps 500      # without a window
+```bash
+python projects/ORCA_proj/entry.py                                  # the default scenario
+python projects/ORCA_proj/entry.py --benchmark H_env3 --seed 3      # a scenario of the benchmark
+python projects/ORCA_proj/entry.py --path ~/worlds/my_world.yaml    # any YAML
+python projects/ORCA_proj/entry.py -n 10 --object-type static       # a test scenario
+python projects/ORCA_proj/entry.py --no-render --max-steps 500      # without a window
 ```
 
 | Option | Meaning |

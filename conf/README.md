@@ -36,7 +36,7 @@ config = BenchmarkConfig(
     scenarios=("NH_env3",),
     episodes=1,
     controller_options={"planner": {"alpha": 0.2, "beta": 0.4, "gamma": 0.4}},
-    output_path="D:/tests/dwa_weights.json",
+    output_path="~/tests/dwa_weights.json",
 )
 BenchmarkRunner(config).run()
 ```

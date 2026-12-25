@@ -46,13 +46,13 @@ means and where it comes from is in [`docs/methods.md`](../../docs/methods.md).
 
 3. **Check** it. This runs a few steps without objects, with noise, and in a mixed team:
 
-   ```powershell
+   ```bash
    python -m src.bench.check_methods my_method
    ```
 
 4. **Run** it like any other method, with `--render` to watch it:
 
-   ```powershell
+   ```bash
    python -m src.bench.benchmark --method my_method --environment 1
    ```
 

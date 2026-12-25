@@ -98,7 +98,7 @@ def main() -> None:
     config = load_config(checkpoint_directory(args.config_checkpoint))
     run = f"run_{datetime.now():%Y%m%d_%H%M%S}"
     # A relative path starts at the repository root.
-    output_dir = ROOT_DIR / (args.output_dir or MODELS_DIR / "runs" / run)
+    output_dir = ROOT_DIR / (args.output_dir or MODELS_DIR / "runs" / run).expanduser()
 
     random.seed(args.seed)
     np.random.seed(args.seed)

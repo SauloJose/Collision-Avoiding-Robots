@@ -16,17 +16,17 @@ RVO Library 1.1.1. The parameters are the ones of the official example; see
 
 From the repository root:
 
-```powershell
+```bash
 pip install -r requirements.txt
-python projects\RVO_proj\entry.py
+python projects/RVO_proj/entry.py
 ```
 
-The default scenario is `environments\benchmark\cenario2\NO_env2.yaml`. Choose another one, with
+The default scenario is `environments/benchmark/cenario2/NO_env2.yaml`. Choose another one, with
 holonomic robots or a mixed team, with the [shared options](../README.md#options):
 
-```powershell
-python projects\RVO_proj\entry.py --benchmark H_env3
-python projects\RVO_proj\entry.py --teste --num-robots 50 --no-render
+```bash
+python projects/RVO_proj/entry.py --benchmark H_env3
+python projects/RVO_proj/entry.py --teste --num-robots 50 --no-render
 ```
 
 `--safety-factor` (the weight `w`), `--n-samples`, `--d-max`, `--max-neighbors`, `--v-max`,

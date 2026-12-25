@@ -15,11 +15,11 @@ omnidirectional and differential robots, so any method drives it, through the
 
 From the repository root, with the [installation](../../README.md#installation) done:
 
-```powershell
-python projects\waypoints\entry.py
-python projects\waypoints\entry.py --seed 3          # other moving obstacles
-python projects\waypoints\entry.py --no-render       # only the messages
-python projects\waypoints\entry.py --path projects\waypoints\env\<name>.yaml
+```bash
+python projects/waypoints/entry.py
+python projects/waypoints/entry.py --seed 3          # other moving obstacles
+python projects/waypoints/entry.py --no-render       # only the messages
+python projects/waypoints/entry.py --path projects/waypoints/env/<name>.yaml
 ```
 
 - **Window:** the dashed line is the route of a robot, `r3.2` is the second waypoint of `r3`, the

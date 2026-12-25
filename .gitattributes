@@ -1,0 +1,6 @@
+# Line endings: LF in the repository, and the ones of each system in the working folder.
+* text=auto
+
+# Weights of the learned methods
+*.pt binary
+src/nn/rlrvo/checkpoints/pre_train binary

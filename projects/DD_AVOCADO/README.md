@@ -25,26 +25,26 @@ the preferred velocity of AVOCADO's
 
 From the repository root:
 
-```powershell
+```bash
 pip install -r requirements.txt
-python projects\DD_AVOCADO\entry.py
+python projects/DD_AVOCADO/entry.py
 ```
 
 It needs `pyavocado`, as [AVOCADO](../AVOCADO/README.md#run) does. The default scenario is
-`environments\benchmark\cenario2\NO_NH_env2.yaml`. Choose another one, with differential-drive
+`environments/benchmark/cenario2/NO_NH_env2.yaml`. Choose another one, with differential-drive
 robots or a mixed team, with the [shared options](../README.md#options):
 
-```powershell
-python projects\DD_AVOCADO\entry.py --benchmark NH_env3
-python projects\DD_AVOCADO\entry.py --path environments\benchmark\cenario0\NH_R14_env0.yaml
-python projects\DD_AVOCADO\entry.py --teste --num-robots 50 --no-render
+```bash
+python projects/DD_AVOCADO/entry.py --benchmark NH_env3
+python projects/DD_AVOCADO/entry.py --path environments/benchmark/cenario0/NH_R14_env0.yaml
+python projects/DD_AVOCADO/entry.py --teste --num-robots 50 --no-render
 ```
 
 `--error-max`, `--t-maneuver`, `--wheel-base`, the parameters of AVOCADO (`--time-horizon`,
 `--base-bias`, `--const-alpha`, ...), and `--radius-factor` change the values used in the
 benchmark; `--help` lists all the options. In the benchmark the method is `ddavocado`:
 
-```powershell
+```bash
 python -m src.bench.benchmark --method ddavocado --environment 1
 ```
 

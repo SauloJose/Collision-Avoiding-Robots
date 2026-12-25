@@ -7,6 +7,7 @@ import csv
 from dataclasses import asdict
 import io
 import json
+import os
 from pathlib import Path
 import tempfile
 from types import SimpleNamespace
@@ -1301,6 +1302,16 @@ class ConfigFileTests(unittest.TestCase):
             self.assertEqual(config_file.resolve_config(name, self.folder), path.resolve())
         with self.assertRaisesRegex(config_file.ConfigFileError, "not found.*smoke"):
             config_file.resolve_config("other", self.folder)
+
+    def test_the_paths_may_start_at_the_home_folder(self) -> None:
+        # bash replaces the ~ by itself; PowerShell and the YAML give it to the program.
+        path = self.write("output: ~/runs/a.json\nreport: ~/runs/a.txt\n")
+        home = {"HOME": str(self.folder), "USERPROFILE": str(self.folder)}
+        with mock.patch.dict(os.environ, home):
+            (config,), report = self.parse_with_report("--method", "orca", "--config", "~/run.yaml")
+        self.assertEqual(config.config_file, str(path.resolve()))
+        self.assertEqual(Path(config.output_path), self.folder / "runs" / "a_orca.json")
+        self.assertEqual(report, self.folder / "runs" / "a.txt")
 
 
 class RemainingTimeTests(unittest.TestCase):

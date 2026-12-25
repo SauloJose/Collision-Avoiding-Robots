@@ -12,19 +12,19 @@ speeds. `PySORCA` is in `src/sorca.py`; the values are the ones of the paper (se
 
 From the repository root:
 
-```powershell
+```bash
 pip install -r requirements.txt
-python projects\S-ORCA_proj\entry.py
+python projects/S-ORCA_proj/entry.py
 ```
 
 The default is 100 differential-drive robots in
-`environments\teste\homo\circular\non_holonomic\objects\none\homo_env_100_wide.yaml`.
+`environments/teste/homo/circular/non_holonomic/objects/none/homo_env_100_wide.yaml`.
 Choose another one, with differential-drive robots or a mixed team, with the
 [shared options](../README.md#options):
 
-```powershell
-python projects\S-ORCA_proj\entry.py --benchmark NH_env3
-python projects\S-ORCA_proj\entry.py --teste --num-robots 10 --no-wide --no-render
+```bash
+python projects/S-ORCA_proj/entry.py --benchmark NH_env3
+python projects/S-ORCA_proj/entry.py --teste --num-robots 10 --no-wide --no-render
 ```
 
 `--d-scale` is the offset of the effective center in robot radii and `--wheel-base` the

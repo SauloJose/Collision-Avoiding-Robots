@@ -16,10 +16,10 @@ with the article, value by value, is in [`docs/methods.md`](../../../docs/method
 
 From the root of the repository, with a window:
 
-```powershell
-python projects\HPSTN_proj\entry.py
-python projects\HPSTN_proj\entry.py --checkpoint R_HPSTN --benchmark NH_env5 --show-lidar
-python projects\HPSTN_proj\entry.py --path environments\benchmark\worlds\world_co.yaml --no-render
+```bash
+python projects/HPSTN_proj/entry.py
+python projects/HPSTN_proj/entry.py --checkpoint R_HPSTN --benchmark NH_env5 --show-lidar
+python projects/HPSTN_proj/entry.py --path environments/benchmark/worlds/world_co.yaml --no-render
 ```
 
 `--checkpoint` is one of the three checkpoints of the authors or the folder of a [training](#train). `R_HPSTN`,
@@ -31,10 +31,10 @@ available is an error.
 To compare checkpoints, use the [benchmark](../../../projects/BENCHMARK/README.md). Its seeds come from the name of
 the scenario, so every checkpoint runs the same episodes:
 
-```powershell
-foreach ($name in "R_HPSTN", "O_HPSTN", "C_HPSTN") {
-  python -m src.bench.benchmark --method hpstn --checkpoint $name --scenarios environments\benchmark\worlds\world_ro.yaml --episodes 100 --output output_dir\BENCHMARK\hpstn\world_ro_$name.json
-}
+```bash
+python -m src.bench.benchmark --method hpstn --checkpoint R_HPSTN --scenarios environments/benchmark/worlds/world_ro.yaml --episodes 100 --output output_dir/BENCHMARK/hpstn/world_ro_R_HPSTN.json
+python -m src.bench.benchmark --method hpstn --checkpoint O_HPSTN --scenarios environments/benchmark/worlds/world_ro.yaml --episodes 100 --output output_dir/BENCHMARK/hpstn/world_ro_O_HPSTN.json
+python -m src.bench.benchmark --method hpstn --checkpoint C_HPSTN --scenarios environments/benchmark/worlds/world_ro.yaml --episodes 100 --output output_dir/BENCHMARK/hpstn/world_ro_C_HPSTN.json
 ```
 
 ## Compatible Worlds
@@ -50,26 +50,26 @@ The network only accepts the observation it was trained with, so the world needs
 Circular robots are observed as circles and rectangular ones as polygons, as in the environment of the authors, but
 the checkpoints were trained with circular robots only.
 
-`utils\gerador_yaml.py` generates worlds ([its options](../../../environments/README.md#test-scenarios)). Its robots
+`utils/gerador_yaml.py` generates worlds ([its options](../../../environments/README.md#test-scenarios)). Its robots
 are omnidirectional by default, so ask for `diff`:
 
-```powershell
-python utils\gerador_yaml.py --layout random --num-robots 10 --robot-type diff --robot-radius 0.2 --num-obstacles 8 --obstacle-mode static --obstacle-shape circle --seed 7 --output environments\benchmark\worlds\hpstn_random_static_10.yaml
+```bash
+python utils/gerador_yaml.py --layout random --num-robots 10 --robot-type diff --robot-radius 0.2 --num-obstacles 8 --obstacle-mode static --obstacle-shape circle --seed 7 --output environments/benchmark/worlds/hpstn_random_static_10.yaml
 ```
 
 ## Train
 
-`projects\HPSTN_proj\entryGym.py` trains the network with PPO, on the CPU and without a window (`--render` opens it):
+`projects/HPSTN_proj/entryGym.py` trains the network with PPO, on the CPU and without a window (`--render` opens it):
 
-```powershell
+```bash
 # From scratch, for 1,200,000 steps
-python projects\HPSTN_proj\entryGym.py --path environments\benchmark\worlds\hpstn_random_static_10.yaml --seed 7 --output-dir src\nn\hpstn\models\runs\static_seed7
+python projects/HPSTN_proj/entryGym.py --path environments/benchmark/worlds/hpstn_random_static_10.yaml --seed 7 --output-dir src/nn/hpstn/models/runs/static_seed7
 
 # From the weights of a checkpoint
-python projects\HPSTN_proj\entryGym.py --init-checkpoint O_HPSTN --output-dir src\nn\hpstn\models\runs\finetune
+python projects/HPSTN_proj/entryGym.py --init-checkpoint O_HPSTN --output-dir src/nn/hpstn/models/runs/finetune
 
 # A short run, to check the code
-python projects\HPSTN_proj\entryGym.py --total-steps 1200 --rollout-steps 120 --update-epochs 4
+python projects/HPSTN_proj/entryGym.py --total-steps 1200 --rollout-steps 120 --update-epochs 4
 ```
 
 - The world is chosen with the options of the test projects; the default is `world_ro`.
@@ -80,9 +80,9 @@ python projects\HPSTN_proj\entryGym.py --total-steps 1200 --rollout-steps 120 --
 
 That folder is the checkpoint of the new policy:
 
-```powershell
-python projects\HPSTN_proj\entry.py --checkpoint src\nn\hpstn\models\runs\static_seed7
-python -m src.bench.benchmark --method hpstn --checkpoint src\nn\hpstn\models\runs\static_seed7
+```bash
+python projects/HPSTN_proj/entry.py --checkpoint src/nn/hpstn/models/runs/static_seed7
+python -m src.bench.benchmark --method hpstn --checkpoint src/nn/hpstn/models/runs/static_seed7
 ```
 
 ## Observation, Action, and Reward

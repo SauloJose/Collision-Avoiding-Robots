@@ -8,10 +8,10 @@ behaviors (if any) so the scenario can be inspected visually.
 
 Run commands from the repository root:
 
-```powershell
-python projects\basic_proj\entry.py --list
-python projects\basic_proj\entry.py
-python projects\basic_proj\entry.py --scenario world-co --steps 500
+```bash
+python projects/basic_proj/entry.py --list
+python projects/basic_proj/entry.py
+python projects/basic_proj/entry.py --scenario world-co --steps 500
 ```
 
 The available `--scenario` values are `world`, `world-r`, `world-c`,

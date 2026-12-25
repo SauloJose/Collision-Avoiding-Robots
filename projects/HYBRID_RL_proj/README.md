@@ -24,32 +24,32 @@ leaves open, and what was decided, is in [`docs/methods.md`](../../docs/methods.
 
 From the repository root:
 
-```powershell
+```bash
 pip install -r requirements.txt
 git submodule update --init          # extras/HybridRL: the network and the weights
-python projects\HYBRID_RL_proj\entry.py
+python projects/HYBRID_RL_proj/entry.py
 ```
 
-The default scenario is `environments\benchmark\cenario2\NO_NH_env2.yaml`. Choose another one, with
+The default scenario is `environments/benchmark/cenario2/NO_NH_env2.yaml`. Choose another one, with
 differential-drive robots or a mixed team, with the [shared options](../README.md#options):
 
-```powershell
-python projects\HYBRID_RL_proj\entry.py --benchmark NH_env2      # with moving obstacles
-python projects\HYBRID_RL_proj\entry.py --path environments\benchmark\cenario3\NH_env3.yaml
-python projects\HYBRID_RL_proj\entry.py --teste --num-robots 10 --no-render
+```bash
+python projects/HYBRID_RL_proj/entry.py --benchmark NH_env2      # with moving obstacles
+python projects/HYBRID_RL_proj/entry.py --path environments/benchmark/cenario3/NH_env3.yaml
+python projects/HYBRID_RL_proj/entry.py --teste --num-robots 10 --no-render
 ```
 
 `--r-safe` and `--r-risk` (the distances that choose the PID and the safe policy), `--p-scale`,
 `--v-safe`, `--k-v`, and `--k-w` change the values used in the benchmark; `--help` lists all the
 options. To watch only the network, the "RL policy" of the article:
 
-```powershell
-python projects\HYBRID_RL_proj\entry.py --hybrid 0
+```bash
+python projects/HYBRID_RL_proj/entry.py --hybrid 0
 ```
 
 In the benchmark the method is `hybridrl`:
 
-```powershell
+```bash
 python -m src.bench.benchmark --method hybridrl --environment 1
 ```
 

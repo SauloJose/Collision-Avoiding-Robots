@@ -19,18 +19,18 @@ itself in others; each of them, with the decision taken and its effect, is in
 
 From the repository root:
 
-```powershell
+```bash
 pip install -r requirements.txt
-python projects\Heter_CA\entry.py
+python projects/Heter_CA/entry.py
 ```
 
-The default scenario is `environments\benchmark\cenario2\NO_NH_env2.yaml`. Choose another one, with
+The default scenario is `environments/benchmark/cenario2/NO_NH_env2.yaml`. Choose another one, with
 differential-drive robots or a mixed team, with the [shared options](../README.md#options):
 
-```powershell
-python projects\Heter_CA\entry.py --benchmark NH_env4
-python projects\Heter_CA\entry.py --path environments\benchmark\cenario1\NH_env1.yaml
-python projects\Heter_CA\entry.py --teste --num-robots 10 --no-render
+```bash
+python projects/Heter_CA/entry.py --benchmark NH_env4
+python projects/Heter_CA/entry.py --path environments/benchmark/cenario1/NH_env1.yaml
+python projects/Heter_CA/entry.py --teste --num-robots 10 --no-render
 ```
 
 `--fov-depth`, `--fov-angle`, `--d-max`, `--responsibility`, `--angle-threshold`,
@@ -38,7 +38,7 @@ python projects\Heter_CA\entry.py --teste --num-robots 10 --no-render
 `--radius-factor` change the values used in the benchmark; `--help` lists all the options. In the
 benchmark the method is `heterca`:
 
-```powershell
+```bash
 python -m src.bench.benchmark --method heterca --environment 1
 ```
 

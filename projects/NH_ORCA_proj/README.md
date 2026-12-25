@@ -16,17 +16,17 @@ S-ORCA: goals stay in the world frame and the controlled point is the center of 
 
 From the repository root:
 
-```powershell
+```bash
 pip install -r requirements.txt
-python projects\NH_ORCA_proj\entry.py
+python projects/NH_ORCA_proj/entry.py
 ```
 
-The default scenario is `environments\benchmark\cenario2\NO_NH_env2.yaml`. Choose another one, with
+The default scenario is `environments/benchmark/cenario2/NO_NH_env2.yaml`. Choose another one, with
 differential-drive robots or a mixed team, with the [shared options](../README.md#options):
 
-```powershell
-python projects\NH_ORCA_proj\entry.py --benchmark NH_env3
-python projects\NH_ORCA_proj\entry.py --teste --num-robots 50 --no-render
+```bash
+python projects/NH_ORCA_proj/entry.py --benchmark NH_env3
+python projects/NH_ORCA_proj/entry.py --teste --num-robots 50 --no-render
 ```
 
 `--error-ratio` (`E` in robot radii), `--t-maneuver` (`T`), `--t-h`, `--t-h-obst`, `--w-max`,

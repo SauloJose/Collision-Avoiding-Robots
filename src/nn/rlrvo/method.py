@@ -11,7 +11,7 @@ from src.nn.rlrvo.rl_rvo_policy import RLRVOConfig, RLRVOPolicy
 
 
 def _make_policy(env: Any, options: Mapping[str, Any]) -> RLRVOPolicy:
-    checkpoint = Path(options["checkpoint"])
+    checkpoint = Path(options["checkpoint"]).expanduser()
     if not checkpoint.is_file():  # the YAML gives it relative to the root of the repository
         checkpoint = ROOT_DIR / checkpoint
     tolerance = float(options.get("arrival_threshold", 0.2))

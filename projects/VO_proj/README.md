@@ -17,18 +17,18 @@ open.
 
 From the repository root:
 
-```powershell
+```bash
 pip install -r requirements.txt
-python projects\VO_proj\entry.py
+python projects/VO_proj/entry.py
 ```
 
 The default world is
-`environments\teste\homo\linear\holonomic\objects\mixed\homo_env_1.yaml`. Choose another one, with
+`environments/teste/homo/linear/holonomic/objects/mixed/homo_env_1.yaml`. Choose another one, with
 holonomic robots or a mixed team, with the [shared options](../README.md#options):
 
-```powershell
-python projects\VO_proj\entry.py --benchmark H_env2
-python projects\VO_proj\entry.py --benchmark H_env2 --heuristic TG --no-render
+```bash
+python projects/VO_proj/entry.py --benchmark H_env2
+python projects/VO_proj/entry.py --benchmark H_env2 --heuristic TG --no-render
 ```
 
 `--t-h`, `--heuristic`, `--mv-angle`, `--a-max`, `--d-max`, `--v-max`, and `--radius-factor`

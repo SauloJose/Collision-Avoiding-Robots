@@ -187,6 +187,10 @@ generator of IR-Sim. The YAMLs also set `angle_std`, but IR-Sim 2.11 does not us
   displacement that would create a contact is drawn again. `--start-jitter 0` disables it.
 - The library of AVOCADO, which DD-AVOCADO also uses, adds its own noise to the perceived velocities with
   `std::random_device`, which cannot be seeded: two runs of these methods are not identical.
+- **One computer for each comparison.** The other methods repeat a run exactly on the same computer. Windows and
+  Linux round the last digit differently: most episodes still agree to the sixth decimal place, but some decisions
+  (the linear program of last resort of NH-ORCA, the order of the obstacles in HPSTN) can turn on that digit, and
+  then the episode ends differently. The decision times also depend on the computer.
 
 ## Metrics
 

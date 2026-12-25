@@ -1,6 +1,6 @@
 # Virtual environments. Anchored to the root: "env/" is also a folder of the original repositories.
-/venv/
-/.venv/
+/venv*/
+/.venv*/
 /env/
 /ENV/
 

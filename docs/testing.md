@@ -25,7 +25,7 @@ Numba compiles.
 
 ## 1. Unit Tests
 
-```powershell
+```bash
 python -m unittest discover tests                                          # everything
 python -m unittest tests.test_methods                                      # one module
 python -m unittest tests.test_methods.DWATests                             # one class
@@ -60,7 +60,7 @@ code has a bug:
 
 ## 2. Checking the Registered Methods
 
-```powershell
+```bash
 python -m src.bench.check_methods              # every method of conf/methods
 python -m src.bench.check_methods dwa heterca  # only these
 ```
@@ -88,20 +88,20 @@ rules keep the results of the benchmark intact:
    `output_dir/BENCHMARK/<method>/` and replaces the report `projects/BENCHMARK/results/benchmark_data.txt`
    ([Output](../projects/BENCHMARK/README.md#output)).
 
-For example, a file outside the repository, `D:/tests/dwa_smoke.yaml`:
+For example, a file outside the repository, `~/tests/dwa_smoke.yaml`:
 
 ```yaml
 method: dwa
 scenarios: [NH_R14_env0]
 episodes: 1
-output: D:/tests/dwa_smoke/results.json   # results_dwa.json and two CSVs in D:/tests/dwa_smoke
-report: D:/tests/dwa_smoke/report.txt
+output: ~/tests/dwa_smoke/results.json   # results_dwa.json and two CSVs in ~/tests/dwa_smoke
+report: ~/tests/dwa_smoke/report.txt
 ```
 
-```powershell
-python -m src.bench.benchmark --config D:/tests/dwa_smoke.yaml
+```bash
+python -m src.bench.benchmark --config ~/tests/dwa_smoke.yaml
 # The command line replaces the options of the file
-python -m src.bench.benchmark --config D:/tests/dwa_smoke.yaml --episodes 3 --render
+python -m src.bench.benchmark --config ~/tests/dwa_smoke.yaml --episodes 3 --render
 ```
 
 [`conf/scenarios.yaml`](../conf/scenarios.yaml) lists the names of the scenarios, and `environment: [N]` takes the
@@ -123,7 +123,7 @@ BenchmarkRunner(BenchmarkConfig(
     scenarios=("NH_R14_env0",),
     episodes=1,
     controller_options={"planner": {"obstacle_range": 5.0}},
-    output_path="D:/tests/dwa_range5/results.json",
+    output_path="~/tests/dwa_range5/results.json",
 )).run()
 ```
 

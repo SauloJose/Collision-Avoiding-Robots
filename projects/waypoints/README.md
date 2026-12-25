@@ -1,10 +1,15 @@
-# Waypoints: AVOCADO Following a Sequence of Goals
+# Waypoints: a Team Following a Sequence of Goals
 
 > **Test project of [HeDCA-Bench](../../README.md).** It shows a team going through sequences of goals; it does not produce results of the benchmark.
 
-Each robot goes through six waypoints, in order, with AVOCADO avoiding the other robots and the
-obstacles. The planner and its parameters are the ones of the benchmark, and it receives one goal
-at a time: how the robots move on to the next one is in [`docs/waypoints.md`](../../docs/waypoints.md).
+Each robot goes through six waypoints, in order, while a method of the benchmark, with the same
+parameters, avoids the other robots and the obstacles. The method receives one goal at a time: how the
+robots move on to the next one is in [`docs/waypoints.md`](../../docs/waypoints.md).
+
+The method is the first argument of `planner_main`, at the end of `entry.py`: to watch another one,
+change this name (`"avocado"`, `"dwa"`, `"hpstn"`, or any other YAML of `conf/methods/`). The team mixes
+omnidirectional and differential robots, so any method drives it, through the
+[onboard converter](../../src/bench/README.md#mixed-kinematics) of the benchmark.
 
 ## Run
 
@@ -35,10 +40,4 @@ collision would otherwise sit on one, and the robot could never reach it.
 
 To add one, save a YAML in `env/`. The goals of one robot need **three levels**,
 `goal: [[[x, y, theta], [x, y, theta]]]`; with two, IR-Sim keeps only the first goal, without a
-warning. The theta of a goal is not used by AVOCADO.
-
-To watch another method, change its name and `command_kinematics` at the end of `entry.py`: `"omni"`
-for the holonomic methods and `"diff"` for the others (HPSTN and the learned ones included).
-
-AVOCADO commands omnidirectional robots. The differential ones of `env6` receive the
-[onboard converter](../../src/bench/README.md#mixed-kinematics-scenario-1) of the benchmark.
+warning. The theta of a goal is not used.

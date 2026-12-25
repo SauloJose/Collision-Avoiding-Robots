@@ -3,7 +3,7 @@
 Usage::
 
     env = IRSimGymEnv("world.yaml")
-    policy = RLRVOPolicy(env, "checkpoints/pre_train.pt")
+    policy = RLRVOPolicy(env)
     obs, _ = env.reset()
     policy.reset()
     while True:
@@ -24,7 +24,8 @@ import gymnasium as gym
 import numpy as np
 import torch
 
-from src.scene import Obstacles, read_obstacles, update_moving
+from src.nn.device import resolve_device
+from src.scene import Obstacles, read_obstacles, update_moving, velocity
 
 from .project.drl_rvo_nav import policy_rnn_ac as policy_module
 from .rl_rvo_obs import (
@@ -33,8 +34,6 @@ from .rl_rvo_obs import (
     NEIGHBOR_REGION,
     build_self_state,
     clip_segment,
-    get_robot_mode,
-    get_world_velocity,
     is_in_neighbor_region,
     line_features,
     neighbor_features,
@@ -127,10 +126,9 @@ def load_rl_rvo_model(checkpoint, device="cpu"):
         raise TypeError(f"Unsupported checkpoint content: {type(data)}")
 
     model.to(device)
-    on_cuda = torch.device(device).type == "cuda" and torch.cuda.is_available()
     for m in model.modules():          # the pickle was saved with use_gpu=True
         if hasattr(m, "use_gpu"):
-            m.use_gpu = on_cuda
+            m.use_gpu = torch.device(device).type == "cuda"
     model.eval()
     return model
 
@@ -169,16 +167,12 @@ class RLRVOPolicy:
     ):
         self.cfg = config or RLRVOConfig()
         self.perception = perception
-        if torch.device(device).type == "cuda" and not torch.cuda.is_available():
-            print("[rl-rvo] CUDA requested but unavailable; using CPU.")
-            device = "cpu"
-        self.device = torch.device(device)
-        self._env = getattr(env, "unwrapped", env)
-        robots = self._env.sim.robot_list
+        self.device = resolve_device(device)
+        self._env = env
+        robots = env.sim.robot_list
         self.n = len(robots)
-        for r in robots:
-            get_robot_mode(r)
-
+        if any(robot.kinematics != "diff" for robot in robots):
+            raise ValueError("RL-RVO requires differential-drive robots.")
         if self.cfg.v_max is not None and (
             not np.isfinite(self.cfg.v_max) or self.cfg.v_max <= 0
         ):
@@ -207,7 +201,7 @@ class RLRVOPolicy:
 
         # Never cache robot objects: IRSimGymEnv rebuilds the sim on reset.
         sim = self._env.sim
-        world_v = np.array([get_world_velocity(r) for r in sim.robot_list], np.float64)
+        world_v = np.array([velocity(robot) for robot in sim.robot_list])
         if self._obstacles is None:
             self._obstacles = read_obstacles(sim)
         else:
@@ -252,7 +246,7 @@ class RLRVOPolicy:
                     )
                 )
         still = np.zeros((len(obstacles.circle_pos), 2))
-        for center, velocity, size in zip(
+        for center, other_v, size in zip(
             np.concatenate([obstacles.circle_pos, obstacles.moving_pos]),
             np.concatenate([still, obstacles.moving_vel]),
             np.concatenate([obstacles.circle_radii, obstacles.moving_radii]),
@@ -260,7 +254,7 @@ class RLRVOPolicy:
             if is_in_neighbor_region(p, center, cfg.neighbor_region):
                 records.append(
                     neighbor_features(
-                        p, v, r_self, center, velocity, size,
+                        p, v, r_self, center, other_v, size,
                         reciprocal=False, action=action, ctime_threshold=cfg.ctime_threshold,
                     )
                 )

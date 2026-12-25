@@ -6,9 +6,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from src.bench.methods import PolicySetup
-from src.nn.hpstn.hpstn_observation import HPSTNObservationAdapter
-from src.nn.hpstn.hpstn_reward import hpstn_reward_function
-from src.nn.hpstn.hpstn_runner import HPSTNPolicy
+from src.nn.hpstn.hpstn_policy import HPSTNPolicy
 
 
 def load(options: Mapping[str, Any]) -> PolicySetup:
@@ -16,11 +14,5 @@ def load(options: Mapping[str, Any]) -> PolicySetup:
         options["checkpoint"], device=options.get("device", "cpu"), **options["parameters"]
     )
     return PolicySetup(
-        make_policy=lambda env, options: policy,
-        observation_adapter=HPSTNObservationAdapter(
-            observation_radius=float(policy.config["observation_radius"]),
-            max_obstacles=int(policy.config["max_obstacles"]),
-            max_neighbors=int(policy.config["max_neighbors"]),
-        ),
-        reward_function=hpstn_reward_function,
+        make_policy=lambda env, options: policy, observation_adapter=policy.observation_adapter
     )

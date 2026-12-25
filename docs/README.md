@@ -1,19 +1,24 @@
-﻿# HeDCA-Bench Documentation
+# HeDCA-Bench Documentation
 
-The documentation of [HeDCA-Bench](../README.md) includes:
+The [README of the repository](../README.md) has the installation and a first run. The other guides:
 
-1. [HeDCA-Bench: methods, scenarios, and metrics](../src/bench/README.md) — documents the sources and parameters of each method, how mixed-kinematics teams are driven, the error models, and the metrics.
-2. [HeDCA-Bench runner](../projects/BENCHMARK/README.md) — documents the commands, the options, the configuration files, and the output files of a run.
-3. [Parameter values](../conf/README.md) — compares the default values of every method with the ones of the authors, and explains the choices and the known limitations.
-   [Configured parameters of the methods](method-parameters.md) is its summary in tables: every value, whether it is the authors' or adjusted for the benchmark, and where it is set.
-4. [Environment catalog](../environments/README.md) — documents the contents and naming of every scenario.
-5. [Test projects](../projects/README.md) — explains that the folders of `projects/` are for testing the code, one method at a time, and how to add one.
-6. [Gymnasium and IR-Sim: Concepts and Integration](gymnasium-irsim-concepts.md) — explains the roles of Gymnasium and IR-Sim, how their APIs connect, the generic observation/action contract, installation, validation, planner use, and benchmarking.
-7. [HPSTN implementation and usage](../src/nn/hpstn/README.md) — documents its policy, observation adapter, training, and inference.
-8. [Testing HeDCA-Bench](testing.md) — explains how to run the unit tests and the check of the methods, what a failure means, and how to make short runs without touching the results.
-9. [Sequences of goals (waypoints)](waypoints.md) — how a robot goes through several goals in order and the episode ends at the last one: the YAML form, how the benchmark moves the robots on, and the limitations.
+## Using the benchmark
 
-Use the guides of HeDCA-Bench to run and interpret comparisons, the test
-projects to check one method by itself, the concepts guide for the shared
-simulator interface, the HPSTN guide for method-specific details, and the
-testing guide before and after changing the code.
+| Guide | What it explains |
+|---|---|
+| [Runner](../projects/BENCHMARK/README.md) | The commands, the options, the configuration files, and the output files of a run |
+| [Scenarios](../environments/README.md) | The names and the contents of every scenario, and how to add one |
+| [Evaluation](../src/bench/README.md) | A run in the code, mixed teams, error models, seeds, metrics, and the limitations of the comparison |
+| [Methods](methods.md) | How each method works, its values next to the authors' ones, what is ours, and its limitations |
+| [Configuration](../conf/README.md) | The YAMLs of `conf/` and how to change a value; [adding a method](../conf/methods/README.md) |
+| [Waypoints](waypoints.md) | Robots that go through a sequence of goals |
+
+## Reading and changing the code
+
+| Guide | What it explains |
+|---|---|
+| [Source modules](../src/README.md) | The planners and the shared modules of `src/`, and the interfaces between them |
+| [Gymnasium and IR-Sim](gymnasium-irsim-concepts.md) | The environment that runs every method: observation, action, reward, and end of an episode |
+| [HPSTN](../src/nn/hpstn/README.md) and [RL-RVO](../src/nn/rlrvo/README.md) | Checkpoints, observation, and actions of these policies, and the training of HPSTN |
+| [Test projects](../projects/README.md) | Running one method by itself, with a window, and adding a project |
+| [Tests](testing.md) | The unit tests, the check of the methods, and short runs that do not touch the results |

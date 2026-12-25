@@ -5,7 +5,7 @@ class: PyORCA
 kinematics: omni
 draw_lidar: false
 
-# Values calibrated in the circular scenarios, in place of the authors' (conf/README.md#orca).
+# Values calibrated in the circular scenarios, in place of the authors' (docs/methods.md#orca).
 calibrated:
   d_max: 3.0          # m
   max_neighbors: 10

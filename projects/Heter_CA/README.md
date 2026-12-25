@@ -13,7 +13,7 @@ optimization, only proportional laws, so it is very cheap to compute.
 `PyHeterCA`, in `src/heterca.py`, is written from the article, with the LiDAR of `src/lidar.py`,
 cast over the true geometry of the world. The article leaves several points open and contradicts
 itself in others; each of them, with the decision taken and its effect, is in
-[`conf/README.md`](../../conf/README.md#heter-ca).
+[`docs/methods.md`](../../docs/methods.md#heter-ca).
 
 ## Run
 
@@ -24,8 +24,8 @@ pip install -r requirements.txt
 python projects\Heter_CA\entry.py
 ```
 
-The default scenario is `environments\benchmark\cenario2\NO_NH_env2.yaml`. Choose another one,
-always with differential-drive robots, with the shared options:
+The default scenario is `environments\benchmark\cenario2\NO_NH_env2.yaml`. Choose another one, with
+differential-drive robots or a mixed team, with the [shared options](../README.md#options):
 
 ```powershell
 python projects\Heter_CA\entry.py --benchmark NH_env4
@@ -49,7 +49,7 @@ The method is deterministic and does not require training.
 The article declares three: it does not avoid moving obstacles that do not communicate, it does
 not work well among dense and irregular obstacles, and it ignores the dynamics of the robot. The
 equations add others, explained in
-[`conf/README.md`](../../conf/README.md#known-limitations-of-the-methods): a robot next to a wall or side by side
+[`docs/methods.md`](../../docs/methods.md#known-limitations): a robot next to a wall or side by side
 with another one can stop forever, and within `d_max` of the goal nothing is avoided.
 
 ## Original research

@@ -38,6 +38,7 @@ class LO:
                 end_i = i - 1
             
             if start_i is not None and end_i is not None and end_i >= start_i:
+                polygon_vertex_list = np.array(polygon_vertex_list)  # for the compiled geometry
                 if self_robot.shape == 'circle':
                     self_circle = np.array([x, y, r])
                     theta_list = []

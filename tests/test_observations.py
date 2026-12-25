@@ -1,34 +1,44 @@
-"""Hybrid-RL (observation and Algorithm 2) and observation of HPSTN. From the root: python -m unittest src.nn.test_observations"""
+"""Hybrid-RL (observation and Algorithm 2) and HPSTN (observation, actions, and reward).
+
+From the root: python -m unittest tests.test_observations
+"""
 
 from __future__ import annotations
 
-from pathlib import Path
+from contextlib import redirect_stdout
+import io
+import math
+import tempfile
 import unittest
+from unittest import mock
 
 import numpy as np
 
 from src.bench.controllers import load_policy
 from src.bench.perception import PerceptionConfig, PerceptionNoise
+from src.bench.scenarios import resolve_scenario
 from src.gymnasium_env import IRSimGymEnv
+from src.nn.hpstn import train
 from src.nn.hpstn.hpstn_observation import HPSTNObservationAdapter
+from src.nn.hpstn.hpstn_policy import HPSTNPolicy
+from src.nn.hpstn.hpstn_reward import hpstn_reward_function
+from src.nn.hpstn.utils import geometry
 from src.nn.hybridrl.hybrid_rl_observation import HybridRLObservationAdapter
 from src.nn.hybridrl.hybrid_rl_policy import HybridRLConfig, HybridRLPolicy, pid_command
 from src.scene import is_circle
-
-BENCHMARK = Path(__file__).resolve().parents[2] / "environments" / "benchmark"
 
 
 class HybridRLTests(unittest.TestCase):
     def env(self, scenario: str, seed: int = 1):
         adapter = HybridRLObservationAdapter()
-        env = IRSimGymEnv(BENCHMARK / scenario, observation_adapter=adapter, seed=seed)
+        env = IRSimGymEnv(resolve_scenario(scenario), observation_adapter=adapter, seed=seed)
         self.addCleanup(env.close)
         observation, _ = env.reset(seed=seed)
         return env, adapter, observation
 
     def test_stack_has_the_last_three_consecutive_scans(self):
         # Regression: the frames were 0.2 s apart; the training used one per step.
-        env, _, observation = self.env("cenario0/NH_R6_env0.yaml")
+        env, _, observation = self.env("NH_R6_env0")
         self.assertEqual(observation["scan"].shape, (6, 3, 512))
         np.testing.assert_array_equal(observation["scan"][:, 0], observation["scan"][:, 2])
         frames = [observation["scan"][:, -1]]
@@ -40,7 +50,7 @@ class HybridRLTests(unittest.TestCase):
 
     def test_rectangular_robots_are_seen_with_their_real_shape(self):
         # Regression: the other robots appeared as their bounding circle.
-        env, adapter, _ = self.env("cenario1/NH_env1.yaml")
+        env, adapter, _ = self.env("NH_env1")
         robots = env.sim.robot_list
         target = next(i for i, r in enumerate(robots) if not is_circle(r))
         observer = next(i for i in range(len(robots)) if i != target)
@@ -48,22 +58,21 @@ class HybridRLTests(unittest.TestCase):
             robot.set_state(np.array([[100.0 + 10 * i], [100.0], [0.0]]))
         robots[target].set_state(np.array([[60.0], [50.0], [0.0]]))
         robots[observer].set_state(np.array([[58.0], [50.0], [0.0]]))
-        around = (np.empty((0, 3)), np.empty((0, 2, 2)))
-        ranges = adapter._ranges(env.sim, observer, around)
+        ranges = adapter.lidar.scan_team(env.sim)[observer]
         # Head-on, the 0.65 x 0.4 rectangle starts at 2 - 0.325 m; the circle, at 2 - 0.38 m.
         self.assertAlmostEqual(float(ranges[255]), 2.0 - 0.325, places=3)
 
     def test_noise_of_the_yaml_lidar_reaches_the_scan(self):
         # Regression: the synthetic LiDAR did not have the noise of scenario 5.
-        clean = self.env("cenario5/NH_env5.yaml")[2]["scan"][:, -1]
-        noisy = self.env("cenario5/NH_env5_high.yaml")[2]["scan"][:, -1]
+        clean = self.env("NH_env5")[2]["scan"][:, -1]
+        noisy = self.env("NH_env5_high")[2]["scan"][:, -1]
         hit = (clean > -0.35) & (clean < 0.4)
         spread = float(np.std((noisy - clean)[hit]) * 6.0)
         self.assertTrue(0.12 < spread < 0.18, spread)  # std = 0.15 m in the YAML
         self.assertTrue(np.all((noisy >= -0.5) & (noisy <= 0.5)))
 
     def test_goal_and_speed_are_in_the_robot_frame(self):
-        env, _, observation = self.env("cenario0/NH_R6_env0.yaml")
+        env, _, observation = self.env("NH_R6_env0")
         for robot, goal in zip(env.sim.robot_list, observation["goal"]):
             x, y, theta = np.asarray(robot.state).reshape(-1)[:3]
             dx, dy = np.asarray(robot.goal).reshape(-1)[:2] - [x, y]
@@ -73,7 +82,7 @@ class HybridRLTests(unittest.TestCase):
         np.testing.assert_allclose(observation["speed"], np.tile([0.5, -0.2], (6, 1)), atol=1e-6)
 
     def test_radius_of_the_robot_is_observed(self):
-        env, _, observation = self.env("cenario1/NH_env1.yaml")
+        env, _, observation = self.env("NH_env1")
         real = [float(np.asarray(r.radius).reshape(-1)[0]) for r in env.sim.robot_list]
         np.testing.assert_allclose(observation["radius"], real, atol=1e-6)
         self.assertTrue(env.observation_space.contains(observation))
@@ -195,27 +204,86 @@ class HybridRLTests(unittest.TestCase):
 
 
 class HPSTNTests(unittest.TestCase):
-    def env(self, scenario: str):
+    def env(self, scenario: str, noise: PerceptionConfig | None = None):
         adapter = HPSTNObservationAdapter(observation_radius=5, max_obstacles=5, max_neighbors=5)
-        env = IRSimGymEnv(BENCHMARK / scenario, observation_adapter=adapter, seed=1)
+        if noise is not None:
+            adapter.perception = PerceptionNoise(noise, dt=0.1)
+        env = IRSimGymEnv(resolve_scenario(scenario), observation_adapter=adapter, seed=1)
         self.addCleanup(env.close)
         observation, _ = env.reset(seed=1)
         return env, adapter, observation
 
+    def test_history_starts_with_the_first_frame_repeated(self):
+        # Regression: the first step was observed twice, and the two frames had different noises.
+        env, _, first = self.env("NH_env3", PerceptionConfig(pos_std=0.1, localization_std=0.1))
+        for values in first.values():
+            self.assertEqual(values.shape[1], 3)
+            for age in range(2):
+                np.testing.assert_array_equal(values[:, age], values[:, 2])
+        second, *_ = env.step(np.zeros_like(env.action_space.low))
+        for name, values in second.items():
+            np.testing.assert_array_equal(values[:, :2], first[name][:, 1:])
+        self.assertFalse(np.array_equal(second["ego"][:, 2], first["ego"][:, 2]))
+
+    def test_actions_are_in_the_frame_of_the_observation(self):
+        # Regression: with the localization error, the action was turned by the true direction of
+        # the goal, and the observation by the one the robot believes in.
+        env, adapter, observation = self.env("NH_env3", PerceptionConfig(localization_std=0.3))
+        ahead = np.tile([1.0, 0.0], (len(env.sim.robot_list), 1))  # straight to the goal
+        commands = adapter.to_native_actions(env.sim, ahead, np.array([1.0, 1.0]))
+        yaw = observation["ego"][:, -1, 3]  # of the robot, from the direction of the goal
+        np.testing.assert_allclose(commands[:, 0], np.clip(np.cos(yaw), 0.0, 1.5), atol=1e-5)
+        np.testing.assert_allclose(commands[:, 1], np.clip(-yaw / 0.1, -1.5, 1.5), atol=1e-4)
+        self.assertGreater(float(np.abs(yaw).max()), 0.01)
+
+    def test_reward_is_the_one_of_the_authors(self):
+        # env_base.cal_reward_done_info, with d_safe = 0.5 m, k2 = 3, and k3 = 3.
+        def world(*robots):
+            return np.array([(x, 0.0, 0.0, goal, 0.0, 0.0, 0.0, 0.2) for x, goal in robots])
+
+        before = {
+            "robots": world((0.0, 5.0), (0.0, 5.0), (0.0, 5.0), (0.05, 0.0), (0.0, 5.0)),
+            "hpstn_collided": np.array([False, False, False, False, True]),
+        }
+        clearances = np.array([0.3, np.inf, 0.0, 0.3, 0.0])
+        now = {
+            "robots": world((0.1, 5.0), (0.1, 0.15), (0.1, 5.0), (0.05, 0.0), (0.0, 5.0)),
+            "hpstn_clearance": clearances,
+        }
+        info = {"robot_collisions": [False, False, True, False, True]}
+        near = np.tanh(3.0 * 0.3 / 0.5) / np.tanh(3.0) - 1.0
+        expected = [near + 3.0 * 0.1, 20.0, -20.0 + 3.0 * 0.1, 0.0, 0.0]  # the last two are done
+        reward = hpstn_reward_function(before, np.zeros((5, 2)), now, False, False, info)
+        self.assertAlmostEqual(reward, float(np.mean(expected)), places=6)
+
+    def test_training_writes_a_checkpoint_that_runs(self):
+        with tempfile.TemporaryDirectory() as folder:
+            options = ["--total-steps", "4", "--rollout-steps", "2", "--update-epochs", "1"]
+            argv = ["train", "--benchmark", "NH_R6_env0", "--output-dir", folder, *options]
+            with mock.patch("sys.argv", argv), redirect_stdout(io.StringIO()):
+                train.main()
+            policy = HPSTNPolicy(folder)
+        env = IRSimGymEnv(
+            resolve_scenario("NH_R6_env0"), observation_adapter=policy.observation_adapter
+        )
+        self.addCleanup(env.close)
+        observation, _ = env.reset(seed=1)
+        commands = policy.native_actions(env.sim, policy.act(observation))
+        self.assertTrue(env.action_space.contains(commands))
+
     def test_rectangular_robots_are_observed_as_polygons(self):
-        env, adapter, observation = self.env("cenario1/NH_env1.yaml")
+        env, adapter, observation = self.env("NH_env1")
         robots = env.sim.robot_list
         shapes = [is_circle(robot) for robot in robots]
         self.assertTrue(any(shapes) and not all(shapes))
         seen = []
-        builder = adapter._observation_builder
-        original = builder.lo.config_lo_info
+        original = adapter._lo.config_lo_info
 
         def spy(robot):
             seen.append((robot.shape, robot))
             return original(robot)
 
-        builder.lo.config_lo_info = spy
+        adapter._lo.config_lo_info = spy
         adapter._make_frame(env.sim)
         for (shape, proxy), circle in zip(seen, shapes):
             self.assertEqual(shape, "circle" if circle else "polygon")
@@ -224,7 +292,7 @@ class HPSTNTests(unittest.TestCase):
         self.assertEqual(observation["ego"].shape, (len(robots), 3, 6))
 
     def test_ego_radius_is_the_bounding_radius_of_a_rectangle(self):
-        env, _, observation = self.env("cenario1/NH_env1.yaml")
+        env, _, observation = self.env("NH_env1")
         index = next(i for i, r in enumerate(env.sim.robot_list) if not is_circle(r))
         self.assertAlmostEqual(
             float(observation["ego"][index, -1, 2]), float(np.hypot(0.325, 0.2)), places=4
@@ -232,17 +300,16 @@ class HPSTNTests(unittest.TestCase):
 
     def test_localization_error_does_not_move_what_the_lidar_sees(self):
         # The LiDAR measures from the robot: only the goal and the neighbors change place.
-        for scenario in ("cenario1/NH_env1.yaml", "cenario5/NH_env5.yaml"):
+        for scenario in ("NH_env1", "NH_env5"):
             env, adapter, _ = self.env(scenario)
             seen = []
-            builder = adapter._observation_builder
-            original = builder.lo.config_lo_info
+            original = adapter._lo.config_lo_info
 
             def spy(robot):
                 seen.append((robot.state[:2].copy(), original(robot)[1]))
                 return original(robot)
 
-            builder.lo.config_lo_info = spy
+            adapter._lo.config_lo_info = spy
             exact = adapter._make_frame(env.sim)
             adapter.perception = PerceptionNoise(PerceptionConfig(localization_std=0.3), dt=0.1)
             noisy = adapter._make_frame(env.sim)
@@ -254,13 +321,37 @@ class HPSTNTests(unittest.TestCase):
             self.assertFalse(np.allclose(exact["ego"][:, 5], noisy["ego"][:, 5], atol=1e-3))
 
     def test_noisy_ranges_are_clipped_to_the_sensor_limits(self):
-        from src.nn.hpstn.hpstn_observation import _LidarObservation
+        from src.nn.hpstn.hpstn_observation import _Lidar
 
-        env, _, _ = self.env("cenario5/NH_env5_high.yaml")
+        env, _, _ = self.env("NH_env5_high")
         sensor = env.sim.robot_list[0].lidar
         sensor.range_data[:3] = [-0.2, 5.4, 2.0]
-        ranges = _LidarObservation(sensor).ranges
+        ranges = _Lidar(sensor).ranges
         np.testing.assert_allclose(ranges[:3], [0.0, 5.0, 2.0])
+
+    def test_compiled_geometry_gives_the_numbers_of_the_authors(self):
+        # Numba only changes how their functions run; py_func is the one in Python.
+        rng = np.random.default_rng(0)
+
+        def polygon(vertices):
+            return rng.uniform(-3.0, 3.0, 2) + rng.normal(0.0, 0.5, (vertices, 2))
+
+        for case in range(50):
+            bodies = {
+                "circle": np.append(rng.uniform(-3.0, 3.0, (2, 2)), [[0.2], [0.4]], axis=1),
+                "polygon": (polygon(4), polygon(20)),
+            }
+            velocity = rng.uniform(-1.5, 1.5, 2)
+            for pair in ("circle2circle", "circle2polygon", "polygon2circle", "polygon2polygon"):
+                first, second = pair.split("2")
+                pair_bodies = (bodies[first][0], bodies[second][1])
+                for name, arguments in (
+                    (pair, pair_bodies),
+                    (f"{pair}_collision_time", (*pair_bodies, *velocity)),
+                ):
+                    compiled = getattr(geometry, name)
+                    values = compiled(*arguments), compiled.py_func(*arguments)
+                    self.assertTrue(math.isclose(*values, rel_tol=1e-12), (case, name, values))
 
 
 if __name__ == "__main__":

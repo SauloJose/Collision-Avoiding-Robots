@@ -1,11 +1,10 @@
 """Numpy-only tests for the RL-RVO feature layer (no torch needed).
 
-From the repository root: ``python -m unittest src.nn.rlrvo.test_rl_rvo_obs``.
+From the root: ``python -m unittest tests.test_rl_rvo_obs``.
 The expected numbers come from the equations of ``rvo_inter.py`` (hanruihua/rl_rvo_nav).
 """
 import math
 import unittest
-from types import SimpleNamespace
 
 import numpy as np
 
@@ -13,8 +12,6 @@ from src.nn.rlrvo.rl_rvo_obs import (
     build_self_state,
     clip_segment,
     expected_collision_time,
-    get_robot_mode,
-    get_world_velocity,
     is_in_neighbor_region,
     line_features,
     neighbor_features,
@@ -126,17 +123,6 @@ class SelectionTests(unittest.TestCase):
 
 
 class KinematicsTests(unittest.TestCase):
-    def test_world_velocity_points_along_the_heading(self):
-        robot = SimpleNamespace(
-            velocity=np.array([0.2, 0.5]), state=np.array([[0], [0], [np.pi]])
-        )
-        np.testing.assert_allclose(get_world_velocity(robot), [-0.2, 0.0], atol=1e-7)
-
-    def test_only_differential_robots_are_accepted(self):
-        self.assertEqual(get_robot_mode(SimpleNamespace(kinematics="diff")), "diff")
-        with self.assertRaises(NotImplementedError):
-            get_robot_mode(SimpleNamespace(kinematics="omni"))
-
     def test_omni_to_diff_matches_original_rules(self):
         kw = dict(v_max=1.5, w_max=1.5)
         self.assertEqual(omni_to_diff(1.0, 0.0, 0.0, **kw), (1.0, 0.0))        # aligned

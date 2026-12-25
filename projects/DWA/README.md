@@ -9,7 +9,7 @@ the smoothed sum of three terms: heading to the goal, clearance on the trajector
 
 `PyDWA` in `src/dwa.py` follows Fox, Burgard, and Thrun, with their weights and accelerations,
 and reproduces the experiments of the paper (see
-[`src/bench/README.md`](../../src/bench/README.md#dwa-dwa)). `entry.py` draws the trajectory
+[`docs/methods.md`](../../docs/methods.md#dwa)). `entry.py` draws the trajectory
 chosen by the first moving robot as a red dashed line.
 
 ## Run
@@ -21,8 +21,8 @@ pip install -r requirements.txt
 python projects\DWA\entry.py
 ```
 
-The default scenario is `environments\benchmark\cenario4\NH_env4.yaml`. Choose
-another one, always with differential-drive robots only, with the shared options:
+The default scenario is `environments\benchmark\cenario4\NH_env4.yaml`. Choose another one, with
+differential-drive robots or a mixed team, with the [shared options](../README.md#options):
 
 ```powershell
 python projects\DWA\entry.py --benchmark NH_env2
@@ -42,9 +42,7 @@ that approach each other need twice the braking distance each of them assumes. T
 term also creates local minima in front of obstacles; the paper recommends a smaller `alpha`
 in wide and populated environments, and the benchmark keeps the value of the experiments.
 
-This is a classical online controller and does not require policy training. In the benchmark,
-it also runs on the mixed-kinematics scenarios through the
-[onboard converter](../../src/bench/README.md#mixed-kinematics-scenario-1).
+This is a classical online controller and does not require policy training.
 
 ## Original paper and reference implementation
 

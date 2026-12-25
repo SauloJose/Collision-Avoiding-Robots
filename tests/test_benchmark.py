@@ -1,9 +1,10 @@
-"""Tests of the benchmark. From the root: python -m unittest src.bench.test_benchmark"""
+"""Tests of the benchmark. From the root: python -m unittest tests.test_benchmark"""
 
 from __future__ import annotations
 
 from contextlib import redirect_stderr, redirect_stdout
 import csv
+from dataclasses import asdict
 import io
 import json
 from pathlib import Path
@@ -12,33 +13,33 @@ from types import SimpleNamespace
 import unittest
 from unittest import mock
 
+import matplotlib
 import numpy as np
 import yaml
 
 from src.adapter import RADIUS_FACTOR, IRSimAdapter
-from src.bench.benchmark import (
-    BenchmarkConfig,
-    BenchmarkRunner,
-    BenchmarkSummary,
-    _command_kinematics,
-    _scenario_first_seed,
-    default_scenarios_for_method,
-    format_summary_table,
-    resolve_scenario,
-    scenario_catalog,
-    scenarios_for_environments,
-)
-from src.bench import benchmark, check_methods, config_file, methods
+from src.bench import benchmark, check_methods, command_line, config_file, methods
+from src.bench.benchmark import BenchmarkConfig, BenchmarkRunner
 from src.bench.controllers import create_controller, load_policy, planner_parameters
-from src.bench.eta import ScenarioLoad, TimeEstimator, format_duration, team_size
-from src.bench.methods import all_methods, available_methods, get_method
+from src.bench.methods import ROOT_DIR, all_methods, available_methods, get_method
 from src.bench.metrics import MetricCollector
 from src.bench.perception import PerceptionConfig, PerceptionNoise
+from src.bench.progress import ScenarioLoad, TimeEstimator, format_duration, team_size
+from src.bench.report import REPORT_PATH, BenchmarkSummary, format_summary_table
+from src.bench.scenarios import (
+    BENCHMARK_DIR,
+    command_kinematics,
+    episode_seeds,
+    method_scenarios,
+    noise_level_of,
+    read_world,
+    resolve_scenario,
+    scenario_catalog,
+)
 from src.gymnasium_env import IRSimGymEnv
 from src.gymnasium_runner import run_gymnasium_policy
 from src.scene import final_goal, goals_left, is_moving, read_obstacles, update_moving, vertices
 
-BENCHMARK_DIR = Path(__file__).resolve().parents[2] / "environments" / "benchmark"
 # Every planner of conf/methods: a new one is tested without changing this file.
 PLANNERS = tuple(m.name for m in all_methods().values() if not m.is_learned)
 # Kinematics of the methods of the repository.
@@ -53,8 +54,7 @@ MIXED = ("NO_env1", "env1", "NO_C_env1", "C_env1", "NO_COR_env1", "COR_env1", "e
 
 
 def robot_kinematics(scenario: str) -> set[str]:
-    robots = yaml.safe_load(resolve_scenario(scenario).read_text(encoding="utf-8-sig"))["robot"]
-    return {robot["kinematics"]["name"] for robot in robots}
+    return {r["kinematics"]["name"] for r in read_world(resolve_scenario(scenario))["robot"]}
 
 
 def make_env(scenario: str, **options) -> IRSimGymEnv:
@@ -184,11 +184,11 @@ class AdapterTests(unittest.TestCase):
                 env = make_env("H_env5_high" if omni else "NH_env5_high", seed=1)
                 self.addCleanup(env.close)
                 noise = PerceptionNoise(PerceptionConfig(pos_std=0.3), dt=0.1)
+                noise.reset(5)
                 clear = create_controller(method, env, {})
                 noisy = create_controller(method, env, {"perception": noise})
                 for controller in (clear, noisy):
-                    controller.set_episode_seed(5)
-                    controller.reset()
+                    controller.reset(5)
                 different = False
                 for _ in range(40):
                     reference = clear.act(env.sim, {})
@@ -208,19 +208,11 @@ class AdapterTests(unittest.TestCase):
                 noise = PerceptionNoise(PerceptionConfig(localization_std=0.3), dt=0.1)
                 commands = []
                 for perception in (None, noise):
-                    options = {"perception": perception, "arrival_threshold": 0.2}
-                    setup = load_policy(method, options)
-                    adapter = setup.observation_adapter if setup else None
-                    if adapter is not None:
-                        adapter.perception = perception
-                    env = make_env(
-                        "H_R6_env0" if omni else "NH_R6_env0", seed=1, observation_adapter=adapter
-                    )
+                    env = make_env("H_R6_env0" if omni else "NH_R6_env0", seed=1)
                     self.addCleanup(env.close)
                     observation, _ = env.reset(seed=1)
-                    controller = create_controller(method, env, {**options, "setup": setup})
-                    controller.set_episode_seed(5)
-                    controller.reset()
+                    controller = create_controller(method, env, {"perception": perception})
+                    controller.reset(5)
                     commands.append(np.array(controller.act(env.sim, observation)))
                 self.assertFalse(np.allclose(*commands, atol=1e-3))
 
@@ -315,7 +307,7 @@ class AdapterTests(unittest.TestCase):
         self.addCleanup(env.close)
         controller = create_controller("orca", env, {"planner": {"t_h": 3.5}, "radius_factor": 1.0})
         self.assertEqual(controller.planner.t_h, 3.5)
-        self.assertEqual(controller.adapter.radius_factor, 1.0)
+        self.assertEqual(controller.radius_factor, 1.0)
         parameters = planner_parameters("dwa", make_env("NH_env3"), {"arrival_threshold": 0.3})
         self.assertEqual(
             (parameters["v_max"], parameters["w_max"], parameters["v_min"]), (1.5, 1.5, 0.0)
@@ -487,6 +479,25 @@ class EnvironmentTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             make_env("H_env5_high", lidar_std=-0.1)
 
+    def test_show_lidar_draws_or_hides_the_lidars(self) -> None:
+        # Regression: the ones that the observation of HPSTN adds were never drawn.
+        backend = matplotlib.get_backend()
+        self.addCleanup(matplotlib.use, backend)
+        matplotlib.use("Agg")  # no window
+        for method, show in (("hpstn", True), ("hpstn", False), ("dwa", True), ("dwa", False)):
+            with self.subTest(method=method, show=show):
+                env = make_env(
+                    "NH_env4" if method == "dwa" else "NH_env3", render_mode="human",
+                    render_interval=0.001, show_lidar=show,
+                )  # fmt: skip
+                observation, _ = env.reset(seed=1)
+                create_controller(method, env, {}).act(env.sim, observation)
+                env.step(np.zeros_like(env.action_space.low))
+                sensors = [sensor for robot in env.sim.robot_list for sensor in robot.sensors]
+                drawn = [any(a.axes is not None for a in s.plot_patch_list) for s in sensors]
+                env.close()
+                self.assertEqual(set(drawn), {show})
+
     def test_shared_runner_steps_and_closes_gym_environment(self) -> None:
         path = (
             BENCHMARK_DIR.parent / "teste" / "homo" / "circular" / "holonomic" / "objects" / "none"
@@ -496,8 +507,7 @@ class EnvironmentTests(unittest.TestCase):
         result = run_gymnasium_policy(
             env, lambda sim, _: np.zeros((len(sim.robot_list), 2), dtype=np.float32), max_steps=1
         )
-        self.assertEqual(result.steps, 1)
-        self.assertTrue(result.truncated)
+        self.assertEqual((result.steps, result.info["step"]), (1, 1))
         self.assertIsNone(env.sim)
 
 
@@ -508,7 +518,7 @@ class ScenarioTests(unittest.TestCase):
         listed = [name for names in scenario_catalog().values() for name in names]
         run = set()
         for method in available_methods():
-            scenarios = default_scenarios_for_method(method)
+            scenarios = method_scenarios(method)
             run.update(scenarios)
             self.assertEqual(scenarios, tuple(name for name in listed if name in scenarios))
             for scenario in listed:
@@ -522,12 +532,12 @@ class ScenarioTests(unittest.TestCase):
 
     def test_environment_n_keeps_the_scenarios_of_n_of_the_method(self) -> None:
         for method in available_methods():
-            scenarios = default_scenarios_for_method(method)
+            scenarios = method_scenarios(method)
             for n, names in scenario_catalog().items():
                 expected = tuple(name for name in scenarios if name in names)
                 if not expected:
                     with self.assertRaisesRegex(ValueError, f"no scenarios of environment {n}"):
-                        scenarios_for_environments(method, (n,))
+                        method_scenarios(method, (n,))
                     continue
                 config = BenchmarkConfig(method=method, environments=(n,))
                 self.assertEqual(config.scenarios, expected, (method, n))
@@ -545,15 +555,15 @@ class ScenarioTests(unittest.TestCase):
         listed = folder / "scenarios.yaml"
         listed.write_text("7:\n  - H_env7\n", encoding="utf-8")
         for name, value in (("BENCHMARK_DIR", folder), ("SCENARIOS_FILE", listed)):
-            patch = mock.patch.object(benchmark, name, value)
+            patch = mock.patch(f"src.bench.scenarios.{name}", value)
             patch.start()
             self.addCleanup(patch.stop)
 
-        self.assertEqual(default_scenarios_for_method("orca"), ("H_env7",))
-        self.assertEqual(default_scenarios_for_method("nhorca"), ())  # omni robots only
+        self.assertEqual(method_scenarios("orca"), ("H_env7",))
+        self.assertEqual(method_scenarios("nhorca"), ())  # omni robots only
         self.assertEqual(resolve_scenario("H_env7"), new.resolve())
         with redirect_stdout(io.StringIO()):  # --environment accepts the numbers of the file
-            (config,), _ = benchmark._parse_args(
+            (config,), _ = command_line.parse_args(
                 ["--method", "orca", "--environment", "7", "--episodes", "1", "--max-steps", "2",
                  "--output", str(folder / "out" / "results.json")],
                 config_dir=folder,
@@ -564,6 +574,8 @@ class ScenarioTests(unittest.TestCase):
         self.assertEqual(set(summary.scenarios), {"H_env7"})
         with self.assertRaisesRegex(ValueError, "no scenarios of environment 7"):
             BenchmarkConfig(method="nhorca", environments=(7,))
+        with self.assertRaisesRegex(ValueError, "At least one scenario"):
+            BenchmarkConfig(method="nhorca")
 
     def test_invalid_scenarios_files_name_the_file_and_the_reason(self) -> None:
         cases = {
@@ -581,30 +593,59 @@ class ScenarioTests(unittest.TestCase):
             with self.subTest(text=text):
                 path = Path(folder.name) / f"scenarios_{number}.yaml"
                 path.write_text(text, encoding="utf-8")
-                with mock.patch.object(benchmark, "SCENARIOS_FILE", path):
+                with mock.patch("src.bench.scenarios.SCENARIOS_FILE", path):
                     with self.assertRaisesRegex(ValueError, reason) as raised:
                         scenario_catalog()
                 self.assertIn(path.name, str(raised.exception))
         # A whole environment commented out has no scenarios.
         path = Path(folder.name) / "commented.yaml"
         path.write_text("0:\n  # - H_R6_env0\n1: [H_env1]\n", encoding="utf-8")
-        with mock.patch.object(benchmark, "SCENARIOS_FILE", path):
+        with mock.patch("src.bench.scenarios.SCENARIOS_FILE", path):
             self.assertEqual(scenario_catalog(), {0: (), 1: ("H_env1",)})
-            self.assertEqual(default_scenarios_for_method("orca"), ("H_env1",))
+            self.assertEqual(method_scenarios("orca"), ("H_env1",))
 
     def test_names_outside_the_scenarios_file_are_found_by_file_name(self) -> None:
-        self.assertNotIn("SO_env2", default_scenarios_for_method("nhorca"))
+        self.assertNotIn("SO_env2", method_scenarios("nhorca"))
         self.assertEqual(resolve_scenario("SO_env2"), BENCHMARK_DIR / "cenario2" / "SO_env2.yaml")
         self.assertEqual(resolve_scenario("worlds/world"), BENCHMARK_DIR / "worlds" / "world.yaml")
         with self.assertRaisesRegex(FileNotFoundError, "missing_scenario"):
             resolve_scenario("missing_scenario")
 
-    def test_mixed_geometry_of_scenario_4_only_changes_the_shapes(self) -> None:
-        def load(name: str) -> dict:
-            return yaml.safe_load(resolve_scenario(name).read_text(encoding="utf-8-sig"))
+    def test_a_scenario_given_by_its_path_is_the_same_scenario(self) -> None:
+        # Regression: the path of a YAML lost the noise of its level and changed the seeds.
+        name, path = "NH_env5_high", "environments/benchmark/cenario5/NH_env5_high.yaml"
+        self.assertEqual(noise_level_of(path), "high")
+        self.assertEqual(episode_seeds(3, path, 4), episode_seeds(3, name, 4))
+        results = []
+        for scenario in (name, path):
+            with tempfile.TemporaryDirectory() as folder, redirect_stderr(io.StringIO()):
+                config = BenchmarkConfig(
+                    method="dwa", scenarios=(scenario,), episodes=1, max_steps=5,
+                    lidar_level_std={"high": 0.3}, output_path=Path(folder) / "results.json",
+                )  # fmt: skip
+                summary = BenchmarkRunner(config).run()
+            (std,) = summary.config["perception_pos_std_by_scenario"].values()
+            self.assertEqual(std, 0.10)
+            (episode,) = summary.scenarios[scenario]["episode_results"]
+            results.append([(r["distance_travelled"], r["min_clearance"]) for r in episode["robots"]])
+        self.assertEqual(*results)
 
+    def test_a_repeated_scenario_runs_once(self) -> None:
+        # Regression: it was counted twice in the progress bar and in the remaining time.
+        config = BenchmarkConfig(method="orca", scenarios=("H_env3", "H_env2", "H_env3"))
+        self.assertEqual(config.scenarios, ("H_env3", "H_env2"))
+
+    def test_seeds_are_paired_between_the_noise_levels(self) -> None:
+        seeds = [episode_seeds(0, f"H_env5{suffix}", 3) for suffix in ("", "_low", "_medium", "_high")]
+        self.assertEqual([seeds[0]] * 3, seeds[1:])
+        self.assertNotEqual(seeds[0], episode_seeds(0, "NH_env5", 3))
+        self.assertEqual(len(set(seeds[0])), 3)
+
+    def test_mixed_geometry_of_scenario_4_only_changes_the_shapes(self) -> None:
         for kind in ("H", "NH"):
-            plain, mixed = load(f"{kind}_env4"), load(f"{kind}_G_env4")
+            plain, mixed = (
+                read_world(resolve_scenario(name)) for name in (f"{kind}_env4", f"{kind}_G_env4")
+            )
             self.assertEqual(plain["obstacle"], mixed["obstacle"])
             self.assertEqual(plain["world"], mixed["world"])
             shapes = [robot.pop("shape")["name"] for robot in mixed["robot"]]
@@ -613,7 +654,7 @@ class ScenarioTests(unittest.TestCase):
             self.assertEqual(plain["robot"], mixed["robot"])
             # Paired: the same seeds, so the same displacement of the starts.
             self.assertEqual(
-                _scenario_first_seed(0, f"{kind}_env4"), _scenario_first_seed(0, f"{kind}_G_env4")
+                episode_seeds(0, f"{kind}_env4", 1), episode_seeds(0, f"{kind}_G_env4", 1)
             )
             # Who exchanges places with whom: always a circle and a rectangle.
             at = {tuple(r["state"][:2]): s for r, s in zip(mixed["robot"], shapes)}
@@ -622,7 +663,7 @@ class ScenarioTests(unittest.TestCase):
 
     def test_moving_obstacles_of_scenario_2(self) -> None:
         for name in ("H_env2", "NH_env2"):
-            world = yaml.safe_load(resolve_scenario(name).read_text(encoding="utf-8-sig"))
+            world = read_world(resolve_scenario(name))
             moving = [o for o in world["obstacle"] if "behavior" in o]
             self.assertEqual([o["number"] for o in moving], [2, 2])
             self.assertEqual(
@@ -633,7 +674,7 @@ class ScenarioTests(unittest.TestCase):
         # rvo: avoids the robots; dash: ignores them. Every one is red.
         for name in scenario_catalog()[6]:
             with self.subTest(scenario=name):
-                world = yaml.safe_load(resolve_scenario(name).read_text(encoding="utf-8-sig"))
+                world = read_world(resolve_scenario(name))
                 moving = [o for o in world["obstacle"] if "behavior" in o]
                 self.assertEqual({o["behavior"]["name"] for o in moving}, {"rvo", "dash"})
                 self.assertEqual({o["color"] for o in moving}, {"r"})
@@ -667,18 +708,18 @@ class ScenarioTests(unittest.TestCase):
     def test_converter_is_used_only_in_mixed_scenarios(self) -> None:
         for scenario in MIXED:
             path = resolve_scenario(scenario)
-            self.assertEqual(_command_kinematics("orca", path), "omni")
-            self.assertEqual(_command_kinematics("nhorca", path), "diff")
-            self.assertEqual(_command_kinematics("hpstn", path), "diff")
+            self.assertEqual(command_kinematics("orca", path), "omni")
+            self.assertEqual(command_kinematics("nhorca", path), "diff")
+            self.assertEqual(command_kinematics("hpstn", path), "diff")
         for scenario in ("H_env1", "NH_env1", "NO_env2", "NO_NH_env2", "NH_env5_high"):
-            self.assertIsNone(_command_kinematics("orca", resolve_scenario(scenario)))
+            self.assertIsNone(command_kinematics("orca", resolve_scenario(scenario)))
 
     def test_every_benchmark_yaml_is_consistent(self) -> None:
         files = sorted(BENCHMARK_DIR.glob("cenario[0-6]/*.yaml"))
         self.assertGreater(len(files), 40)
         for path in files:
             with self.subTest(yaml=path.name):
-                robots = yaml.safe_load(path.read_text(encoding="utf-8-sig"))["robot"]
+                robots = read_world(path)["robot"]
                 for index, robot in enumerate(robots):
                     self.assertEqual(robot["name"], f"r{index}")
                     # One robot per entry: a sequence of goals needs three levels. With two,
@@ -742,7 +783,7 @@ class RegistrationTests(unittest.TestCase):
         return Path(folder.name)
 
     def test_new_yaml_is_enough_to_run_a_method(self) -> None:
-        omni_scenarios = default_scenarios_for_method("orca")
+        omni_scenarios = method_scenarios("orca")
         folder = self.registry(
             new={
                 **self.PLANNER,
@@ -763,7 +804,7 @@ class RegistrationTests(unittest.TestCase):
         self.assertEqual(summary.config["planner_parameters"], {"t_h": 2.5})
         self.assertEqual(summary.config["planner_calibration"], {"d_max": 4.0})
         self.assertIn("Method: NEW", format_summary_table(summary))
-        self.assertEqual(default_scenarios_for_method("new"), omni_scenarios)
+        self.assertEqual(method_scenarios("new"), omni_scenarios)
         with self.assertRaisesRegex(ValueError, "always runs on the CPU"):
             BenchmarkConfig(method="new", device="cuda")
         env = make_env("H_env3")
@@ -853,6 +894,44 @@ class RegistrationTests(unittest.TestCase):
         self.assertEqual(summary.config["checkpoint"], "weights.pt")
         self.assertEqual(BenchmarkConfig(method="net", checkpoint="other.pt").checkpoint, "other.pt")
 
+    def test_decision_time_has_the_conversions_but_not_the_lidar(self) -> None:
+        # Regression: what HPSTN computes from its LiDAR takes longer than its network, and was
+        # left out. The clock only moves here, by the seconds of each part.
+        self.registry(
+            net={
+                "label": "Net", "file": "src/nn/rlrvo/method.py", "loader": "load",
+                "kinematics": "diff",
+            }
+        )  # fmt: skip
+        clock = [0.0]
+
+        def spend(seconds, result=None):
+            clock[0] += seconds
+            return result
+
+        adapter = mock.Mock(
+            reset=lambda sim: spend(1000.0),
+            sense=lambda sim: spend(100.0),
+            observe=lambda sim, observation: spend(10.0, observation),
+        )
+        policy = mock.Mock(
+            act=lambda observation: spend(1.0, np.zeros((6, 2))),
+            native_actions=lambda sim, action: spend(0.5, action),
+        )
+        setup = methods.PolicySetup(lambda env, options: policy, adapter)
+        with (
+            tempfile.TemporaryDirectory() as folder,
+            mock.patch("src.nn.rlrvo.method.load", lambda options: setup),
+            mock.patch("src.bench.benchmark.perf_counter", lambda: clock[0]),
+        ):
+            config = BenchmarkConfig(
+                method="net", scenarios=("NH_R6_env0",), episodes=2, max_steps=3,
+                output_path=Path(folder) / "results.json",
+            )  # fmt: skip
+            data = BenchmarkRunner(config).run().scenarios["NH_R6_env0"]
+        for value in data["decision_time_ms"].values():
+            self.assertAlmostEqual(value, 11500.0)
+
     def test_parameters_of_the_networks_reach_their_configuration(self) -> None:
         for name in ("rlrvo", "hybridrl"):
             env = make_env("NH_R6_env0")
@@ -865,6 +944,15 @@ class RegistrationTests(unittest.TestCase):
                 create_controller(name, env, {"planner": {"missing": 1}})
             env.close()
 
+    def test_networks_run_on_one_core(self) -> None:
+        # As the planners do: otherwise the decision times would compare different hardware.
+        import torch
+
+        self.addCleanup(torch.set_num_threads, torch.get_num_threads())
+        torch.set_num_threads(2)
+        load_policy("rlrvo", {})
+        self.assertEqual(torch.get_num_threads(), 1)
+
     def test_template_has_valid_fields(self) -> None:
         template = methods.METHODS_DIR / "_template.yaml"
         data = yaml.safe_load(template.read_text(encoding="utf-8"))
@@ -873,13 +961,12 @@ class RegistrationTests(unittest.TestCase):
 
     def test_benchmark_code_does_not_name_the_methods(self) -> None:
         # What makes a new method need only its YAML.
-        folder = Path(methods.__file__).parent
-        for file in ("benchmark.py", "controllers.py", "methods.py"):
-            code = (folder / file).read_text(encoding="utf-8")
+        for file in Path(methods.__file__).parent.glob("*.py"):
+            code = file.read_text(encoding="utf-8")
             code = code.replace('DEFAULT_METHOD = "hpstn"', "")
             for name in BUILT_IN:
-                self.assertNotIn(f'"{name}"', code, file)
-                self.assertNotIn(f"'{name}'", code, file)
+                self.assertNotIn(f'"{name}"', code, file.name)
+                self.assertNotIn(f"'{name}'", code, file.name)
 
 
 class RunnerTests(unittest.TestCase):
@@ -942,7 +1029,7 @@ class RunnerTests(unittest.TestCase):
 
         summary = BenchmarkSummary(
             method="orca",
-            config={"device": "cpu"},
+            config=asdict(BenchmarkConfig(method="orca")),
             scenarios={
                 "H_env2": {
                     "episodes": 2,
@@ -971,12 +1058,11 @@ class RunnerTests(unittest.TestCase):
             configs = [self.config(folder, method=m, max_steps=5) for m in ("orca", "avocado")]
             shown = io.StringIO()
             with (
-                mock.patch.object(benchmark, "REPORT_PATH", Path(folder) / "not_used.txt"),
-                mock.patch.object(benchmark, "_parse_args", return_value=(configs, report)),
+                mock.patch.object(command_line, "parse_args", return_value=(configs, report)),
                 redirect_stdout(shown),
                 redirect_stderr(io.StringIO()),
             ):
-                benchmark.main()
+                command_line.main()
             saved = report.read_text(encoding="utf-8")
         for name in ("ORCA", "AVOCADO"):
             self.assertIn(f"Method: {name}", shown.getvalue())
@@ -986,7 +1072,6 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(saved.count("▶ Scenario"), 4)
         self.assertNotIn("previous run", saved)
         self.assertNotIn("\033", saved)
-        self.assertFalse((Path(folder) / "not_used.txt").exists())  # --report replaces it
 
     def test_noise_levels_reach_the_lidar_and_the_perception(self) -> None:
         with tempfile.TemporaryDirectory() as folder:
@@ -1011,7 +1096,16 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(summary.config["localization_std_by_scenario"], {"H_env5_high": 0.15})
         self.assertEqual(summary.config["lidar_level_std"], {"high": 0.3})
 
-    def test_localization_levels_overrides_and_old_results(self) -> None:
+    def test_the_noise_is_restarted_once_per_episode(self) -> None:
+        # Regression: it was restarted again after the first observation, which used its draws.
+        with tempfile.TemporaryDirectory() as folder, redirect_stderr(io.StringIO()):
+            config = self.config(folder, scenarios=("H_env5_low",), episodes=3, max_steps=2)
+            with mock.patch.object(PerceptionNoise, "reset", autospec=True) as reset:
+                BenchmarkRunner(config).run()
+        seeds = [call.args[1] for call in reset.call_args_list]
+        self.assertEqual(seeds, episode_seeds(0, "H_env5_low", 3))
+
+    def test_localization_levels_and_overrides(self) -> None:
         for scenario, std in (("H_env5", 0.0), ("H_env5_low", 0.02), ("NH_env5_high", 0.10)):
             self.assertEqual(PerceptionConfig.for_scenario(scenario).localization_std, std)
         self.assertEqual(
@@ -1019,8 +1113,6 @@ class RunnerTests(unittest.TestCase):
         )
         config = BenchmarkConfig(method="orca", localization_std=0.3)
         self.assertIn("_locstd0.3", config.output_path.name)
-        # A JSON from before this error does not have it.
-        self.assertEqual(benchmark.run_settings({})["localization_std_levels"], "[0, 0, 0]")
 
     def test_outputs_show_the_config_file_and_the_main_settings(self) -> None:
         with tempfile.TemporaryDirectory() as folder:
@@ -1084,12 +1176,12 @@ class ConfigFileTests(unittest.TestCase):
     def parse(self, *argv: str) -> list[BenchmarkConfig]:
         return self.parse_with_report(*argv)[0]
 
-    def parse_with_report(self, *argv: str) -> tuple[list[BenchmarkConfig], Path | None]:
+    def parse_with_report(self, *argv: str) -> tuple[list[BenchmarkConfig], Path]:
         with redirect_stdout(io.StringIO()):
-            return benchmark._parse_args(list(argv), config_dir=self.folder)
+            return command_line.parse_args(list(argv), config_dir=self.folder)
 
     def test_default_file_has_every_option(self) -> None:
-        parser = benchmark._build_parser()
+        parser = command_line.build_parser()
         options = config_file.file_options(parser)
         path = config_file.CONFIG_DIR / config_file.DEFAULT_CONFIG
         keys = yaml.safe_load(path.read_text(encoding="utf-8"))
@@ -1097,6 +1189,19 @@ class ConfigFileTests(unittest.TestCase):
             {options[key].dest for key in keys}, {action.dest for action in options.values()}
         )
         config_file.read_config(path, parser)  # valid
+
+    def test_the_defaults_are_the_same_in_python_in_the_command_line_and_in_the_file(self) -> None:
+        # Regression: BenchmarkConfig had other defaults (30 episodes, a goal tolerance of 0.1 m).
+        in_python = asdict(
+            BenchmarkConfig(method="orca", controller_options={"radius_factor": RADIUS_FACTOR})
+        )
+        with redirect_stdout(io.StringIO()):
+            in_the_file = command_line.parse_args(["--method", "orca"])[0][0]
+        self.assertEqual(asdict(self.parse("--method", "orca")[0]), in_python)
+        # The file also writes down the std of the LiDARs of the YAMLs.
+        changes = {"config_file": in_the_file.config_file, "lidar_level_std": in_the_file.lidar_level_std}
+        self.assertEqual(asdict(in_the_file), {**in_python, **changes})
+        self.assertEqual(in_the_file.lidar_level_std, {"low": 0.01, "medium": 0.05, "high": 0.15})
 
     def test_without_config_the_default_file_of_the_folder_is_read(self) -> None:
         (config,) = self.parse()  # no default.yaml in the folder: built-in defaults
@@ -1115,8 +1220,8 @@ class ConfigFileTests(unittest.TestCase):
         self.assertEqual(self.parse("--config", str(other))[0].max_steps, 40)
         # The report, as --output, starts at the repository root.
         _, report = self.parse_with_report("--report", "runs/report.txt")
-        self.assertEqual(report, benchmark.ROOT_DIR / "runs" / "report.txt")
-        self.assertIsNone(self.parse_with_report()[1])  # REPORT_PATH
+        self.assertEqual(report, ROOT_DIR / "runs" / "report.txt")
+        self.assertEqual(self.parse_with_report()[1], REPORT_PATH)
 
     def test_values_of_the_file_and_the_command_line_replacing_them(self) -> None:
         path = self.write(
@@ -1277,12 +1382,35 @@ class RemainingTimeTests(unittest.TestCase):
         timed = run()
         with mock.patch.object(
             BenchmarkRunner, "_time_estimator",
-            lambda self, scenarios: TimeEstimator([ScenarioLoad(10)], 1, 15),
+            lambda self: TimeEstimator([ScenarioLoad(10)], 1, 15),
         ):  # fmt: skip
             self.assertEqual(run(), timed)
 
 
 class MetricTests(unittest.TestCase):
+    def test_a_line_is_not_a_filled_polygon(self) -> None:
+        # Regression: a line of 2 points stopped the run, and an open one of 3 was filled.
+        world = """\
+world: {width: 10, height: 10, step_time: 0.1, control_mode: manual}
+robot:
+  - {kinematics: {name: omni}, shape: {name: circle, radius: 0.2}, state: [5, 4, 0], goal: [9, 4, 0]}
+obstacle:
+  - {shape: {name: linestring, vertices: POINTS}, state: [0, 0, 0]}
+"""
+        for points, distance in (("[[2, 5], [8, 5]]", 1.0), ("[[2, 2], [5, 8], [8, 2]]", 4 / 5**0.5)):
+            with self.subTest(points=points), tempfile.TemporaryDirectory() as folder:
+                path = Path(folder) / "line.yaml"
+                path.write_text(world.replace("POINTS", points), encoding="utf-8")
+                env = IRSimGymEnv(path)
+                metrics = MetricCollector(
+                    env.sim, dt=0.1, max_steps=1, goal_tolerance=0.2,
+                    velocity_epsilon=0.01, deadlock_time=2.0,
+                )  # fmt: skip
+                env.close()
+                (robot,) = metrics.robots
+                self.assertAlmostEqual(robot.min_clearance, distance - 0.2, places=6)
+                self.assertEqual(robot.collisions_total, 0)
+
     def test_contact_transitions_freeze_and_clearance(self) -> None:
         sim = _Sim()
         metrics = MetricCollector(

@@ -7,7 +7,7 @@ kinematics: diff
 checkpoint: stage2
 
 # Table 2, with r_safe and r_risk exchanged: as printed, the network is never used
-# (conf/README.md#hybrid-rl). null turns a sub-policy off; `hybrid: false` leaves only the network.
+# (docs/methods.md#hybrid-rl). null turns a sub-policy off; `hybrid: false` leaves only the network.
 parameters:
   r_safe: 0.8     # m; PID in open space
   r_risk: 0.1     # m; safe policy near obstacles

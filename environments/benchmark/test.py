@@ -10,7 +10,7 @@ ROOT_DIR = BENCHMARK_DIR.parents[1]
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
-from src.bench.labels import label_benchmark_robots
+from src.gymnasium_env import label_robots
 
 DEFAULT_ENVIRONMENT = BENCHMARK_DIR / "cenario4" / "env4.yaml"
 
@@ -42,7 +42,7 @@ def main() -> None:
             environment_path.parent.name.startswith("cenario")
             and environment_path.parent.parent == BENCHMARK_DIR
         ):
-            label_benchmark_robots(env)
+            label_robots(env)
 
         env.render(0.05)
         fig = getattr(getattr(env, "_env_plot", None), "fig", None) or plt.gcf()

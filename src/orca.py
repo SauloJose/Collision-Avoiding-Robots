@@ -3,7 +3,7 @@
 Python/Numba port of the RVO2 library (https://github.com/snape/RVO2), the official
 implementation of the authors: ``_obstacle_lines`` + ``_agent_line`` are
 ``Agent::computeNewVelocity`` and ``_program1/2/3`` are ``linearProgram1/2/3``, with the same
-names and the same order of cases. ``src/test_methods.py`` compares this file with the C++ code
+names and the same order of cases. ``tests/test_methods.py`` compares this file with the C++ code
 of RVO2 (which comes inside AVOCADO).
 
 Three cases do not exist in the API of RVO2 and follow the papers:

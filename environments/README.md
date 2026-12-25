@@ -78,7 +78,7 @@ has a `NO_` version without obstacles.
 Circles have a radius of 0.2 m and rectangles are 0.65 × 0.4 m. In every scenario, green robots are
 omnidirectional and blue ones are differential (a test enforces it). `C_env1`, `env1`, `COR_env1`, their
 `NO_` versions, and the five YAMLs of scenario 6 mix kinematics: the benchmark runs **every** method on them
-through the [onboard converter](../src/bench/README.md#mixed-kinematics-scenario-1).
+through the [onboard converter](../src/bench/README.md#mixed-kinematics).
 
 The starts are the ones of the YAML only with `--start-jitter 0`: by default, the benchmark
 displaces each of them by at most 5 cm, drawn from the episode seed.
@@ -89,7 +89,7 @@ The `_low`, `_medium`, and `_high` YAMLs add a `lidar2d` sensor with noise
 (`std` / `angle_std`): 0.01 / 0.005, 0.05 / 0.02, and 0.15 / 0.05. IR-Sim 2.11 applies only
 `std`, to the range of each beam; `angle_std` has no effect. The suffix also sets the
 communication noise and the localization error of the benchmark: see
-[Error Modeling](../src/bench/README.md#error-modeling-sensors-and-communication).
+[Error modeling](../src/bench/README.md#error-modeling).
 
 ### Scenario 6: warehouse layouts
 
@@ -141,10 +141,25 @@ opening windows. The second opens the scenario and saves a screenshot in
 2. Add the name under `N:` in [`conf/scenarios.yaml`](../conf/scenarios.yaml), at the position
    where it should run. A new environment is a new folder `cenario<N>/` and a new key `N:`, which
    `--environment N` then accepts.
-3. Run `python -m unittest src.bench.test_benchmark`. It checks the robots of every YAML of
+3. Run `python -m unittest tests.test_benchmark`. It checks the robots of every YAML of
    `cenario*/` (names, colors, limits, overlaps, and the form of a
    [sequence of goals](#sequences-of-goals-waypoints)) and that some method runs each scenario
    of the list.
+
+One robot of a scenario is an entry of the list `robot`:
+
+```yaml
+robot:
+  - kinematics: {name: omni}          # omni: holonomic; diff: differential
+    name: r0                          # r0, r1, ... in the order of the list
+    shape: {name: circle, radius: 0.2}   # or {name: rectangle, length: 0.65, width: 0.4}
+    state: [3.47, 1.6179, 1.0472]     # start: x (m), y (m), and heading (rad)
+    goal: [8.53, 10.3821, 0.0]        # the heading of the goal is not used
+    vel_max: [1.5, 1.5]               # omni: forward and lateral (m/s); diff: v (m/s) and w (rad/s)
+    vel_min: [-1.5, -1.5]             # diff: [0, -1.5], without reverse
+    color: 'g'                        # omni: 'g'; diff: 'b'
+    plot: {show_goal: true, show_arrow: true, goal_color: 'y', show_text: true, show_goal_text: true}
+```
 
 No code changes. The kinematics of the robots choose the methods: only omnidirectional robots,
 the holonomic methods; only differential ones, the non-holonomic and DRL methods; both, every

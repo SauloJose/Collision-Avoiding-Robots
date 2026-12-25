@@ -10,5 +10,5 @@ scenario:
   w_max: w_max
   v_min: v_min
 
-# The table of AVOCADO, the method it extends (conf/README.md#dd-avocado).
+# The table of AVOCADO, the method it extends (docs/methods.md#dd-avocado).
 calibrated: avocado

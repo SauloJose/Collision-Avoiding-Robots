@@ -25,7 +25,8 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 
-from src.nn.hybridrl.models.author_loader import load_cnn_policy
+from src.nn.device import resolve_device
+from src.nn.hybridrl.author_loader import DEFAULT_CHECKPOINT, load_cnn_policy
 
 
 @dataclass(frozen=True)
@@ -71,26 +72,23 @@ def pid_command(goal: np.ndarray, config: HybridRLConfig) -> np.ndarray:
 
 
 class HybridRLPolicy:
-    """Differential policy: observation of ``HybridRLObservationAdapter`` -> (v, w)."""
+    """Differential policy: observation of ``HybridRLObservationAdapter`` -> (v, w).
+
+    It has no state: the history of the scans is in the adapter.
+    """
 
     def __init__(
         self,
-        checkpoint: str | Path | None = None,
+        checkpoint: str | Path = DEFAULT_CHECKPOINT,
         *,
         config: HybridRLConfig | None = None,
         device: str = "cpu",
-        repo_dir: str | Path | None = None,
     ) -> None:
         self.config = config or HybridRLConfig()
-        self.device = torch.device(device)
-        self.net = load_cnn_policy(
-            repo_dir, checkpoint, device=self.device, frames=self.config.laser_hist
-        )
+        self.device = resolve_device(device)
+        self.net = load_cnn_policy(checkpoint, device=self.device, frames=self.config.laser_hist)
         self._low = np.asarray(self.config.action_low, dtype=np.float64)
         self._high = np.asarray(self.config.action_high, dtype=np.float64)
-
-    def reset(self) -> None:
-        """No internal state: the history of lasers lives in the ObservationAdapter."""
 
     @torch.no_grad()
     def actor_mean(self, scan: torch.Tensor, goal: torch.Tensor, speed: torch.Tensor) -> torch.Tensor:

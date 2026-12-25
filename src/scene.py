@@ -102,10 +102,15 @@ def radius(obj: Any) -> float:
     return float(_flat(obj.radius)[0])
 
 
+def line_points(obj: Any) -> np.ndarray:
+    """Points (P, 2) of a line, or vertices of a polygon, in the order of IR-Sim."""
+    points = np.asarray(obj.vertices, dtype=np.float64)
+    return points.T.copy() if points.shape[0] == 2 else points.copy()
+
+
 def vertices(obj: Any) -> np.ndarray:
     """Vertices (V, 2) in counter-clockwise order, without repeating the first one at the end."""
-    points = np.asarray(obj.vertices, dtype=np.float64)
-    points = points.T.copy() if points.shape[0] == 2 else points.copy()
+    points = line_points(obj)
     if len(points) > 2 and np.allclose(points[0], points[-1]):
         points = points[:-1]
     x, y = points[:, 0], points[:, 1]
@@ -150,9 +155,8 @@ def read_obstacles(sim: Any) -> Obstacles:
             circle_pos.append(position(obstacle))
             circle_radii.append(radius(obstacle))
         elif obstacle.shape == "linestring":
-            points = np.asarray(obstacle.vertices, dtype=np.float64)
-            points = points.T if points.shape[0] == 2 else points
-            polygons += [points[i : i + 2].copy() for i in range(len(points) - 1)]
+            points = line_points(obstacle)
+            polygons += [points[i : i + 2] for i in range(len(points) - 1)]
         else:
             polygons.append(vertices(obstacle))
     return Obstacles(

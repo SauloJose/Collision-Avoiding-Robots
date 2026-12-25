@@ -5,7 +5,7 @@ class: PyAVOCADO
 kinematics: omni
 draw_lidar: false
 
-# Values calibrated in the circular scenarios, in place of the authors' (conf/README.md#avocado).
+# Values calibrated in the circular scenarios, in place of the authors' (docs/methods.md#avocado).
 # DD-AVOCADO uses this table too. time_horizon_obst was chosen for both, in all the scenarios.
 # Everything else is the authors', including the adaptive alpha and the range of 2.5 m.
 calibrated:

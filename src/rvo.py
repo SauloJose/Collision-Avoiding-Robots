@@ -13,7 +13,7 @@ collision tc comes from the ray with relative velocity
 What the paper leaves open follows the code of the authors, the RVO Library 1.1.1
 (https://gamma.cs.unc.edu/RVO2/downloads/): v_pref is the first sample, the others are drawn in
 the disc, segments become two discs and two offset lines, and a robot already in contact tries to
-leave it as fast as possible (``Agent::computeNewVelocity``). ``src/test_methods.py`` compares
+leave it as fast as possible (``Agent::computeNewVelocity``). ``tests/test_methods.py`` compares
 this file with a direct transcription of that code.
 
 One deliberate difference: the library only penalizes a static obstacle when it is too late to

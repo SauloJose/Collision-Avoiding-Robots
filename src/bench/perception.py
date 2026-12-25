@@ -4,8 +4,9 @@ The geometric planners (ORCA, RVO, VO, AVOCADO, S-ORCA, NH-ORCA, DD-AVOCADO, DWA
 the state of ``env.sim``; HPSTN, Heter-CA, and Hybrid-RL see the world through LiDAR (with the noise
 of the YAML), and HPSTN and Heter-CA also receive the state of the neighbors. For the comparison to
 be fair, the methods that use the state of the OTHER agents receive it from here, with an error,
-without touching the environment: ``MetricCollector`` keeps measuring collisions with the true state. Hybrid-RL, which
-only uses the LiDAR, takes from here only its own position, to know where its goal is.
+without touching the environment: ``MetricCollector`` keeps measuring collisions with the true
+state. Hybrid-RL, which only uses the LiDAR, takes from here only its own position, to know where
+its goal is.
 
 Model (the same for every method):
   * perceived position = true position + N(0, pos_std²) per axis;
@@ -20,38 +21,28 @@ Model (the same for every method):
 
 The noise comes from its own RNG, derived from the seed of the episode and separate from the
 internal RNG of the planners. The localization has another one, so turning it on or off does not
-change the noise of the others.
+change the noise of the others. The runner resets both once per episode, before the environment: the
+observation of a network may draw from them as soon as the episode begins.
 """
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
-import re
-from typing import Mapping
 
 import numpy as np
 
-NOISE_LEVELS = ("low", "medium", "high")
-_LEVEL_RE = re.compile(r"_(" + "|".join(NOISE_LEVELS) + r")$")
+from src.bench.scenarios import noise_level_of
 
-# DEFAULT_POS_STD: standard deviation (m) of the perceived position per level.
-# >>> PROVISIONAL VALUES: replace them with the position error equivalent to the LiDAR
-# noise configured in the YAMLs (range std + effect of the angular error). <<<
+# Standard deviation (m) of the perceived position of the others, by level of the scenario.
 DEFAULT_POS_STD = {"low": 0.02, "medium": 0.05, "high": 0.10}
 DEFAULT_VEL_ALPHA = 0.3
-# DEFAULT_LOCALIZATION_STD: standard deviation (m) of the position a robot has of itself. The
-# same values, because the position a robot communicates is its localization; not measured on a
-# real robot.
+# Standard deviation (m) of the position a robot has of itself. The same values, because the
+# position a robot communicates is its localization; not measured on a real robot.
 DEFAULT_LOCALIZATION_STD = {"low": 0.02, "medium": 0.05, "high": 0.10}
 
 _SALT = 0x5EED_0B5E  # keeps the perception RNG apart from the others
 _LOCALIZATION_SALT = 0x5EED_10CA
-
-
-def noise_level_of(scenario: str) -> str | None:
-    """'H_env5_high' -> 'high'; scenarios without a suffix -> None."""
-    match = _LEVEL_RE.search(str(scenario))
-    return match.group(1) if match else None
 
 
 @dataclass(frozen=True)
@@ -79,21 +70,17 @@ class PerceptionConfig:
         *,
         pos_std: float | None = None,
         vel_alpha: float = DEFAULT_VEL_ALPHA,
-        level_std: Mapping[str, float] | None = None,
+        level_std: Mapping[str, float] = DEFAULT_POS_STD,
         localization_std: float | None = None,
-        localization_level_std: Mapping[str, float] | None = None,
-    ) -> "PerceptionConfig":
-        """An explicit override is valid for every scenario; otherwise it comes from the level.
-
-        ``level_std`` and ``localization_level_std`` replace DEFAULT_POS_STD and
-        DEFAULT_LOCALIZATION_STD (deviation of each level).
-        """
+        localization_level_std: Mapping[str, float] = DEFAULT_LOCALIZATION_STD,
+    ) -> PerceptionConfig:
+        """``pos_std`` and ``localization_std`` are valid for every scenario; without them, the
+        deviations are the ones of the level of the scenario (none without a level)."""
         level = noise_level_of(scenario)
         if pos_std is None:
-            pos_std = (level_std or DEFAULT_POS_STD)[level] if level else 0.0
+            pos_std = level_std[level] if level else 0.0
         if localization_std is None:
-            levels = localization_level_std or DEFAULT_LOCALIZATION_STD
-            localization_std = levels[level] if level else 0.0
+            localization_std = localization_level_std[level] if level else 0.0
         return cls(
             pos_std=float(pos_std),
             vel_alpha=float(vel_alpha),

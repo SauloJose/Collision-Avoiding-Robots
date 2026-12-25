@@ -53,8 +53,7 @@ class PolicySetup:
     """What the ``loader`` of a learned method returns. It is called once per run."""
 
     make_policy: Callable[[Any, Mapping[str, Any]], Any]  # (env, options) -> object with act(obs)
-    observation_adapter: Any = None  # observation of the network, given to IRSimGymEnv
-    reward_function: Any = None
+    observation_adapter: Any = None  # from the state of the world to the input of the network
 
 
 @dataclass(frozen=True)

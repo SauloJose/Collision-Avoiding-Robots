@@ -9,7 +9,7 @@ that enters the linear program: the solution is optimal among the trackable velo
 projection of the holonomic one. `E` decreases stepwise when robots are close to each other.
 
 `PyNHORCA` is in `src/nhorca.py`, with the values of the paper's experiments (see
-[`src/bench/README.md`](../../src/bench/README.md#nh-orca-nhorca)). NH-ORCA is distinct from
+[`docs/methods.md`](../../docs/methods.md#nh-orca)). NH-ORCA is distinct from
 S-ORCA: goals stay in the world frame and the controlled point is the center of the robot.
 
 ## Run
@@ -21,9 +21,8 @@ pip install -r requirements.txt
 python projects\NH_ORCA_proj\entry.py
 ```
 
-The default scenario is `environments\benchmark\cenario2\NO_NH_env2.yaml`. Choose another
-differential-drive world with `--world`, `--benchmark`, `--path`, or the
-`--teste`/`--congested` options:
+The default scenario is `environments\benchmark\cenario2\NO_NH_env2.yaml`. Choose another one, with
+differential-drive robots or a mixed team, with the [shared options](../README.md#options):
 
 ```powershell
 python projects\NH_ORCA_proj\entry.py --benchmark NH_env3

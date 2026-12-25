@@ -11,10 +11,13 @@ import numpy as np
 from gymnasium import spaces
 
 from src.onboard_converter import install_onboard_converters
-from src.scene import advance_goals, goals_left
-
+from src.scene import advance_goals, goal, goals_left, heading, position, radius, velocity, vertices
 
 _JITTER_SALT = 0x57A7_0E57  # keeps this draw apart from the perception noise and from IR-Sim
+
+# Seconds that the window stays open when a world ends: to start the next episode, and to show the
+# last frame at the end. Never 0, which matplotlib takes as "until somebody closes the window".
+_RESTART_PAUSE, _CLOSING_PAUSE = 0.001, 1.0
 
 Observation = dict[str, np.ndarray]
 RewardFunction = Callable[
@@ -26,7 +29,7 @@ RewardFunction = Callable[
 class ObservationAdapter(Protocol):
     """Convert canonical IR-Sim state into a policy-specific observation."""
 
-    observation_space: spaces.Space
+    observation_space: spaces.Space  # set by the first ``reset``, which knows the size of the team
 
     def reset(self, sim: Any) -> None: ...
 
@@ -86,6 +89,30 @@ def _set_lidar_std(sim: Any, std: float) -> None:
                 sensor.std = std
 
 
+def _draw_lidars(sim: Any, show: bool) -> None:
+    """Shows or hides the LiDARs in the window. Their readings do not change."""
+    for robot in sim.robot_list:
+        robot.plot_kwargs["show_sensor"] = show
+        for sensor in robot.sensors:
+            if not show:
+                sensor.plot_clear()
+            elif not sensor.plot_patch_list:  # added after the first drawing (HPSTN)
+                sensor.plot(robot.ax, robot.state, **robot.plot_kwargs)
+
+
+def label_robots(sim: Any) -> None:
+    """Writes r0, r1, ... on the robots and g0, g1, ... on their goals."""
+    for robot_id, robot in enumerate(sim.robot_list):
+        robot.set_text(f"r{robot_id}")
+        if robot.goal is not None:
+            robot.set_goal_text(f"g{robot_id}")
+
+
+def _center(obstacle: Any) -> np.ndarray:
+    """A polygon may have its vertices away from its ``state``: its center is the one of them."""
+    return vertices(obstacle).mean(axis=0) if obstacle.shape == "polygon" else position(obstacle)
+
+
 class IRSimGymEnv(gym.Env):
     """Expose an IR-Sim world through Gymnasium's reset/step API.
 
@@ -104,7 +131,8 @@ class IRSimGymEnv(gym.Env):
 
     ``step_time`` (s) replaces the ``step_time`` of the YAML; ``None`` keeps the YAML's.
     ``lidar_std`` (m) replaces the range noise of the LiDARs that have noise in the YAML;
-    ``None`` keeps the YAML's.
+    ``None`` keeps the YAML's. ``show_lidar`` draws the LiDARs in the window or hides them;
+    ``None`` keeps what the YAML draws.
 
     A robot may have a sequence of goals (waypoints; ``docs/waypoints.md``). After each step,
     a robot within ``arrival_threshold`` of an intermediate goal goes on to the next one, and
@@ -130,6 +158,7 @@ class IRSimGymEnv(gym.Env):
         start_jitter: float = 0.0,
         step_time: float | None = None,
         lidar_std: float | None = None,
+        show_lidar: bool | None = None,
     ) -> None:
         super().__init__()
         if render_mode not in (None, "human"):
@@ -162,6 +191,8 @@ class IRSimGymEnv(gym.Env):
         self.start_jitter = float(start_jitter)
         self.step_time = None if step_time is None else float(step_time)
         self.lidar_std = None if lidar_std is None else float(lidar_std)
+        self.show_lidar = show_lidar
+        self.stop_on_collision = stop_on_collision
         self.sim = self._make_sim(seed)
         self._episode_steps = 0
         self._has_reset = False
@@ -204,9 +235,6 @@ class IRSimGymEnv(gym.Env):
             else observation_adapter.observation_space
         )
         self._previous_observation = self._observation()
-        if self.observation_adapter is not None:
-            self._adapt_observation(self._previous_observation)
-        self.stop_on_collision = stop_on_collision
 
     def _adapt_observation(self, observation: Observation) -> Observation:
         if self.observation_adapter is None:
@@ -231,9 +259,7 @@ class IRSimGymEnv(gym.Env):
             scenario_dir.name.startswith("cenario")
             and scenario_dir.parent.name == "benchmark"
         ):
-            from src.bench.labels import label_benchmark_robots
-
-            label_benchmark_robots(sim)
+            label_robots(sim)
         return sim
 
     def _jitter_starts(self, sim: Any, seed: int) -> None:
@@ -259,7 +285,7 @@ class IRSimGymEnv(gym.Env):
     def _restart_sim(self, seed: int | None) -> None:
         if seed is None:
             seed = int(self.np_random.integers(0, np.iinfo(np.uint32).max))
-        self.sim.end(ending_time=0)
+        self.sim.end(ending_time=_RESTART_PAUSE)
         self.sim = self._make_sim(seed)
 
         if (
@@ -270,73 +296,21 @@ class IRSimGymEnv(gym.Env):
                 "The IR-Sim environment changed its robot or obstacle count on reset."
             )
 
-    def _observation(self) -> dict[str, np.ndarray]:
-        robots = np.zeros((self._robot_count, 8), dtype=np.float32)
-        for robot_id, robot in enumerate(self.sim.robot_list):
-            state = np.asarray(robot.state, dtype=np.float64).reshape(-1)
-            velocity_value = getattr(robot, "velocity_xy", None)
-            if velocity_value is None:
-                velocity_value = getattr(robot, "velocity", None)
-            velocity = (
-                np.zeros(2, dtype=np.float64)
-                if velocity_value is None
-                else np.asarray(velocity_value, dtype=np.float64).reshape(-1)
-            )
-            goal_value = getattr(robot, "goal", None)
-            goal = (
-                state[:2]
-                if goal_value is None
-                else np.asarray(goal_value, dtype=np.float64).reshape(-1)[:2]
-            )
-            robots[robot_id] = (
-                state[0],
-                state[1],
-                state[2] if state.size > 2 else 0.0,
-                goal[0],
-                goal[1],
-                velocity[0] if velocity.size > 0 else 0.0,
-                velocity[1] if velocity.size > 1 else 0.0,
-                float(robot.radius),
-            )
-
-        obstacles = np.zeros((self._obstacle_count, 5), dtype=np.float32)
-        for obstacle_id, info in enumerate(self.sim.get_obstacle_info_list()):
-            center = np.asarray(info.center, dtype=np.float64).reshape(-1)[:2]
-            vertices = getattr(info, "vertex", None)
-            obstacle = self.sim.obstacle_list[obstacle_id]
-            if getattr(obstacle, "shape", None) == "polygon" and vertices is not None:
-                vertices = np.asarray(vertices, dtype=np.float64)
-                if vertices.ndim == 2 and vertices.shape[0] == 2 and vertices.shape[1] >= 3:
-                    center = vertices.mean(axis=1)
-            velocity_value = getattr(obstacle, "velocity_xy", None)
-            if velocity_value is None:
-                velocity_value = info.velocity
-            velocity = np.asarray(velocity_value, dtype=np.float64).reshape(-1)
-            obstacles[obstacle_id] = (
-                center[0],
-                center[1],
-                velocity[0] if velocity.size > 0 else 0.0,
-                velocity[1] if velocity.size > 1 else 0.0,
-                float(info.radius),
-            )
-
-        return {"robots": robots, "obstacles": obstacles}
+    def _observation(self) -> Observation:
+        """State of the world: robots [x, y, theta, goal, velocity, radius], obstacles
+        [center, velocity, radius]."""
+        robots = [
+            (*position(r), heading(r), *goal(r), *velocity(r), radius(r))
+            for r in self.sim.robot_list
+        ]
+        obstacles = [(*_center(o), *velocity(o), radius(o)) for o in self.sim.obstacle_list]
+        return {
+            "robots": np.array(robots, dtype=np.float32),
+            "obstacles": np.array(obstacles, dtype=np.float32).reshape(-1, 5),
+        }
 
     def _goal_distances(self) -> np.ndarray:
-        return np.asarray(
-            [
-                np.linalg.norm(
-                    np.asarray(robot.state, dtype=np.float64).reshape(-1)[:2]
-                    - (
-                        np.asarray(robot.state, dtype=np.float64).reshape(-1)[:2]
-                        if getattr(robot, "goal", None) is None
-                        else np.asarray(robot.goal, dtype=np.float64).reshape(-1)[:2]
-                    )
-                )
-                for robot in self.sim.robot_list
-            ],
-            dtype=np.float64,
-        )
+        return np.array([np.linalg.norm(position(r) - goal(r)) for r in self.sim.robot_list])
 
     def reset(
         self,
@@ -355,9 +329,7 @@ class IRSimGymEnv(gym.Env):
         if self.observation_adapter is not None:
             self.observation_adapter.reset(self.sim)
         observation = self._adapt_observation(base_observation)
-        self._previous_observation = {
-            name: values.copy() for name, values in base_observation.items()
-        }
+        self._previous_observation = base_observation
         return observation, {"seed": seed}
 
     def step(
@@ -389,18 +361,9 @@ class IRSimGymEnv(gym.Env):
         success = bool(np.all(distances <= self.arrival_threshold)) and all(
             goals_left(robot) <= 1 for robot in self.sim.robot_list
         )
-        robot_collisions = [
-            bool(getattr(robot, "collision_flag", False))
-            for robot in self.sim.robot_list
-        ]
+        robot_collisions = [bool(robot.collision_flag) for robot in self.sim.robot_list]
         collision = any(robot_collisions)
-        simulation_done = bool(self.sim.done())
-
-        if self.stop_on_collision:
-            terminated = success or collision or simulation_done
-        else:
-            terminated = success or simulation_done  # Ends only on success or at the end of the simulation
-
+        terminated = success or bool(self.sim.done()) or (self.stop_on_collision and collision)
         truncated = self._episode_steps >= self.max_episode_steps and not terminated
 
         base_observation = self._observation()
@@ -412,39 +375,24 @@ class IRSimGymEnv(gym.Env):
             "goal_distances": distances.astype(np.float32),
             "step": self._episode_steps,
         }
-        reward_value = self.reward_function(
-            {
-                name: array.copy()
-                for name, array in self._previous_observation.items()
-            },
-            values.copy(),
-            {
-                name: array.copy()
-                for name, array in base_observation.items()
-            },
-            terminated,
-            truncated,
-            {
-                **info,
-                "goal_distances": info["goal_distances"].copy(),
-            },
+        reward = float(
+            self.reward_function(
+                self._previous_observation, values, base_observation, terminated, truncated, info
+            )
         )
-        if not np.isscalar(reward_value):
-            raise TypeError("The reward function must return a scalar.")
-        reward = float(reward_value)
         if not np.isfinite(reward):
             raise ValueError("The reward function must return a finite scalar.")
-        self._previous_observation = {
-            name: array.copy() for name, array in base_observation.items()
-        }
+        self._previous_observation = base_observation
         return observation, reward, terminated, truncated, info
 
     def render(self) -> None:
         if self.render_mode == "human":
+            if self.show_lidar is not None:
+                _draw_lidars(self.sim, self.show_lidar)
             self.sim.render(self.render_interval)
 
     def close(self) -> None:
         sim = getattr(self, "sim", None)
         if sim is not None:
-            sim.end(ending_time=0)
+            sim.end(ending_time=_CLOSING_PAUSE)
             self.sim = None

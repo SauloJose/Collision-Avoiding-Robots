@@ -14,12 +14,12 @@ repositories of the authors, and GitHub). `PyDDAVOCADO`, in `src/ddavocado.py`, 
 article over the AVOCADO library of the same authors, unmodified: it updates the opinions and
 returns the half-planes, and the linear program is solved again here with the rectangle as a hard
 constraint. What the article leaves open, and what was decided, is in
-[`conf/README.md`](../../conf/README.md#dd-avocado).
+[`docs/methods.md`](../../docs/methods.md#dd-avocado).
 
 `entry.py` uses the same planner and parameters as the benchmark: `error_max` and `T` of the
 hardware experiments of the article, and the number of neighbors, the horizons, and the direction of
 the preferred velocity of AVOCADO's
-[values calibrated for circular scenarios](../../src/bench/README.md#calibrated-values-orca-avocado-and-ddavocado).
+[values calibrated for circular scenarios](../../docs/methods.md#calibrated-values).
 
 ## Run
 
@@ -31,8 +31,8 @@ python projects\DD_AVOCADO\entry.py
 ```
 
 It needs `pyavocado`, as [AVOCADO](../AVOCADO/README.md#run) does. The default scenario is
-`environments\benchmark\cenario2\NO_NH_env2.yaml`. Choose another one, always with
-differential-drive robots, with the shared options:
+`environments\benchmark\cenario2\NO_NH_env2.yaml`. Choose another one, with differential-drive
+robots or a mixed team, with the [shared options](../README.md#options):
 
 ```powershell
 python projects\DD_AVOCADO\entry.py --benchmark NH_env3

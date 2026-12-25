@@ -6,7 +6,7 @@ The center of a differential-drive robot cannot move sideways, but a point ahead
 can move in any direction. S-ORCA applies ORCA to that point, the *effective center*, with an
 *effective radius* that contains the whole robot, and converts the chosen velocity into wheel
 speeds. `PySORCA` is in `src/sorca.py`; the values are the ones of the paper (see
-[`src/bench/README.md`](../../src/bench/README.md#s-orca-sorca)).
+[`docs/methods.md`](../../docs/methods.md#s-orca)).
 
 ## Run
 
@@ -19,8 +19,8 @@ python projects\S-ORCA_proj\entry.py
 
 The default is 100 differential-drive robots in
 `environments\teste\homo\circular\non_holonomic\objects\none\homo_env_100_wide.yaml`.
-Choose another differential-drive world with `--world`, `--benchmark`, `--path`, or the
-`--teste`/`--congested` options:
+Choose another one, with differential-drive robots or a mixed team, with the
+[shared options](../README.md#options):
 
 ```powershell
 python projects\S-ORCA_proj\entry.py --benchmark NH_env3
@@ -35,8 +35,7 @@ other values used in the benchmark; `--help` lists all the options.
 The paper assumes a robot that reverses and turns at up to `v_max / r`. Robots without that
 capability, as the ones of the benchmark, receive commands they cannot execute entirely.
 
-This is a classical collision-avoidance planner, not an RL policy; it uses the
-shared `IRSimGymEnv` episode lifecycle and requires no training.
+S-ORCA is a classical planner and does not require policy training.
 
 ## Original research and software
 

@@ -2,8 +2,8 @@
 
 Each `<name>.yaml` of this folder is one method of [HeDCA-Bench](../../README.md): it points to
 the file of the method and saves its configuration. The file name is the name used in `--method`.
-The benchmark reads this folder, so `src/bench/benchmark.py` and `src/bench/controllers.py` do not
-change when a method is added.
+The benchmark reads this folder, so its code does not change when a method is added. What each value
+means and where it comes from is in [`docs/methods.md`](../../docs/methods.md).
 
 ## Add a Method
 
@@ -27,7 +27,7 @@ change when a method is added.
 
    A differential method (`diff`) has `compute_control`; a holonomic one (`omni`) has
    `compute_velocity` and `compute_velocities`. The arguments are explained in
-   [`src/README.md`](../../src/README.md#planner-apis).
+   [`src/README.md`](../../src/README.md#planner-interfaces).
 
 2. **Copy** [`_template.yaml`](./_template.yaml) to `my_method.yaml` and fill it in:
 
@@ -50,16 +50,19 @@ change when a method is added.
    python -m src.bench.check_methods my_method
    ```
 
-4. **Run** it like any other method:
+4. **Run** it like any other method, with `--render` to watch it:
 
    ```powershell
    python -m src.bench.benchmark --method my_method --environment 1
    ```
 
+5. **Document and test** it: a section with its values in [`docs/methods.md`](../../docs/methods.md),
+   and a class in `tests/test_methods.py` that compares it with its authors.
+
 The scenarios, the conversion of commands in mixed teams, the noise, and the metrics come from the
-fields of the YAML, and `--render` shows the method in the window, so a `projects/<Name>/entry.py` is
-optional. The tests of the benchmark run every planner of this folder, the new one included,
-in scenarios with and without obstacles and in mixed teams.
+fields of the YAML, so a [test project](../../projects/README.md#add-a-test-project) is optional. The
+tests of the benchmark run every planner of this folder, the new one included, in scenarios with and
+without obstacles and in mixed teams.
 
 ## Fields
 
@@ -101,13 +104,9 @@ Edit the `calibrated` table of the YAML. The methods that have one:
 | `ddavocado` | the one of `avocado` |
 
 To calibrate another method, add the table to its YAML. To return to the authors' values, remove the
-table: they are the defaults of the classes. Each results file records what it used in
-`config.planner_parameters` and `config.planner_calibration`. Update
-[`conf/README.md`](../README.md) and [`docs/method-parameters.md`](../../docs/method-parameters.md)
-too: both compare every value with the authors' one.
-
-For a single run, without editing anything, use
-[`controller_options`](../README.md#how-to-change-a-value).
+table: they are the defaults of the classes. Update the table of the method in
+[`docs/methods.md`](../../docs/methods.md) too. To try a value without editing anything, see
+[In a single run](../README.md#in-a-single-run).
 
 ## Learned Methods
 
@@ -122,16 +121,18 @@ from src.bench.methods import PolicySetup
 def load(options):
     policy = MyPolicy(options["checkpoint"], device=options["device"], **options["parameters"])
     return PolicySetup(
-        make_policy=lambda env, options: policy,   # object with act(observation) -> (N, 2)
+        make_policy=lambda env, options: policy,  # object with act(observation) -> (N, 2)
         observation_adapter=MyObservationAdapter(),  # None: the observation of IRSimGymEnv
-        reward_function=None,
     )
 ```
 
 `make_policy` is called once per scenario; a policy that depends on the team is built there
 (`src/nn/rlrvo/method.py`). With communication noise or localization error, `options["perception"]` has the
 `PerceptionNoise`, and an observation adapter with a `perception` attribute receives it. A method that
-does not use the other robots takes its own position from `perception.localize`. The existing
-ones are `src/nn/hpstn/method.py`, `src/nn/hybridrl/method.py`, and `src/nn/rlrvo/method.py`. In the last
-two, `parameters` are the fields of `HybridRLConfig` and `RLRVOConfig`; the one of HPSTN comes with the
-checkpoint.
+does not use the other robots takes its own position from `perception.localize`. The work of the adapter is
+part of the decision time; one that simulates its own LiDAR does it in an optional `sense(sim)`, which is
+not (`src/nn/hybridrl/hybrid_rl_observation.py`). The network goes to
+`options["device"]` through `resolve_device` (`src/nn/device.py`), which refuses a GPU that is not
+available. The existing ones are `src/nn/hpstn/method.py`, `src/nn/hybridrl/method.py`, and
+`src/nn/rlrvo/method.py`. In the last two, `parameters` are the fields of `HybridRLConfig` and
+`RLRVOConfig`; the configuration of HPSTN comes with the checkpoint.

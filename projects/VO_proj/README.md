@@ -10,7 +10,7 @@ direction (`MV`) or the highest speed on the line to the goal (`TG`). Unlike the
 methods, VO takes the whole effort of avoiding the other robots.
 
 `PyVO` in `src/vo.py` follows Fiorini and Shiller; see
-[`src/bench/README.md`](../../src/bench/README.md#vo-vo) for the choices the paper leaves
+[`docs/methods.md`](../../docs/methods.md#vo) for the choices the paper leaves
 open.
 
 ## Run
@@ -23,9 +23,8 @@ python projects\VO_proj\entry.py
 ```
 
 The default world is
-`environments\teste\homo\linear\holonomic\objects\mixed\homo_env_1.yaml`. Choose another
-one, always with holonomic robots, with `--world`, `--benchmark`, `--path`, or the
-`--teste`/`--congested` options:
+`environments\teste\homo\linear\holonomic\objects\mixed\homo_env_1.yaml`. Choose another one, with
+holonomic robots or a mixed team, with the [shared options](../README.md#options):
 
 ```powershell
 python projects\VO_proj\entry.py --benchmark H_env2

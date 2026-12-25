@@ -17,7 +17,6 @@ Input vector fed to the network (all rounded to 2 decimals):
 from __future__ import annotations
 
 import math
-import warnings
 
 import numpy as np
 
@@ -27,7 +26,6 @@ MAX_NEIGHBORS = 5          # args.neighbors_num
 MAX_COLLISION_TIME = 5.0   # rvo_inter.ctime_threshold
 MAX_LINE_COLLISION_TIME = 1.0  # rvo_inter.ctime_line_threshold
 TE_OFFSET = 0.2            # 1 / (t_e + 0.2)
-STATE_DIM = 6
 NEIGHBOR_DIM = 8
 
 
@@ -42,34 +40,6 @@ def wrap_to_pi(theta: float) -> float:
 # ---------------------------------------------------------------------------
 # Robot kinematics (IR-Sim non-holonomic / differential-drive objects)
 # ---------------------------------------------------------------------------
-def get_robot_mode(robot) -> str:
-    """Ensure the robot uses differential-drive ('diff') kinematics and return 'diff'."""
-    for attr in ("kinematics", "robot_mode", "vel_type"):
-        if hasattr(robot, attr):
-            raw = getattr(robot, attr)
-            if isinstance(raw, dict):
-                raw = raw.get("name", str(raw))
-            val = str(raw).lower()
-            if "diff" in val:
-                return "diff"
-            if val not in ("", "none"):
-                raise NotImplementedError(
-                    f"RL-RVO only supports non-holonomic 'diff' robots, got {val!r}."
-                )
-    warnings.warn("Could not detect robot kinematics; assuming 'diff'.", stacklevel=2)
-    return "diff"
-
-
-def get_world_velocity(robot) -> tuple[float, float]:
-    """World-frame linear velocity (vx, vy) from a differential-drive robot."""
-    vel = np.asarray(robot.velocity, dtype=np.float64).reshape(-1)
-    if vel.size < 1:
-        raise ValueError("A differential-drive robot must expose linear velocity v.")
-    theta = float(np.asarray(robot.state).reshape(-1)[2])
-    v_lin = float(vel[0])
-    return v_lin * math.cos(theta), v_lin * math.sin(theta)
-
-
 def omni_to_diff(
     vx: float,
     vy: float,

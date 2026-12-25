@@ -1,9 +1,9 @@
 # Sequences of Goals (Waypoints)
 
-Since 2026-12-23, a robot of a [HeDCA-Bench](../README.md) scenario can receive a **sequence of
-goals**. It goes through them in order, and **the episode ends when every robot reaches its last
-goal**. No method changed, and the scenarios with a single goal give the same results as before. No scenario of the benchmark uses waypoints yet; the test
-project [`projects/waypoints`](../projects/waypoints/README.md) shows them in the warehouse of scenario 6.
+A robot of a [HeDCA-Bench](../README.md) scenario can receive a **sequence of goals**. It goes through them in
+order, and **the episode ends when every robot reaches its last goal**. The methods need no change for it. No
+scenario of the benchmark uses waypoints yet; the test project
+[`projects/waypoints`](../projects/waypoints/README.md) shows them in the warehouse of scenario 6.
 
 ## Summary
 
@@ -11,10 +11,9 @@ project [`projects/waypoints`](../projects/waypoints/README.md) shows them in th
 |---|---|
 | How to write it | A list of goals inside another list in the `goal` of the robot ([three levels](#the-yaml-needs-three-levels)) |
 | When a robot moves on | Within `--goal-tolerance` (0.2 m by default) of its current goal |
-| When the episode ends | With success, when every robot is within `--goal-tolerance` of its **last** goal; otherwise as before (horizon, or the simulator is done) |
+| When the episode ends | With success, when every robot is within `--goal-tolerance` of its **last** goal; otherwise as in the other scenarios (horizon, or the simulator is done) |
 | Metrics | Measured against the last goal: arrival, success, arrival time, distance, freeze ([Metrics](../src/bench/README.md#metrics)) |
-| Methods | Unchanged: at every step they receive the current goal, as they received the only one |
-| Scenarios without waypoints | Unchanged, by construction |
+| Methods | At every step they receive the current goal, as they receive the only one of the other scenarios |
 
 ## The YAML needs three levels
 
@@ -76,14 +75,13 @@ collector.record_step()   arrival, freeze, distance: against the last goal
 - **Slowdowns at the waypoints.** The preferred velocity of the planners (`preferred_velocity` in
   `src/scene.py`) is limited to the distance left in 1 s, and the DRL policies were trained to
   stop at the goal, so a robot slows down at every intermediate goal; the time metrics include
-  it. Differential robots also turn at each corner, since they cannot reverse. A `waypoint_radius`, larger than the
-  tolerance and only for the intermediate goals, would reduce this; it is not implemented,
-  because it would be a rule of the benchmark that no article defines.
+  it. Differential robots also turn at each corner, since they cannot reverse. A `waypoint_radius`,
+  larger than the tolerance and only for the intermediate goals, would reduce this; it is not
+  implemented, because it would be a rule of the benchmark that no article defines.
 - **No progress metric.** A robot that does not arrive is just "not arrived"; how many goals it
   reached is not reported.
 - **Seeds.** A scenario with waypoints gets seeds of its own. To pair `WP_env6` with `env6` (same
-  start displacements, same moving obstacles), `_scenario_first_seed` in
-  `src/bench/benchmark.py` must remove `WP_` from the name, as it already removes `_G_` and the
-  noise suffix: one line.
+  start displacements, same moving obstacles), `episode_seeds` in `src/bench/scenarios.py` must
+  remove `WP_` from the name, as it already removes `_G_` and the noise suffix: one line.
 - **The waypoints are written by hand** in the YAML, the same for every method. The benchmark has
   no global planner, and none of its methods has one.

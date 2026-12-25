@@ -44,7 +44,6 @@ def check(method: Method) -> str | None:
                     scenarios=scenarios,
                     episodes=1,
                     max_steps=STEPS,
-                    goal_tolerance=0.2,
                     output_path=Path(folder) / "check.json",
                 )
             ).run()

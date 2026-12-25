@@ -1,4 +1,4 @@
-"""Run AVOCADO on teams that follow a sequence of waypoints (scenarios in ``env/``)."""
+"""Run one method on teams that follow a sequence of waypoints (scenarios in ``env/``)."""
 
 from __future__ import annotations
 
@@ -58,12 +58,8 @@ class WaypointMonitor:
 
 if __name__ == "__main__":
     planner_main(
-        "dwa",
+        "ddavocado",  # any method of conf/methods/
         __doc__,
-        (),
-        num_robots=8,
-        kinematics="holonomic",
         default_world=str(DEFAULT_WORLD),
         after_step=lambda commands: WaypointMonitor(),
-        command_kinematics="diff",  # env6 mixes omni and diff robots
     )

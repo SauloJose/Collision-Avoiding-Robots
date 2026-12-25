@@ -10,7 +10,7 @@ plain velocity obstacles.
 
 `PyRVO` in `src/rvo.py` follows the paper and ports what it leaves open from the authors'
 RVO Library 1.1.1. The parameters are the ones of the official example; see
-[`src/bench/README.md`](../../src/bench/README.md#rvo-rvo).
+[`docs/methods.md`](../../docs/methods.md#rvo).
 
 ## Run
 
@@ -21,9 +21,8 @@ pip install -r requirements.txt
 python projects\RVO_proj\entry.py
 ```
 
-The default scenario is `environments\benchmark\cenario2\NO_env2.yaml`. Choose another one,
-always with holonomic robots, with `--world`, `--benchmark`, `--path`, or the
-`--teste`/`--congested` options:
+The default scenario is `environments\benchmark\cenario2\NO_env2.yaml`. Choose another one, with
+holonomic robots or a mixed team, with the [shared options](../README.md#options):
 
 ```powershell
 python projects\RVO_proj\entry.py --benchmark H_env3

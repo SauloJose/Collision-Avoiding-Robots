@@ -1,4 +1,4 @@
-"""Remaining time of a benchmark run, estimated while it runs.
+"""Progress bar of a benchmark run, with the remaining time estimated while it runs.
 
 The cost of an episode is split in three parts, measured in the episodes that already finished:
 
@@ -10,19 +10,23 @@ Inference and reading are stored per robot, so they extend to scenarios with oth
 LiDARs of IR-Sim, which cost more than everything else in the YAMLs that have them, are timed apart
 (``sensor_time``), once per scenario: the estimate includes them before their scenarios begin.
 
-Nothing is measured inside the steps: the runner reads the clock three times per episode and adds up
-the decision times that the metrics already store.
+Nothing is measured inside the steps: the runner times the setup and all the steps of each episode,
+and the metrics already store the decision times. The reading is what is left of the steps.
 """
 
 from __future__ import annotations
 
 from pathlib import Path
 from time import perf_counter
-from typing import Any, NamedTuple
+from typing import Any, NamedTuple, TextIO
 
-import yaml
+import numpy as np
 
-_Loader = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+from src.bench.report import BOLD, CLEAR_LINE, CYAN, GREEN, RESET, YELLOW
+from src.bench.scenarios import read_world
+
+# Decisions left out of the estimate in the first episode of a scenario: they may compile code.
+COMPILING_STEPS = 5
 
 
 class ScenarioLoad(NamedTuple):
@@ -34,11 +38,8 @@ class ScenarioLoad(NamedTuple):
 
 def team_size(path: Path) -> tuple[int, int]:
     """(robots, LiDAR beams of the whole team) of a YAML, without creating the environment."""
-    world = yaml.load(path.read_text(encoding="utf-8-sig"), Loader=_Loader)
-    robots = world["robot"]
-    robots = robots if isinstance(robots, list) else [robots]
     total = beams = 0
-    for robot in robots:
+    for robot in read_world(path)["robot"]:
         count = int(robot.get("number", 1))
         total += count
         beams += count * sum(int(s.get("number", 0)) for s in robot.get("sensors") or ())
@@ -114,6 +115,9 @@ class TimeEstimator:
         own = max(0.0, reading - load.sensors)
         self._robot.add(own / load.robots, inference / load.robots, steps)
 
+    def has_episodes(self, position: int) -> bool:
+        return self._team[position].steps.count > 0
+
     def remaining(self) -> tuple[float, float] | None:
         """(expected, maximum) seconds left, or None before the first episode finishes.
 
@@ -139,6 +143,57 @@ class TimeEstimator:
             expected += left * (self._setup.mean + steps_left * mean)
             maximum += left * (self._setup.maximum + self.max_steps * slowest)
         return expected, maximum
+
+
+class ProgressBar:
+    def __init__(
+        self, total: int, stream: TextIO, estimator: TimeEstimator, *, width: int = 24
+    ) -> None:
+        self.total = total
+        self.stream = stream
+        self.estimator = estimator
+        self.width = width
+        self.completed = 0
+
+    def start(self) -> None:
+        self._render("starting")
+
+    def advance(
+        self, position: int, status: str, setup: float, running: float, decision_times_ms: list[float]
+    ) -> None:
+        """Finished episode of the scenario in ``position``: seconds of its setup and of its steps."""
+        decisions = np.asarray(decision_times_ms) / 1000.0
+        steps = len(decisions)
+        first = not self.estimator.has_episodes(position)
+        usual = decisions[COMPILING_STEPS:] if first and steps > COMPILING_STEPS else decisions
+        self.estimator.add(
+            position,
+            steps=steps,
+            setup=setup,
+            reading=(running - float(decisions.sum())) / steps,
+            inference=float(usual.mean()),
+        )
+        self.completed += 1
+        self._render(status)
+
+    def _render(self, status: str) -> None:
+        ratio = self.completed / self.total
+        filled = int(self.width * ratio)
+        bar = f"{GREEN}{'=' * filled}{RESET}{'-' * (self.width - filled)}"
+        remaining = self.estimator.remaining()
+        eta = "--"
+        if remaining is not None:
+            expected, maximum = map(format_duration, remaining)
+            eta = f"{expected} (max {maximum})"
+        self.stream.write(
+            f"\r{BOLD}Benchmark{RESET} [{bar}] {CYAN}{self.completed}/{self.total}{RESET} "
+            f"{YELLOW}{ratio:6.1%}{RESET} | ETA {eta} | {status}{CLEAR_LINE}"
+        )
+        self.stream.flush()
+
+    def finish(self) -> None:
+        self.stream.write("\n")
+        self.stream.flush()
 
 
 def format_duration(seconds: float) -> str:

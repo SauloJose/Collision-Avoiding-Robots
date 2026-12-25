@@ -1,6 +1,11 @@
+# Geometry of the authors, with their calculations. The only change is how they run: what LO and
+# RVO call is compiled by Numba (@njit), and there a polygon is an array (n, 2), not a list. The
+# functions with @register_jitable are still Python, and the compiled ones can also call them.
 import numpy as np
 import time
 from math import pi, inf, cos, sin, acos, atan2, sqrt
+from numba import njit
+from numba.extending import register_jitable
 
 class Timer:
     def __init__(self):
@@ -57,15 +62,19 @@ def compose_transform(translation1, quaternion1, translation2, quaternion2):
 
     return composed_translation, composed_rotation
 
+@register_jitable
 def cross(vector1, vector2):
     return vector1[0] * vector2[1] - vector1[1] * vector2[0]
 
+@register_jitable
 def distance(point1, point2):
     return sqrt((point2[0] - point1[0]) ** 2 + (point2[1] - point1[1]) ** 2)
 
+@register_jitable
 def dot(vector1, vector2):
     return vector1[0] * vector2[0] + vector1[1] * vector2[1]
 
+@register_jitable
 def norm(vector):
     return sqrt(vector[0]**2 + vector[1]**2)
 
@@ -128,6 +137,7 @@ def welzl(points, boundary):
         boundary.append(point)
         return welzl(points.copy(), boundary.copy())
 
+@register_jitable
 def wraptopi(radian):
     # wrap the angle to [-pi, pi]
     radian = radian % (2*pi)
@@ -152,6 +162,7 @@ def point_in_circle(point, circle):
     else:
         return False
 
+@register_jitable
 def point_in_polygon(point, polygon_vertex_list):
     if len(polygon_vertex_list) < 2:
         return False
@@ -257,6 +268,7 @@ def point2circle(point, circle):
     dist = distance(point, circle[0:2]) - circle[2]
     return dist
 
+@register_jitable
 def point2line(point, line_vertex_list):
     sp = line_vertex_list[0]
     ep = line_vertex_list[1]
@@ -274,6 +286,7 @@ def point2line(point, line_vertex_list):
 
     return dist
 
+@register_jitable
 def point2polygon(point, polygon_vertex_list):
     if point_in_polygon(point, polygon_vertex_list):
         return 0
@@ -285,21 +298,26 @@ def point2polygon(point, polygon_vertex_list):
             min_dist = dist
     return min_dist
 
+@njit(cache=True)
 def circle2circle(circle1, circle2):
     dist = distance(circle1[0:2], circle2[0:2]) - circle1[2] - circle2[2]
     return max(dist, 0)
 
+@register_jitable
 def circle2line(circle, line_vertex_list):
     dist = point2line(circle[0:2], line_vertex_list) - circle[2]
     return max(dist, 0)
 
+@njit(cache=True)
 def circle2polygon(circle, polygon_vertex_list):
     dist = point2polygon(circle[0:2], polygon_vertex_list) - circle[2]
     return dist
 
+@njit(cache=True)
 def polygon2circle(polygon_vertex_list, circle):
     return circle2polygon(circle, polygon_vertex_list)
 
+@register_jitable
 def polygon2line(polygon_vertex_list, line_vertex_list):
     sp1 = line_vertex_list[0]
     ep1 = line_vertex_list[1]
@@ -328,6 +346,7 @@ def polygon2line(polygon_vertex_list, line_vertex_list):
             min_dist = dist
     return min_dist
 
+@njit(cache=True)
 def polygon2polygon(polygon1_vertex_list, polygon2_vertex_list):
     min_dist = inf
     for i in range(len(polygon1_vertex_list)):
@@ -340,6 +359,7 @@ def polygon2polygon(polygon1_vertex_list, polygon2_vertex_list):
             min_dist = dist
     return min_dist
 
+@njit(cache=True)
 def circle2circle_collision_time(circle1, circle2, rvx, rvy):
     if circle2circle(circle1, circle2) <= 0:
         return 0
@@ -367,6 +387,7 @@ def circle2circle_collision_time(circle1, circle2, rvx, rvy):
 
     return t
 
+@register_jitable
 def circle2line_collision_time(circle, line_vertex_list, rvx, rvy):
     if circle2line(circle, line_vertex_list) <= 0:
         return 0
@@ -393,11 +414,12 @@ def circle2line_collision_time(circle, line_vertex_list, rvx, rvy):
         t3 = inf
     else:
         t3 = (projection_dist - circle[2]) / (speed * cos(diff_theta))
-        if point2line((circle[0] + rvx*t3, circle[1] + rvy*t3), line_vertex_list) > circle[2]: # the collision point is not on the line segment
+        if point2line(np.array([circle[0] + rvx*t3, circle[1] + rvy*t3]), line_vertex_list) > circle[2]: # the collision point is not on the line segment
             t3 = inf
 
     return min([t1, t2, t3])
 
+@njit(cache=True)
 def circle2polygon_collision_time(circle, polygon_vertex_list, rvx, rvy):
     if circle2polygon(circle, polygon_vertex_list) <= 0:
         return 0
@@ -410,6 +432,7 @@ def circle2polygon_collision_time(circle, polygon_vertex_list, rvx, rvy):
 
     return min_t
 
+@njit(cache=True)
 def polygon2circle_collision_time(polygon_vertex_list, circle, rvx, rvy):
     return circle2polygon_collision_time(circle, polygon_vertex_list, -rvx, -rvy)
 
@@ -430,6 +453,7 @@ def polygon2line_collision_time(polygon_vertex_list, line_vertex_list, rvx, rvy)
             min_t = t
     return min_t
 
+@njit(cache=True)
 def polygon2polygon_collision_time(polygon1_vertex_list, polygon2_vertex_list, rvx, rvy):
     if polygon2polygon(polygon1_vertex_list, polygon2_vertex_list) <= 0:
         return 0

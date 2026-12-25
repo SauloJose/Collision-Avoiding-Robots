@@ -3,8 +3,7 @@
 The command line of [HeDCA-Bench](../../README.md). Unlike the other folders of `projects/`,
 which are test projects that run one method by itself, this one produces the results of the
 benchmark: it runs one or more registered methods on IR-Sim scenarios with deterministic seeds and
-exports tables, CSVs, and JSON. `entry.py` forwards to `src/bench/benchmark.py`, so
-these two commands are equivalent (from the repository root):
+exports tables, CSVs, and JSON. These two commands are equivalent (from the repository root):
 
 ```powershell
 python projects\BENCHMARK\entry.py --method orca --environment 1
@@ -15,9 +14,9 @@ A run reads its options from [`configs/default.yaml`](configs/default.yaml), nex
 or from the YAML given with `--config`; options typed on the command line replace the ones of the
 file (see [Configuration files](#configuration-files)).
 
-The sources and parameters of each method, how the scenarios are chosen, how
-mixed-kinematics teams are driven, the error models, and the metric definitions are in
-[`src/bench/README.md`](../../src/bench/README.md).
+How a run works, how the scenarios are chosen, the error models, and the definition of each metric are in
+[`src/bench/README.md`](../../src/bench/README.md); the methods and their values, in
+[`docs/methods.md`](../../docs/methods.md).
 
 ## Choosing methods and scenarios
 
@@ -49,12 +48,9 @@ python -m src.bench.benchmark --method dwa --scenarios NH_R14_env0 C_env1
 To add a scenario, or to leave one out of the default run, edit `conf/scenarios.yaml`
 ([how](../../environments/README.md#add-a-scenario)); the code does not change.
 
-`--environment` (formerly `--cenario`, still accepted) and `--scenarios` are mutually exclusive.
-In environment 1, the selection
-includes the mixed-kinematics scenarios (`env1`, `C_env1`, `COR_env1`, and their `NO_`
-versions); they and the five warehouses of environment 6 are run by every method through the
-[onboard converter](../../src/bench/README.md#mixed-kinematics-scenario-1), with no
-extra option.
+`--environment` (formerly `--cenario`, still accepted) and `--scenarios` are mutually exclusive. The
+scenarios that mix kinematics are run by every method, through the
+[onboard converter](../../src/bench/README.md#mixed-kinematics), with no extra option.
 
 ## Options
 
@@ -144,20 +140,21 @@ report: D:/runs/20hz/report.txt
 
 `python -m src.bench.benchmark` reads the same folder. The outputs record the path of the file
 that was read and the values the run used, wherever they came from (see [Output](#output)). A test
-(`ConfigFileTests` in [`src/bench/test_benchmark.py`](../../src/bench/test_benchmark.py)) checks
-that `default.yaml` has every option, so a new option goes in it too. The reading is in
-[`src/bench/config_file.py`](../../src/bench/config_file.py).
+(`ConfigFileTests` in [`tests/test_benchmark.py`](../../tests/test_benchmark.py)) checks that
+`default.yaml` has every option, with the default of the code, so a new option goes in it too. The
+reading is in [`src/bench/config_file.py`](../../src/bench/config_file.py).
 
 ### Noise levels
 
 The scenarios ending in `_low`, `_medium`, and `_high` (the noisy versions of scenario 5 and the
-warehouse layouts of scenario 6) have three noises, set per level:
+warehouse layouts of scenario 6) have three noises, set per level. What each one does is in
+[Error modeling](../../src/bench/README.md#error-modeling).
 
 | Noise | Option | Default `[low, medium, high]` (m) | Who sees it |
 |---|---|---|---|
-| Communication: position of the other robots | `perception_pos_std_levels` | `[0.02, 0.05, 0.10]`, `DEFAULT_POS_STD` of `src/bench/perception.py` | The methods that receive the state of the others (see [Error Modeling](../../src/bench/README.md#error-modeling-sensors-and-communication)) |
+| Communication: position of the other robots | `perception_pos_std_levels` | `[0.02, 0.05, 0.10]`, `DEFAULT_POS_STD` of `src/bench/perception.py` | Every method but `hybridrl` |
 | Localization: position of the robot itself | `localization_std_levels` | `[0.02, 0.05, 0.10]`, `DEFAULT_LOCALIZATION_STD` of `src/bench/perception.py` | Every method |
-| LiDAR: range of each beam | `lidar_std_levels` | `[0.01, 0.05, 0.15]`, the `std` of the `lidar2d` of the scenario YAMLs | The methods that use the LiDAR |
+| LiDAR: range of each beam | `lidar_std_levels` | `[0.01, 0.05, 0.15]`, the `std` of the `lidar2d` of the scenario YAMLs | `hpstn`, `heterca`, `hybridrl` |
 
 `lidar_std_levels` replaces the `std` of the LiDARs that have noise in the YAML, in the
 simulation of the run, without changing the files; `null` keeps the YAMLs'. The `angle_std` of the
@@ -167,6 +164,15 @@ off the communication noise and the localization error, not the LiDAR's; `percep
 the three noises (`config.perception_level_std`, `config.localization_level_std`,
 `config.lidar_level_std`, `config.perception_pos_std_by_scenario`, and
 `config.localization_std_by_scenario`).
+
+```powershell
+# One source at a time
+python -m src.bench.benchmark --method hpstn --scenarios NH_env5_high --perception off          # LiDAR only
+python -m src.bench.benchmark --method hpstn --scenarios NH_env5 --perception-pos-std 0.10      # communication only
+python -m src.bench.benchmark --method hpstn --scenarios NH_env5 --localization-std 0.05        # localization only
+# The noisy scenarios with the own position exact
+python -m src.bench.benchmark --method orca --environment 5 --localization-std-levels 0 0 0
+```
 
 ### Changing the step time
 
@@ -247,7 +253,7 @@ Settings: episodes: 2 | max_steps: 10 | steptime: 50 | seed: 0 | start_jitter: 0
 The keys are the ones of the [configuration files](#configuration-files); the noise levels are
 `[low, medium, high]`, and `yaml` means the value of the scenario YAMLs. `Config file: none` (empty
 `config_file`) means that no file was read. The list is `run_settings` in
-[`src/bench/benchmark.py`](../../src/bench/benchmark.py).
+[`src/bench/report.py`](../../src/bench/report.py).
 
 ## Remaining Time
 
@@ -260,7 +266,7 @@ Benchmark [======------------------] 600/2400  25.0% | ETA 21m 40s (max 1h 12m) 
 (`--` before it). With `--many-methods` they refer to the current method.
 
 The cost of an episode has three parts, measured in the episodes that already finished
-([`src/bench/eta.py`](../../src/bench/eta.py)):
+([`src/bench/progress.py`](../../src/bench/progress.py)):
 
 | Part | What it includes |
 |---|---|
@@ -292,28 +298,20 @@ scenario that was not reached yet may be slower, per robot, than all the ones be
 ```python
 from pathlib import Path
 
-from src.bench import BenchmarkConfig, BenchmarkRunner
+from src.bench.benchmark import BenchmarkConfig, BenchmarkRunner
 
 config = BenchmarkConfig(
     method="orca",
     scenarios=("NO_C_env1", "C_env1"),
     episodes=1,
-    max_steps=500,
-    goal_tolerance=0.2,
-    velocity_epsilon=0.01,
-    deadlock_time=2.0,
     controller_options={"planner": {"t_h": 2.0}},  # overrides one parameter of the planner
-    output_path=Path("output_dir/BENCHMARK/orca/example.json"),
+    output_path=Path("D:/tests/example.json"),
 )
 summary = BenchmarkRunner(config).run()
 print(summary.scenarios["C_env1"]["individual_success_rate"])
 ```
 
-The defaults of `BenchmarkConfig` differ from the command line (`episodes=50`,
-`goal_tolerance=0.5`, `velocity_epsilon=0.02`, `deadlock_time=10.0`), so set them
-explicitly when the results must be comparable. `controller_options["planner"]` replaces
-constructor parameters of the geometric planners, and `controller_options["radius_factor"]`
-the factor applied to the radii they see.
-
-To add a method, see [`conf/methods/README.md`](../../conf/methods/README.md#add-a-method): it takes
-the file of the method and one YAML.
+The defaults of `BenchmarkConfig` are the built-in ones of the table of [Options](#options); it does not
+read `default.yaml`. `controller_options["planner"]` replaces parameters of the method, and
+`controller_options["radius_factor"]` the factor applied to the radii that the geometric planners see. The
+run writes the JSON and the CSVs, but no report.

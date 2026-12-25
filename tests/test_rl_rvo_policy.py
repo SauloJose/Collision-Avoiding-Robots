@@ -1,19 +1,18 @@
 """Torch-dependent tests of the RL-RVO policy.
 
-From the repository root: ``python -m unittest src.nn.rlrvo.test_rl_rvo_runner``.
+From the root: ``python -m unittest tests.test_rl_rvo_policy``.
 """
 import unittest
-from pathlib import Path
 from unittest.mock import patch
 
 import numpy as np
 import torch
 
+from src.bench.scenarios import resolve_scenario
 from src.gymnasium_env import IRSimGymEnv
 from src.nn.rlrvo.rl_rvo_obs import neighbor_features
 from src.nn.rlrvo.rl_rvo_policy import RLRVOPolicy, predict_action
 
-BENCHMARK = Path(__file__).resolve().parents[3] / "environments" / "benchmark"
 PREDICT = "src.nn.rlrvo.rl_rvo_policy.predict_action"
 FEATURES = "src.nn.rlrvo.rl_rvo_policy.neighbor_features"
 
@@ -55,7 +54,7 @@ class PredictActionTests(unittest.TestCase):
 
 class PolicyTests(unittest.TestCase):
     def policy(self, scenario: str):
-        env = IRSimGymEnv(BENCHMARK / scenario, seed=1)
+        env = IRSimGymEnv(resolve_scenario(scenario), seed=1)
         self.addCleanup(env.close)
         observation, _ = env.reset(seed=1)
         policy = RLRVOPolicy(env)
@@ -64,7 +63,7 @@ class PolicyTests(unittest.TestCase):
 
     def test_risk_is_computed_for_the_current_velocity(self):
         # Paper, section III: "expected collision time [...] under the current velocity".
-        env, policy, observation = self.policy("cenario2/NO_NH_env2.yaml")
+        env, policy, observation = self.policy("NO_NH_env2")
         used = []
         original = neighbor_features
 
@@ -82,7 +81,7 @@ class PolicyTests(unittest.TestCase):
             np.testing.assert_array_equal(velocity, action)
 
     def test_polygons_are_observed_as_wall_segments(self):
-        _, policy, observation = self.policy("cenario3/NH_env3.yaml")
+        _, policy, observation = self.policy("NH_env3")
         with patch(PREDICT, return_value=np.zeros(2)):
             policy.act(observation)
         robots = np.asarray(observation["robots"], np.float64)
@@ -95,7 +94,7 @@ class PolicyTests(unittest.TestCase):
         self.assertGreater(len(records), len(without))
 
     def test_own_radius_is_inflated_and_rounded(self):
-        _, policy, observation = self.policy("cenario2/NO_NH_env2.yaml")
+        _, policy, observation = self.policy("NO_NH_env2")
         seen = []
 
         def spy(model, state6, neighbors, device, **_):
@@ -108,12 +107,16 @@ class PolicyTests(unittest.TestCase):
         np.testing.assert_allclose(seen, expected, atol=1e-6)
 
     def test_arrived_robot_stays(self):
-        _, policy, observation = self.policy("cenario2/NO_NH_env2.yaml")
+        _, policy, observation = self.policy("NO_NH_env2")
         robots = np.array(observation["robots"])
         robots[0, :2] = robots[0, 3:5]
         with patch(PREDICT, return_value=np.ones(2)):
             command = policy.act({"robots": robots})
         np.testing.assert_array_equal(command[0], 0.0)
+
+    def test_only_differential_robots_are_accepted(self):
+        with self.assertRaisesRegex(ValueError, "differential-drive"):
+            self.policy("H_env3")
 
     def test_checkpoints_have_the_same_weights(self):
         from src.nn.rlrvo.rl_rvo_policy import DEFAULT_CHECKPOINT, load_rl_rvo_model

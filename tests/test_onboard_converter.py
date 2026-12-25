@@ -1,4 +1,4 @@
-"""Tests of the onboard converter. From the root: python -m unittest src.test_onboard_converter"""
+"""Tests of the onboard converter. From the root: python -m unittest tests.test_onboard_converter"""
 
 from __future__ import annotations
 
@@ -7,9 +7,9 @@ import unittest
 import numpy as np
 from irsim.lib import differential_kinematics
 
-from src.bench.benchmark import _command_kinematics, resolve_scenario, scenario_catalog
 from src.bench.controllers import create_controller
 from src.bench.methods import all_methods, get_method
+from src.bench.scenarios import command_kinematics, resolve_scenario, scenario_catalog
 from src.gymnasium_env import IRSimGymEnv
 from src.onboard_converter import LOOKAHEAD, drive_kinematics, has_converter, tracking_error
 from src.scene import world_to_command
@@ -20,7 +20,7 @@ MIXED = tuple(
     name
     for names in scenario_catalog().values()
     for name in names
-    if _command_kinematics("orca", resolve_scenario(name)) is not None
+    if command_kinematics("orca", resolve_scenario(name)) is not None
 )
 
 

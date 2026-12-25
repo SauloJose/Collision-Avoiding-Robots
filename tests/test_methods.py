@@ -1,6 +1,6 @@
 """Fidelity of the methods to their authors: official code, paper equations, and known cases.
 
-Run with ``python -m unittest src.test_methods``.
+From the root: ``python -m unittest tests.test_methods``.
 """
 
 from __future__ import annotations
@@ -35,8 +35,6 @@ try:
     import avocado
 except ImportError:  # the C++ module is optional
     avocado = None
-
-EMPTY = np.empty((0, 2))
 
 
 def obstacles(circles=(), polygons=(), moving=()) -> Obstacles:
@@ -884,7 +882,7 @@ class DDAVOCADOTests(unittest.TestCase):
 
         planner = Counter(0.1, 1.5)
         adapter = IRSimAdapter(planner)
-        from src.bench.benchmark import resolve_scenario
+        from src.bench.scenarios import resolve_scenario
         from src.gymnasium_env import IRSimGymEnv
 
         env = IRSimGymEnv(resolve_scenario("NO_NH_R6_env0"), seed=0)

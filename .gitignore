@@ -10,14 +10,40 @@
 # The published weights are the best_model.pt files next to it, which stay tracked.
 /src/nn/hpstn/models/runs/
 
-# Not published: research notes, decisions, analyses, and results kept only on the author's machine.
-# What the public needs to run and understand the code goes in docs/*.md and in the READMEs.
+# Local analyses and generated results stay untracked, except for selected README visuals.
 /docs/analysis/
-/docs/results/
-/results/
+/docs/results/*
+/results/*
 /projects/*/results/
 /projects/*/results_*
 *.incomplete.json
+
+# README animations and representative scenario layouts
+!/docs/results/gifs/
+/docs/results/gifs/*
+!/docs/results/gifs/avocado_S2_H_env2.gif
+!/docs/results/gifs/avocado_S4_H_env4.gif
+!/docs/results/gifs/hpstn_S0_NH_R10_env0.gif
+!/results/cenarios/
+/results/cenarios/*
+!/results/cenarios/cenario0/
+/results/cenarios/cenario0/*
+!/results/cenarios/cenario0/H_R14_env0.png
+!/results/cenarios/cenario1/
+/results/cenarios/cenario1/*
+!/results/cenarios/cenario1/cenario1.png
+!/results/cenarios/cenario2/
+/results/cenarios/cenario2/*
+!/results/cenarios/cenario2/cenario2.png
+!/results/cenarios/cenario4/
+/results/cenarios/cenario4/*
+!/results/cenarios/cenario4/cenario4.png
+!/results/cenarios/cenario5/
+/results/cenarios/cenario5/*
+!/results/cenarios/cenario5/cenario5.png
+!/results/cenarios/cenario6/
+/results/cenarios/cenario6/*
+!/results/cenarios/cenario6/cenario6.png
 # Text of the dissertation
 *.tex
 *.bib

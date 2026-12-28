@@ -17,6 +17,14 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow)](LICENSE)
 [![Version 1.0.0](https://img.shields.io/badge/version-1.0.0-blue)](pyproject.toml)
 
+## HeDCA-Bench in motion
+
+<p align="center">
+  <img src="docs/results/gifs/avocado_S2_H_env2.gif" alt="AVOCADO navigating a crossroads with moving obstacles" width="32%">
+  <img src="docs/results/gifs/avocado_S4_H_env4.gif" alt="AVOCADO navigating a narrow passage" width="32%">
+  <img src="docs/results/gifs/hpstn_S0_NH_R10_env0.gif" alt="HPSTN controlling ten differential-drive robots" width="32%">
+</p>
+
 HeDCA-Bench compares decentralized multi-robot collision-avoidance methods in fleets whose robots differ in shape and in kinematics. It runs on the [IR-Sim](https://github.com/hanruihua/ir-sim) simulator. In a decentralized method there is no central planner: each robot computes its own command from its own state and from what it perceives around it, through communication with its neighbors, its LiDAR, or both. Twelve methods, from velocity obstacles to deep reinforcement learning, run on the same scenarios, with the same episodes and the same metrics.
 
 A real fleet mixes robots of different footprints and drive types, shares the space with objects that do not cooperate, crosses narrow passages, and perceives its surroundings with errors. When a method fails in such a fleet, several of these causes act at once, and the failure alone does not tell which one broke the method. HeDCA-Bench separates them: each family of scenarios changes one factor and keeps the others fixed, so a change in the results can be attributed to that factor. The last scenario combines all of them.
@@ -36,6 +44,23 @@ This work is authored by Saulo José and developed in collaboration with the Fed
 | 6 | All of them | A warehouse with mixed kinematics and geometries, shelves, boxes, and ten moving obstacles; four more warehouse layouts (narrow aisles, cross-docking, pick stations, pallet field) add medium noise and 12 to 14 moving obstacles |
 
 The `NO_` versions remove the obstacles (in scenario 2, only the moving ones), so the interaction between robots is measured apart from the obstacles. Each method runs the versions of its own kinematics (`H_` for omnidirectional robots, `NH_` for differential ones), and the scenarios with mixed kinematics are run by every method. The contents of each YAML are in [`environments/README.md`](environments/README.md).
+
+## A few scenario layouts
+
+These layouts show representative cases from the benchmark; each scenario also has additional variations.
+
+<table>
+  <tr>
+    <td align="center"><img src="results/cenarios/cenario0/H_R14_env0.png" alt="Fourteen robots and static obstacles" width="300"><br><strong>Robot population</strong></td>
+    <td align="center"><img src="results/cenarios/cenario1/cenario1.png" alt="Robots with different shapes and kinematics" width="300"><br><strong>Heterogeneous fleet</strong></td>
+    <td align="center"><img src="results/cenarios/cenario2/cenario2.png" alt="Crossroads with moving obstacles" width="300"><br><strong>Moving obstacles</strong></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="results/cenarios/cenario4/cenario4.png" alt="Two groups crossing a narrow bottleneck" width="300"><br><strong>Bottleneck</strong></td>
+    <td align="center"><img src="results/cenarios/cenario5/cenario5.png" alt="Scenario used to evaluate perception noise" width="300"><br><strong>Perception noise</strong></td>
+    <td align="center"><img src="results/cenarios/cenario6/cenario6.png" alt="Warehouse scenario combining benchmark factors" width="300"><br><strong>Combined warehouse</strong></td>
+  </tr>
+</table>
 
 ## How the comparison is kept fair
 

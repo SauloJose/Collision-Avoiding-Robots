@@ -45,20 +45,31 @@ This work is authored by Saulo José and developed in collaboration with the Fed
 
 The `NO_` versions remove the obstacles (in scenario 2, only the moving ones), so the interaction between robots is measured apart from the obstacles. Each method runs the versions of its own kinematics (`H_` for omnidirectional robots, `NH_` for differential ones), and the scenarios with mixed kinematics are run by every method. The contents of each YAML are in [`environments/README.md`](environments/README.md).
 
-## A few scenario layouts
+## A few scenarios
 
-These layouts show representative cases from the benchmark; each scenario also has additional variations.
+Representative cases of the benchmark, each driven by one of its methods (ORCA, HPSTN, or AVOCADO); the warehouse is shown at its start. Each scenario also has additional variations.
 
 <table>
   <tr>
-    <td align="center"><img src="results/cenarios/cenario0/H_R14_env0.png" alt="Fourteen robots and static obstacles" width="300"><br><strong>Robot population</strong></td>
-    <td align="center"><img src="results/cenarios/cenario1/cenario1.png" alt="Robots with different shapes and kinematics" width="300"><br><strong>Heterogeneous fleet</strong></td>
-    <td align="center"><img src="results/cenarios/cenario2/cenario2.png" alt="Crossroads with moving obstacles" width="300"><br><strong>Moving obstacles</strong></td>
+    <td align="center"><img src="docs/results/gifs/orca_S0_H_R14_env0.gif" alt="ORCA driving fourteen robots across a circle with static obstacles" width="300"><br><strong>Robot population</strong></td>
+    <td align="center"><img src="docs/results/gifs/hpstn_S1_env1.gif" alt="HPSTN driving robots with different shapes and kinematics" width="300"><br><strong>Heterogeneous fleet</strong></td>
+    <td align="center"><img src="docs/results/gifs/avocado_S2_H_env2.gif" alt="AVOCADO crossing a crossroads with moving obstacles" width="300"><br><strong>Moving obstacles</strong></td>
   </tr>
   <tr>
-    <td align="center"><img src="results/cenarios/cenario4/cenario4.png" alt="Two groups crossing a narrow bottleneck" width="300"><br><strong>Bottleneck</strong></td>
-    <td align="center"><img src="results/cenarios/cenario5/cenario5.png" alt="Scenario used to evaluate perception noise" width="300"><br><strong>Perception noise</strong></td>
-    <td align="center"><img src="results/cenarios/cenario6/cenario6.png" alt="Warehouse scenario combining benchmark factors" width="300"><br><strong>Combined warehouse</strong></td>
+    <td align="center"><img src="docs/results/gifs/avocado_S4_H_env4.gif" alt="AVOCADO taking two groups through a narrow bottleneck" width="300"><br><strong>Bottleneck</strong></td>
+    <td align="center"><img src="docs/results/gifs/hpstn_S5_NH_env5_high.gif" alt="HPSTN with high perception noise" width="300"><br><strong>Perception noise</strong></td>
+    <td align="center"><img src="docs/results/scenario6/env6.png" alt="Warehouse scenario combining the factors of the benchmark" width="300"><br><strong>Combined warehouse</strong></td>
+  </tr>
+</table>
+
+The other four layouts of the combined warehouse, still under development:
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/results/scenario6/AISLE_env6_medium.png" alt="Warehouse with narrow aisles" width="220"><br><strong>Narrow aisles</strong></td>
+    <td align="center"><img src="docs/results/scenario6/DOCK_env6_medium.png" alt="Cross-docking warehouse with one-way lanes" width="220"><br><strong>Cross-docking</strong></td>
+    <td align="center"><img src="docs/results/scenario6/PICK_env6_medium.png" alt="Warehouse with pick stations" width="220"><br><strong>Pick stations</strong></td>
+    <td align="center"><img src="docs/results/scenario6/BLOCK_env6_medium.png" alt="Pallet field with crossing streets" width="220"><br><strong>Pallet field</strong></td>
   </tr>
 </table>
 

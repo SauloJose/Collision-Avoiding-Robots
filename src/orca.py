@@ -507,6 +507,11 @@ class PyORCA:
         noise = self.noise_scale * np.sin(12.9898 * position[0] + 78.233 * position[1])
         return rotated(v_pref, angular_bias(self.base_bias, n_robots) + noise)
 
+    def shares(self, index: int, n_robots: int, n_moving: int) -> np.ndarray:
+        """Responsibility of robot ``index`` for each robot (1/2) and each moving obstacle (1)."""
+        del index  # every pair divides the effort equally; a subclass may divide it in another way
+        return np.concatenate([np.full(n_robots, 0.5), np.ones(n_moving)])
+
     def constraints(
         self,
         index: int,
@@ -526,7 +531,7 @@ class PyORCA:
             np.concatenate([positions, obstacles.moving_pos]),
             np.concatenate([velocities, obstacles.moving_vel]),
             np.concatenate([radii, obstacles.moving_radii]),
-            np.concatenate([np.full(n_robots, 0.5), np.ones(len(obstacles.moving_pos))]),
+            self.shares(index, n_robots, len(obstacles.moving_pos)),
             self.d_max, self.max_neighbors, self.t_h,
         )  # fmt: skip
 

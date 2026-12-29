@@ -1,0 +1,4 @@
+# Outputs of colcon
+/build/
+/install/
+/log/

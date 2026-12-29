@@ -50,7 +50,7 @@ finally:
 | `render_mode`, `render_interval`, `show_lidar` | `"human"` opens the window; the pause (s) between frames; draw or hide the LiDARs |
 | `max_episode_steps`, `arrival_threshold`, `stop_on_collision` | [End of the episode](#end-of-an-episode) |
 | `command_kinematics` | `"omni"` or `"diff"`: every robot accepts commands in that kinematics, and the ones of the other receive the [onboard converter](../src/bench/README.md#mixed-kinematics) |
-| `start_jitter`, `step_time`, `lidar_std` | Displacement of the starts, and values that replace the ones of the YAML |
+| `start_jitter`, `step_time`, `lidar_std`, `robot_v_max`, `robot_w_max` | Displacement of the starts, and values that replace the ones of the YAML |
 | `observation_adapter`, `reward_function` | [Specialized observation](#a-specialized-observation) and [reward](#reward) |
 
 `reset(seed=...)` creates the simulator again, with the seed of the episode. The number of robots and of obstacles

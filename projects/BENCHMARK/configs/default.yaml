@@ -12,6 +12,8 @@ scenarios: null               # names or YAML paths; not with environment
 episodes: 10                  # per scenario
 max_steps: 500                # per episode; horizon = max_steps x step time
 steptime: null                # ms; null: the scenario YAML's (100 ms)
+robot_v_max: null             # m/s, limit of every robot; null: the scenario YAML's
+robot_w_max: null             # rad/s, limit of the diff robots; null: the scenario YAML's
 seed: 0
 start_jitter: 0.05            # m, maximum start displacement; 0: off
 stop_on_collision: false

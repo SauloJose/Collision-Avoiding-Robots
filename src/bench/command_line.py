@@ -151,6 +151,18 @@ def _add_episode_options(parser: argparse.ArgumentParser) -> None:
         ),
     )
     parser.add_argument(
+        "--robot-v-max",
+        type=float,
+        metavar="M/S",
+        help="Speed limit of every robot, in place of the ones of the YAMLs (default: the YAML's).",
+    )
+    parser.add_argument(
+        "--robot-w-max",
+        type=float,
+        metavar="RAD/S",
+        help="Turning limit of the differential robots (default: the YAML's).",
+    )
+    parser.add_argument(
         "--seed",
         type=int,
         default=BenchmarkConfig.seed,
@@ -357,6 +369,8 @@ def _config(method: str, args: argparse.Namespace, config_path: Path | None) -> 
         perception_vel_alpha=args.perception_vel_alpha,
         start_jitter=args.start_jitter,
         step_time=None if args.steptime is None else args.steptime / 1000.0,
+        robot_v_max=args.robot_v_max,
+        robot_w_max=args.robot_w_max,
         warmup_steps=args.warmup_steps,
         perception_level_std=levels(args.perception_pos_std_levels),
         lidar_level_std=levels(args.lidar_std_levels),

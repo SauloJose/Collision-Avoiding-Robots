@@ -89,6 +89,24 @@ def _set_lidar_std(sim: Any, std: float) -> None:
                 sensor.std = std
 
 
+def _set_speed_limits(sim: Any, v_max: float | None, w_max: float | None) -> None:
+    """Replaces the speed limits of the robots in the YAML; the obstacles keep theirs.
+
+    ``v_max`` (m/s) is the forward speed of a diff robot and both axes of an omni one; ``w_max``
+    (rad/s) only exists in the diff ones. A robot that cannot reverse still cannot.
+    """
+    for robot in sim.robot_list:
+        low = np.array(robot.vel_min, dtype=np.float64).reshape(-1)
+        high = np.array(robot.vel_max, dtype=np.float64).reshape(-1)
+        diff = str(robot.kinematics).lower() == "diff"
+        for axis, limit in enumerate((v_max, w_max if diff else v_max)):
+            if limit is not None:
+                high[axis] = limit
+                low[axis] = -limit if low[axis] < 0.0 else low[axis]
+        robot.vel_min = robot.info.vel_min = low.reshape(-1, 1)
+        robot.vel_max = robot.info.vel_max = high.reshape(-1, 1)
+
+
 def _draw_lidars(sim: Any, show: bool) -> None:
     """Shows or hides the LiDARs in the window. Their readings do not change."""
     for robot in sim.robot_list:
@@ -131,7 +149,8 @@ class IRSimGymEnv(gym.Env):
 
     ``step_time`` (s) replaces the ``step_time`` of the YAML; ``None`` keeps the YAML's.
     ``lidar_std`` (m) replaces the range noise of the LiDARs that have noise in the YAML;
-    ``None`` keeps the YAML's. ``show_lidar`` draws the LiDARs in the window or hides them;
+    ``None`` keeps the YAML's. ``robot_v_max`` (m/s) and ``robot_w_max`` (rad/s) replace the speed
+    limits of every robot; ``None`` keeps the YAML's. ``show_lidar`` draws the LiDARs in the window or hides them;
     ``None`` keeps what the YAML draws.
 
     A robot may have a sequence of goals (waypoints; ``docs/waypoints.md``). After each step,
@@ -158,6 +177,8 @@ class IRSimGymEnv(gym.Env):
         start_jitter: float = 0.0,
         step_time: float | None = None,
         lidar_std: float | None = None,
+        robot_v_max: float | None = None,
+        robot_w_max: float | None = None,
         show_lidar: bool | None = None,
     ) -> None:
         super().__init__()
@@ -177,6 +198,9 @@ class IRSimGymEnv(gym.Env):
             raise ValueError("step_time must be finite and positive")
         if lidar_std is not None and not (np.isfinite(lidar_std) and lidar_std >= 0):
             raise ValueError("lidar_std must be finite and nonnegative")
+        for name, limit in (("robot_v_max", robot_v_max), ("robot_w_max", robot_w_max)):
+            if limit is not None and not (np.isfinite(limit) and limit > 0):
+                raise ValueError(f"{name} must be finite and positive")
 
         self.environment_path = Path(environment_path).resolve()
         if not self.environment_path.is_file():
@@ -191,6 +215,7 @@ class IRSimGymEnv(gym.Env):
         self.start_jitter = float(start_jitter)
         self.step_time = None if step_time is None else float(step_time)
         self.lidar_std = None if lidar_std is None else float(lidar_std)
+        self.robot_v_max, self.robot_w_max = robot_v_max, robot_w_max
         self.show_lidar = show_lidar
         self.stop_on_collision = stop_on_collision
         self.sim = self._make_sim(seed)
@@ -250,6 +275,7 @@ class IRSimGymEnv(gym.Env):
             _set_step_time(sim, self.step_time)
         if self.lidar_std is not None:
             _set_lidar_std(sim, self.lidar_std)
+        _set_speed_limits(sim, self.robot_v_max, self.robot_w_max)  # before the converters read them
         if self.command_kinematics is not None:
             install_onboard_converters(sim, self.command_kinematics)
         if self.start_jitter > 0.0 and seed is not None:

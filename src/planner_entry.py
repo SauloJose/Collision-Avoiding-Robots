@@ -51,6 +51,16 @@ def _argument_parser(
     )
     group.add_argument("--arrival-threshold", type=float, default=0.2)
     group.add_argument(
+        "--robot-v-max",
+        type=float,
+        help="Speed limit (m/s) of every robot, in place of the one of the YAML.",
+    )
+    group.add_argument(
+        "--robot-w-max",
+        type=float,
+        help="Turning limit (rad/s) of the differential robots, in place of the one of the YAML.",
+    )
+    group.add_argument(
         "--start-jitter",
         type=float,
         default=0.0,
@@ -136,6 +146,8 @@ def planner_main(
         start_jitter=args.start_jitter,
         command_kinematics=command_kinematics(method, environment_path),
         show_lidar=args.show_lidar,
+        robot_v_max=args.robot_v_max,
+        robot_w_max=args.robot_w_max,
     )
     try:
         controller = create_controller(method, env, _controller_options(args, options))

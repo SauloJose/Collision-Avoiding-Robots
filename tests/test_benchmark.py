@@ -480,6 +480,21 @@ class EnvironmentTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             make_env("H_env5_high", lidar_std=-0.1)
 
+    def test_robot_speed_limits_replace_the_yaml_after_every_reset(self) -> None:
+        env = make_env("NO_C_env1", command_kinematics="omni", robot_v_max=0.8, robot_w_max=2.5)
+        self.addCleanup(env.close)
+        env.reset(seed=1)
+        for robot in env.sim.robot_list:
+            np.testing.assert_allclose(robot.vel_max.reshape(-1), [0.8, 0.8])  # of the commands
+            if hasattr(robot.kf, "drive_max"):  # differential robot, behind the converter
+                np.testing.assert_allclose(robot.kf.drive_max, [0.8, 2.5])
+                np.testing.assert_allclose(robot.kf.drive_min, [0.0, -2.5])
+        np.testing.assert_allclose(env.action_space.high, 0.8)
+        config = BenchmarkConfig(method="orca", robot_v_max=0.8, robot_w_max=2.5)
+        self.assertIn("_vmax0.8_wmax2.5", config.output_path.name)
+        with self.assertRaises(ValueError):
+            make_env("NO_C_env1", robot_v_max=0.0)
+
     def test_show_lidar_draws_or_hides_the_lidars(self) -> None:
         # Regression: the ones that the observation of HPSTN adds were never drawn.
         backend = matplotlib.get_backend()

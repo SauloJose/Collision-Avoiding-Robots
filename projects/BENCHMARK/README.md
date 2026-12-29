@@ -64,6 +64,7 @@ reads that file, so a value changed there changes the default. Every option is a
 | `--method`, `--many-methods` | `hpstn` (`DEFAULT_METHOD` in `src/bench/methods.py`) | Method or methods to run |
 | `--episodes` | `10` | Episodes per scenario |
 | `--max-steps` | `500` | Steps per episode; the horizon is `--max-steps` times the step time |
+| `--robot-v-max`, `--robot-w-max` | the ones of the YAML | Speed limits (m/s) of every robot and (rad/s) of the differential ones. The file name gets `_vmax<value>` and `_wmax<value>` |
 | `--steptime` | `step_time` of the YAML (`100 ms`, 10 Hz, in every benchmark scenario) | Simulation step time (ms) for every scenario of the run, e.g. `--steptime 50` for 20 Hz (see [Changing the step time](#changing-the-step-time)) |
 | `--seed` | `0` | Base seed |
 | `--start-jitter` | `0.05` | Maximum displacement (m) of each start, drawn from the episode seed and equal for every method (see [Reproducibility](../../src/bench/README.md#reproducibility)); `0` disables it |

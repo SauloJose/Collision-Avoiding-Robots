@@ -102,6 +102,8 @@ class BenchmarkConfig:
     perception_vel_alpha: float = DEFAULT_VEL_ALPHA
     start_jitter: float = DEFAULT_START_JITTER
     step_time: float | None = None  # s (--steptime is in ms). None: the one of each scenario YAML
+    robot_v_max: float | None = None  # m/s, every robot. None: the one of each scenario YAML
+    robot_w_max: float | None = None  # rad/s, the diff robots. None: the one of each scenario YAML
     # Inferences of a learned method discarded before the first episode of each scenario.
     warmup_steps: int = 5
     # Deviation (m) of each noise level. Levels left out keep DEFAULT_POS_STD, the std of the
@@ -125,7 +127,10 @@ class BenchmarkConfig:
         self.scenarios = self._chosen_scenarios()
 
     def _check_values(self) -> None:
-        for name in ("episodes", "max_steps", "goal_tolerance", "render_interval", "step_time"):
+        for name in (
+            "episodes", "max_steps", "goal_tolerance", "render_interval", "step_time",
+            "robot_v_max", "robot_w_max",
+        ):  # fmt: skip
             _check_number(name, getattr(self, name), positive=True)
         for name in (
             "seed", "velocity_epsilon", "deadlock_time", "contact_tolerance", "start_jitter",
@@ -193,6 +198,10 @@ class BenchmarkConfig:
             tags += f"_jit{self.start_jitter:g}"
         if self.step_time is not None:
             tags += f"_steptime{self.step_time * 1000:g}ms"
+        if self.robot_v_max is not None:
+            tags += f"_vmax{self.robot_v_max:g}"
+        if self.robot_w_max is not None:
+            tags += f"_wmax{self.robot_w_max:g}"
         if self.output_path is None:
             if self.scenarios is not None:
                 tags += "_partial"
@@ -369,6 +378,8 @@ class BenchmarkRunner:
             step_time=config.step_time,
             lidar_std=(config.lidar_level_std or {}).get(noise_level_of(scenario)),
             show_lidar=config.show_lidar,
+            robot_v_max=config.robot_v_max,
+            robot_w_max=config.robot_w_max,
         )
 
     def _warm_up(self, env: IRSimGymEnv, controller: Controller, seed: int) -> None:

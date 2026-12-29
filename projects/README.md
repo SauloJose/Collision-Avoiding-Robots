@@ -43,6 +43,7 @@ python projects/ORCA_proj/entry.py --no-render --max-steps 500      # without a 
 | `--world NAME` | One of the [shared worlds](../environments/README.md#shared-worlds) |
 | `--teste`, `--congested`, `-n`, `--env-format`, `--robot-group`, `--kinematics`, `--object-type`, `--wide` | A [test scenario](../environments/README.md#test-scenarios) of `environments/teste/` |
 | `--max-steps`, `--seed`, `--arrival-threshold`, `--start-jitter` | The episode. The starts are not displaced unless `--start-jitter` is given |
+| `--robot-v-max`, `--robot-w-max` | Speed limits of the robots (m/s; rad/s, diff only), in place of the ones of the YAML. The `--v-max` of a method only limits what the planner asks for |
 | `--no-render`, `--render-interval`, `--no-show-lidar` | The window |
 | `--radius-factor`, and the ones of each method | Values of the planner, in place of the ones of the benchmark |
 | `--checkpoint`, `--device` | Weights and device of a learned method |

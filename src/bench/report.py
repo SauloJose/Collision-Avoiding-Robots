@@ -61,6 +61,8 @@ def run_settings(config: dict[str, Any]) -> dict[str, Any]:
         "episodes": config["episodes"],
         "max_steps": config["max_steps"],
         "steptime": steptime,
+        "robot_v_max": config["robot_v_max"] or "yaml",
+        "robot_w_max": config["robot_w_max"] or "yaml",
         "seed": config["seed"],
         "start_jitter": config["start_jitter"],
         "goal_tolerance": config["goal_tolerance"],

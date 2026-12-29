@@ -20,7 +20,7 @@ which runs the methods with fixed seeds and records the metrics.
 | [`RL_RVO_proj`](RL_RVO_proj/README.md) | RL-RVO | `NO_NH_env2` |
 | [`HPSTN_proj`](HPSTN_proj/README.md) | HPSTN, and its training (`entryGym.py`) | `world_ro` |
 | [`HYBRID_RL_proj`](HYBRID_RL_proj/README.md) | Hybrid-RL | `NO_NH_env2` |
-| [`waypoints`](waypoints/README.md) | A team that follows a sequence of goals | `WP_env6`, in its own folder |
+| [`waypoints`](waypoints/README.md) | A team that follows a sequence of goals | `env6`; `WP_env6`, with six waypoints per robot, is in its own folder |
 | [`basic_proj`](basic_proj/README.md) | None: preview of the worlds | `world_ro` |
 
 ## Options

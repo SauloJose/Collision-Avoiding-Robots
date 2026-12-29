@@ -50,6 +50,7 @@ command_line.main              reads the options (config_file.py): one Benchmark
 | [`metrics.py`](metrics.py) | Metrics of each episode and aggregates of each scenario |
 | [`report.py`](report.py) | Table, report, JSON, and CSVs |
 | [`progress.py`](progress.py) | Progress bar and remaining time |
+| [`waypoint_monitor.py`](waypoint_monitor.py) | Draws the routes and prints the arrivals, for the test projects; a run of the benchmark does not use it |
 | [`check_methods.py`](check_methods.py) | Runs a few steps of every registered method |
 
 The code of the runner does not name any method, except the default of `--method`: adding one is

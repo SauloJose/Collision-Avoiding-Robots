@@ -89,6 +89,10 @@ adapter.reset(seed=7)              # at the start of every episode
 commands = adapter.act(env.sim)    # (N, 2)
 ```
 
+`IRSimAdapter(planner, obstacle_source=source)` replaces the true obstacles by the ones that each robot identifies,
+for example with its LiDAR. `source` has `reset()`, `sense(sim)`, and `observe(index, positions, radii, obstacles)`,
+which returns the `Obstacles` of robot `index`. The default, `None`, keeps the true state.
+
 - The commands are `[forward, lateral]` in the body frame of the robot or `[v, w]`, as the planner asked for them:
   who clips them to the limits is the loop of the episode.
 - The static obstacles are read once per episode, and the moving ones at every step.

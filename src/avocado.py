@@ -110,6 +110,9 @@ class PyAVOCADO:
         if key not in self._sims:
             self._sims[key] = self._make_sim(positions, velocities, radii, obstacles)
         sim = self._sims[key]
+        if sim.getNumAgents() != len(positions) + len(obstacles.moving_pos):
+            # The library cannot remove agents, and the opinions belong to each of them.
+            raise ValueError("AVOCADO needs the same moving obstacles in the whole episode.")
         for agent, (position, velocity) in enumerate(
             zip(
                 np.concatenate([positions, obstacles.moving_pos]),

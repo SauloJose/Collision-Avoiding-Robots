@@ -10,6 +10,10 @@ The type of the planner comes from its interface:
 Two optional methods of the planner: ``compute_controls``, which decides for the whole team at once
 when there is no perception noise (DD-AVOCADO), and ``sense``, which reads its LiDAR (Heter-CA).
 
+``obstacle_source`` is optional and off by default. It has ``reset()``,
+``sense(sim)``, and ``observe(index, positions, radii, obstacles)``, which returns the ``Obstacles`` that robot
+``index`` identifies in place of the true ones. The rest of the decision is the same.
+
 The commands leave as the method asked for them, without saturation: the environment is the one
 that saturates, and the benchmark measures the kinematic violation before that.
 """
@@ -42,10 +46,18 @@ RADIUS_FACTOR = 1.1
 
 class IRSimAdapter:
     def __init__(
-        self, planner: Any, *, perception: Any = None, radius_factor: float = RADIUS_FACTOR
+        self,
+        planner: Any,
+        *,
+        perception: Any = None,
+        radius_factor: float = RADIUS_FACTOR,
+        obstacle_source: Any = None,
     ) -> None:
+        if obstacle_source is not None and getattr(planner, "identifies_obstacles", False):
+            raise ValueError(f"{type(planner).__name__} already identifies the obstacles by itself.")
         self.planner = planner
         self.perception = perception
+        self.obstacle_source = obstacle_source
         self.radius_factor = float(radius_factor)
         self._obstacles: Obstacles | None = None
         self._sensed = False
@@ -55,6 +67,8 @@ class IRSimAdapter:
         self._obstacles = None
         self._sensed = False
         self.planner.reset(seed)
+        if self.obstacle_source is not None:
+            self.obstacle_source.reset()
 
     def sense(self, sim: Any) -> None:
         """Reads the sensor of the planner, if it has one, before the decision of this step.
@@ -65,6 +79,8 @@ class IRSimAdapter:
         read_sensor = getattr(self.planner, "sense", None)
         if read_sensor is not None:
             read_sensor(sim)
+        if self.obstacle_source is not None:
+            self.obstacle_source.sense(sim)
         self._sensed = True
 
     def act(self, sim: Any, observation: Any = None) -> np.ndarray:
@@ -80,9 +96,17 @@ class IRSimAdapter:
         goals = np.stack([goal(robot) for robot in robots])
         radii = np.array([self.radius_factor * radius(r) + tracking_error(r) for r in robots])
         views = self._views(positions, velocities, obstacles)
+        noisy = views is not None
+        if self.obstacle_source is not None:
+            views = [
+                (p, v, self.obstacle_source.observe(i, p, radii, o))
+                for i, (p, v, o) in enumerate(views or [(positions, velocities, obstacles)] * len(robots))
+            ]
 
         if hasattr(self.planner, "compute_control"):
-            return self._controls(robots, positions, velocities, goals, radii, obstacles, views)
+            return self._controls(
+                robots, positions, velocities, goals, radii, obstacles, views, noisy
+            )
         if views is None:
             world = self.planner.compute_velocities(positions, velocities, goals, radii, obstacles)
         else:
@@ -95,7 +119,7 @@ class IRSimAdapter:
         return np.stack([world_to_command(r, v) for r, v in zip(robots, world)])
 
     def _controls(
-        self, robots, positions, velocities, goals, radii, obstacles, views
+        self, robots, positions, velocities, goals, radii, obstacles, views, noisy
     ) -> np.ndarray:
         thetas = np.array([heading(robot) for robot in robots])
         commands = np.stack(
@@ -114,7 +138,9 @@ class IRSimAdapter:
         controls = np.empty((len(robots), 2))
         for i in range(len(robots)):
             seen = (positions, velocities, commands, obstacles)
-            if views is not None:
+            if views is not None and not noisy:  # only the obstacles change from robot to robot
+                seen = (positions, velocities, commands, views[i][2])
+            elif noisy:
                 # Of the others, the robot only knows the position and the velocity it perceived;
                 # its own position (seen_pos[i]) has the localization error.
                 seen_pos, seen_vel, seen_obstacles = views[i]

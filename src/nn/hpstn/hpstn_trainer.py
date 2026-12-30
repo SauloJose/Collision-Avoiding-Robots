@@ -103,7 +103,7 @@ class HPSTNPPOTrainer:
         while completed_steps < total_steps:
             histories: list[list[History]] = []
             actions, log_probabilities, values = [], [], []
-            rewards: list[float] = []
+            rewards: list[float | np.ndarray] = []
             dones: list[bool] = []
             finished: list[tuple[float, bool, bool]] = []  # return, success, collision
             for _ in range(min(rollout_steps, total_steps - completed_steps)):
@@ -120,15 +120,18 @@ class HPSTNPPOTrainer:
                 dones.append(terminated or truncated)
                 completed_steps += 1
                 episode_return += reward
+                if truncated:
+                    # The time ran out, but the task did not end: the value of what would come
+                    # next goes into the reward, because the advantages stop at the end of the
+                    # episode.
+                    rewards[-1] = reward + self.gamma * self._values(observation)
                 if dones[-1]:
                     finished.append((episode_return, info["is_success"], info["collision"]))
                     observation, _ = self.env.reset(seed=seed + completed_steps)
                     episode_return = 0.0
 
-            with torch.no_grad():
-                final_value = self.policy.v(robot_histories(observation, self.device))
             advantages, returns = self._advantages(
-                rewards, np.asarray(values), dones, final_value.cpu().numpy()
+                rewards, np.asarray(values), dones, self._values(observation)
             )
             policy_loss, value_loss = self._update(
                 [history for team in histories for history in team],
@@ -152,9 +155,14 @@ class HPSTNPPOTrainer:
                 output_dir / "latest_model.pt",
             )
 
+    def _values(self, observation: Any) -> np.ndarray:
+        """Value (robots,) that the critic gives to an observation."""
+        with torch.no_grad():
+            return self.policy.v(robot_histories(observation, self.device)).cpu().numpy()
+
     def _advantages(
         self,
-        rewards: Sequence[float],
+        rewards: Sequence[float | np.ndarray],
         values: np.ndarray,
         dones: Sequence[bool],
         final_value: np.ndarray,

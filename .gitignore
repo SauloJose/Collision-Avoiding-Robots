@@ -12,7 +12,7 @@
 
 # Local analyses and generated results stay untracked, except for selected README visuals.
 /docs/analysis/
-# Study guide of the project: PDF, LaTeX sources, figures, and scripts
+# Study folder: LaTeX sources, figures, and scripts of docs/documentacao.pdf
 /docs/estudo/
 /docs/results/*
 /results/*
@@ -56,6 +56,8 @@
 *.docx
 # Papers and study notes, in any folder: third-party PDFs cannot be redistributed
 *.pdf
+# General documentation of the code, written by us
+!/docs/documentacao.pdf
 # Archives of results (a .rar of the scenarios was kept in results/)
 *.rar
 *.zip

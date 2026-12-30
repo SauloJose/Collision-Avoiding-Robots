@@ -1,6 +1,7 @@
 # HeDCA-Bench Documentation
 
-The [README of the repository](../README.md) has the installation and a first run. The other guides:
+The [README of the repository](../README.md) has the installation and a first run. The
+[general documentation](documentacao.pdf) (PDF) covers the whole code in one document. The other guides:
 
 ## Using the benchmark
 

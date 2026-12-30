@@ -191,7 +191,8 @@ waypoints is a new scenario, with a name of its own. How it works and what it ch
 
 `benchmark/worlds/` contains the worlds used by HPSTN and by the preview in
 `projects/basic_proj/entry.py`: `world`, `world_c`, `world_r`, `world_co`, `world_ro`, and
-`world_do`.
+`world_do`. Their robots have the limits of the training of HPSTN, 1.5 m/s and 1.5 rad/s: the policy reads
+from `world.yaml` the speed that an action of 1 means, so changing `vel_max` there changes its commands.
 
 ## Test scenarios
 

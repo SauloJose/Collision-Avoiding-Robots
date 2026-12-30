@@ -240,6 +240,7 @@ They do not produce the results of HeDCA-Bench. The list of projects and their o
 
 | Document | Contents |
 | --- | --- |
+| [`docs/documentacao.pdf`](docs/documentacao.pdf) | General documentation (PDF): architecture, theory, methods, benchmark, and results. It also describes HAP-ORCA and LDO, still in development and not in every branch |
 | [`docs/methods.md`](docs/methods.md) | How each method works, its values next to the authors' ones, and its limitations |
 | [`src/bench/README.md`](src/bench/README.md) | How the benchmark works: a run in the code, scenarios, mixed kinematics, errors, and metrics |
 | [`projects/BENCHMARK/README.md`](projects/BENCHMARK/README.md) | Commands, options, configuration files, and output files |

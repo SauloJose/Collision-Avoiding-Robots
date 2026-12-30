@@ -225,6 +225,11 @@ class HPSTNTests(unittest.TestCase):
             np.testing.assert_array_equal(values[:, :2], first[name][:, 1:])
         self.assertFalse(np.array_equal(second["ego"][:, 2], first["ego"][:, 2]))
 
+    def test_action_scale_is_the_one_of_the_training(self):
+        # Regression: world.yaml limited the robots to 1.0 m/s; the authors trained with 1.5 m/s.
+        for checkpoint in ("O_HPSTN", "R_HPSTN", "C_HPSTN"):
+            np.testing.assert_array_equal(HPSTNPolicy(checkpoint).action_scale, [1.5, 1.5])
+
     def test_actions_are_in_the_frame_of_the_observation(self):
         # Regression: with the localization error, the action was turned by the true direction of
         # the goal, and the observation by the one the robot believes in.
@@ -270,6 +275,24 @@ class HPSTNTests(unittest.TestCase):
         observation, _ = env.reset(seed=1)
         commands = policy.native_actions(env.sim, policy.act(observation))
         self.assertTrue(env.action_space.contains(commands))
+
+    def test_training_keeps_the_value_of_an_episode_that_ran_out_of_time(self):
+        # Regression: an episode cut by max_episode_steps counted as finished, and the critic
+        # learned that nothing would come after it.
+        trainer = train.HPSTNPPOTrainer
+        with tempfile.TemporaryDirectory() as folder:
+            options = ["--total-steps", "2", "--rollout-steps", "2", "--max-episode-steps", "1"]
+            argv = ["train", "--benchmark", "NH_R6_env0", "--output-dir", folder, *options]
+            with (
+                mock.patch("sys.argv", argv),
+                mock.patch.object(train, "hpstn_reward_function", lambda *_: 0.0),
+                mock.patch.object(trainer, "_values", return_value=np.full(6, 10.0)),
+                mock.patch.object(trainer, "_update", return_value=(0.0, 0.0)) as update,
+                redirect_stdout(io.StringIO()),
+            ):
+                train.main()
+        returns = update.call_args.args[4]
+        np.testing.assert_allclose(returns, np.full(12, 0.99 * 10.0), rtol=1e-6)  # gamma V
 
     def test_rectangular_robots_are_observed_as_polygons(self):
         env, adapter, observation = self.env("NH_env1")

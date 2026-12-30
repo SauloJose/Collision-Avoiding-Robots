@@ -40,6 +40,7 @@ dependencies = [
     "PyYAML>=6.0",
     "matplotlib>=3.11",
     "shapely>=2.1",
+    "scipy>=1.17",
 ]
 
 [project.urls]

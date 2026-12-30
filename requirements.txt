@@ -13,6 +13,7 @@ gymnasium==1.4.0
 PyYAML==6.0.3
 matplotlib==3.11.1
 shapely==2.1.2
+scipy==1.17.1
 
 # AVOCADO's compiled library (submodule extras/AVOCADO), used by the avocado and ddavocado methods.
 # Building it needs a C++ compiler; pip downloads Cython and CMake by itself.

@@ -217,6 +217,9 @@ The tags separate runs that must not overwrite each other: `_cuda…` (device),
 levels, the tolerances, `--radius-factor`, ...): to keep the default files, give such a run its own
 `--output`.
 
+`python -m src.bench.compare_methods A B` compares the JSONs of two methods episode by episode, with statistical
+tests ([how](../../src/bench/README.md#paired-comparison)).
+
 While a method is running, the scenarios that have finished are in
 `results_<method><tags>.incomplete.json`. The final files are written, and that one is
 removed, when the last scenario finishes: an interrupted run does not lose what was ready.

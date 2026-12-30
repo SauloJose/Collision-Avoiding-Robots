@@ -16,6 +16,7 @@ driven, how the errors of measurement are modeled, and what each metric means.
 - [Error modeling](#error-modeling)
 - [Reproducibility](#reproducibility)
 - [Metrics](#metrics)
+- [Paired comparison](#paired-comparison)
 - [Limitations of the evaluation](#limitations-of-the-evaluation)
 
 ## A Run in the Code
@@ -52,6 +53,7 @@ command_line.main              reads the options (config_file.py): one Benchmark
 | [`progress.py`](progress.py) | Progress bar and remaining time |
 | [`waypoint_monitor.py`](waypoint_monitor.py) | Draws the routes and prints the arrivals, for the test projects; a run of the benchmark does not use it |
 | [`check_methods.py`](check_methods.py) | Runs a few steps of every registered method |
+| [`compare_methods.py`](compare_methods.py) | Compares two methods episode by episode, from the JSONs of their runs ([how](#paired-comparison)) |
 
 The code of the runner does not name any method, except the default of `--method`: adding one is
 [a YAML](../../conf/methods/README.md#add-a-method). A method only decides. The noise, the conversion of
@@ -212,6 +214,29 @@ arrives only after passing through the others, in order, each within `goal_toler
 
 Rates are fractions without standard deviation; the other metrics are mean and standard deviation between
 episodes. Every method but `sorca` plans inside the robot limits, so their VC is zero by construction.
+
+## Paired Comparison
+
+Two methods that ran the same scenario with the same seed had the same start, so their episodes are compared in
+pairs. The runs are not repeated: only their JSONs are read.
+
+```bash
+python -m src.bench.compare_methods orca avocado                         # the default results of each method
+python -m src.bench.compare_methods orca avocado --scenarios H_env4 env1
+python -m src.bench.compare_methods ~/runs/a.json ~/runs/b.json          # any two runs
+```
+
+| Question | Answer |
+|---|---|
+| How certain is each success rate? | Wilson interval, 95% |
+| Does one method solve more episodes? | Exact McNemar test: only the episodes that a single method solved count, and at least six of them are needed for p < 0.05 |
+| Is the difference still there after testing many scenarios? | Correction of Holm over the scenarios compared, in the last table |
+| How much do the arrival time, the minimum clearance, and the individual success differ? | Mean of A - B, with a 95% bootstrap interval, and the Wilcoxon signed-rank test (not corrected) |
+
+The arrival time uses only the episodes that both methods solved, because a robot that does not arrive counts with
+the horizon. Holonomic and non-holonomic methods share only the mixed scenarios: `H_env4` and `NH_env4` have
+different seeds and are not paired. The program warns if the two runs had different options, such as the noise or
+the start displacement. A small p says that there is a difference, not that it is large: read the interval too.
 
 ## Limitations of the Evaluation
 

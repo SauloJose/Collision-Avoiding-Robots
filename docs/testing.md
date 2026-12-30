@@ -42,6 +42,7 @@ python -m unittest -k corridor tests.test_methods                          # the
 | `tests.test_onboard_converter` | Teams with mixed kinematics: the conversion of the commands, and every method in every mixed scenario. | 15 s |
 | `tests.test_observations` | Hybrid-RL (observation and hybrid control) and HPSTN (observation, actions, reward, and training). | 5 s |
 | `tests.test_rl_rvo_obs`, `tests.test_rl_rvo_policy` | The observation, the actions, and the checkpoints of RL-RVO. | 1 s |
+| `tests.test_compare_methods` | The paired comparison of two runs: the statistics, the pairing, and the warnings. | 1 s |
 | `tests.test_projects` | The scenario options of the test projects, one step of the project of each method, and a README in every project. | 6 s |
 
 ### When a Test Fails

@@ -12,6 +12,8 @@
 
 # Local analyses and generated results stay untracked, except for selected README visuals.
 /docs/analysis/
+# Study guide of the project: PDF, LaTeX sources, figures, and scripts
+/docs/estudo/
 /docs/results/*
 /results/*
 /projects/*/results/

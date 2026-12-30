@@ -225,6 +225,11 @@ class HPSTNTests(unittest.TestCase):
             np.testing.assert_array_equal(values[:, :2], first[name][:, 1:])
         self.assertFalse(np.array_equal(second["ego"][:, 2], first["ego"][:, 2]))
 
+    def test_action_scale_is_the_one_of_the_training(self):
+        # Regression: world.yaml limited the robots to 1.0 m/s; the authors trained with 1.5 m/s.
+        for checkpoint in ("O_HPSTN", "R_HPSTN", "C_HPSTN"):
+            np.testing.assert_array_equal(HPSTNPolicy(checkpoint).action_scale, [1.5, 1.5])
+
     def test_actions_are_in_the_frame_of_the_observation(self):
         # Regression: with the localization error, the action was turned by the true direction of
         # the goal, and the observation by the one the robot believes in.
